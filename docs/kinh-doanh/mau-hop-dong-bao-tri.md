@@ -51,7 +51,7 @@ Theo **Phụ lục 2**: máy trạm cài đủ, gõ tiếng Việt, mở file m�
 email báo cáo tới đúng người nhận, bàn giao khóa bí mật và tài liệu.
 
 ## Điều 7. Giá, thanh toán
-[Giá triển khai, giá bảo trì/tháng theo `docs/kinh-doanh/bang-gia.md`; lịch thanh toán; hóa đơn.]
+[Giá triển khai, giá bảo trì/tháng theo thỏa thuận; lịch thanh toán; hóa đơn.]
 
 ## Điều 8. Chấm dứt hợp đồng và bàn giao
 Khi chấm dứt: Bên B bàn giao toàn bộ khóa bí mật, mật khẩu quản trị, hướng dẫn vận hành; gỡ khóa SSH của Bên B khỏi máy trạm nếu
