@@ -168,7 +168,7 @@ class CaddySso(unittest.TestCase):
         env.filters["bool"] = bool
         nd = env.from_string(open(TEMPLATE, encoding="utf-8").read()).render(**v)
         cls.nd_goc = nd
-        nd = nd.replace(":443", f":{c['portal']}").replace("\n:80 {", f"\n:{c['http']} {{")
+        nd = nd.replace(":443 {", f":{c['portal']} {{").replace("\n:80 {", f"\n:{c['http']} {{")
         nd = nd.replace("/srv-http", f"{t}/srv-http").replace("root * /srv\n", f"root * {t}/srv\n").replace("/pki/", f"{t}/pki/")
         p = {k: s.server_port for k, s in cls.sv.items()}
         for goc, moi in (("authelia:9091", cong_trong() if authelia_chet else p["authelia"]), ("cau-noi:8080", cls.cong_cau_noi),
