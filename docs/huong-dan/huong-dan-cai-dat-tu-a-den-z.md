@@ -246,11 +246,12 @@ Trang giới thiệu Box của cùng một máy, trước và sau khi nâng cấ
 ```mermaid
 flowchart LR
     subgraph M["💻 Máy trạm"]
-        H["Thư mục /home<br/>tài liệu của nhân viên"]
+        H["Thư mục /home<br/>tài liệu của nhân viên<br/>(gắn nhãn phong-#lt;mã#gt; của máy)"]
     end
     subgraph BX["🗄️ OneBee Box — ổ dữ liệu"]
         K["Kho sao lưu máy trạm<br/>🔒 chỉ-thêm: máy trạm KHÔNG xóa được bản cũ<br/>→ chống mã độc tống tiền"]
-        D["Dữ liệu của Box<br/>CSDL (đơn hàng, kho, kế toán), kho tệp /files/,<br/>tài khoản & TOTP, Trợ lý AI, quy trình,<br/>thư mục chung & phòng ban, khóa bí mật"]
+        D["Dữ liệu của Box<br/>CSDL (đơn hàng, kho, kế toán), kho tệp /files/,<br/>tài khoản & TOTP, Trợ lý AI, quy trình,<br/>thư mục chung, khóa bí mật"]
+        P["Thư mục từng phòng ban<br/>/srv/onebee/phong-ban/#lt;mã#gt;"]
         S["Kho sao lưu Box<br/>/srv/onebee/sao-luu · 🔒 mã hóa"]
     end
     O[("💽 Ổ sao lưu ngoài<br/>tùy chọn")]
@@ -258,6 +259,8 @@ flowchart LR
 
     H -- "12:00 hằng ngày" --> K
     D -- "23:00 hằng ngày<br/>(mặc định)" --> S
+    P -- "23:00 · mỗi phòng 1 bản riêng<br/>(nhãn phong-#lt;mã#gt;)" --> S
+    S -. "khoi-phuc-phong #lt;mã#gt;:<br/>lấy lại 1 phòng, không đụng phòng khác" .-> P
     D -. "23:00 hằng ngày<br/>(khi bật ổ ngoài)" .-> O
     G -. "cần tờ này để mở<br/>bản sao lưu Box" .-> S
 ```
@@ -544,7 +547,7 @@ Chưa có khóa nào thì Box giữ nguyên mật khẩu và in cảnh báo, đ�
    ```bash
    sudo onebee-box them-nguoi an nhan_vien    # nhóm: nhan_vien, thu_kho, ke_toan, quan_ly, ky_thuat
    ```
-   Ghi lại mật khẩu tạm và khóa `obk-` (chỉ hiện **một lần**). Bốn nhóm sau cần 2 lớp TOTP ở lần đăng nhập đầu tại `https://box.<mã>.onebee.internal/dangnhap/` — khi trang hỏi mã xác minh 8 ký tự, quản trị chạy `sudo onebee-box ma-xac-nhan` để lấy. Trên máy trạm, nhân viên dùng `hoi --dan-khoa` để dán khóa `obk-` (hoặc `hoi --dang-nhap`).
+   Ghi lại mật khẩu tạm và khóa `obk-` (chỉ hiện **một lần**). Bốn nhóm sau cần 2 lớp TOTP ở lần đăng nhập đầu tại `https://box.<mã>.onebee.internal/dangnhap/` — khi trang hỏi mã xác minh 8 ký tự, quản trị chạy `sudo onebee-box ma-xac-nhan` để lấy. Trên máy trạm, nhân viên dùng `hoi --dan-khoa` để dán khóa `obk-`.
 5. Muốn quay lại HTTP: đặt lại `false` rồi chạy bộ cài.
 
 ---
