@@ -96,7 +96,8 @@ class KenhQuanTriRoot(unittest.TestCase):
         cls.api = ThreadingHTTPServer(("127.0.0.1", 0), ApiToiGia)
         threading.Thread(target=cls.api.serve_forever, daemon=True).start()
         cls.env = dict(os.environ, PATH=f"{t}/bin{os.pathsep}{os.environ['PATH']}", PYTHONUTF8="1", ONEBEE_TEST_RUN_DIR=f"{t}/run",
-                       ONEBEE_QT_API=f"http://127.0.0.1:{cls.api.server_port}", ONEBEE_OUT=f"{t}/out")
+                       ONEBEE_QT_API=f"http://127.0.0.1:{cls.api.server_port}", ONEBEE_OUT=f"{t}/out",
+                       ONEBEE_QT_CHO_TRANG="0")   # systemd-run giả chạy việc nền ngay: không chờ trang đọc kết quả
         gia = lambda ten, than: (open(f"{t}/bin/{ten}", "w", encoding="utf-8").write(f"#!/usr/bin/env bash\n{than}\n"),
                                  os.chmod(f"{t}/bin/{ten}", 0o755))
         gia("flock", "exit 0")
@@ -577,6 +578,27 @@ class KenhQuanTriRoot(unittest.TestCase):
         self.assertEqual([f for f in os.listdir(f"{self.t}/run/onebee-quan-tri") if f.startswith("viec-")], [])
         for f in ("email.json", "smtp-password"):
             os.remove(f"{self.t}/secrets/{f}")
+
+    def test_luu_email_doi_trang_nhan_ket_qua_roi_moi_khoi_dong_lai_node_red(self):
+        # Việc nền chạy song song với Node-RED: khởi động lại Node-RED trước khi nó đọc kết quả "Đã bắt đầu" thì trang nhận 502
+        json.dump({"thu": {}}, open(f"{self.t}/box/quy-trinh/cau-hinh.json", "w"))
+        open(f"{self.t}/out/hoan-nen", "w").close()
+        id_yc = self.yeu_cau("luu-email", tham_so={"may_chu": "mail.htx.vn", "cong": "587", "tai_khoan": "box@htx.vn", "nhan": "ql@htx.vn"})
+        self.chay()
+        id_ = open(f"{self.t}/out/nen-cho").read().strip()
+        self.assertEqual(id_, id_yc)
+        kq = f"{self.t}/data/quan-tri-yeu-cau/{id_}.ket-qua.json"
+        self.assertTrue(os.path.exists(kq))                      # Node-RED chưa đọc kết quả
+        p = subprocess.Popen([BASH, f"{self.t}/bin/onebee-box", "chay-viec-quan-tri", id_], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             text=True, env=dict(self.env, ONEBEE_QT_CHO_TRANG="20"), cwd=self.t)
+        time.sleep(2)
+        log = f"{self.t}/out/docker.log"
+        self.assertNotIn("restart onebee-quy-trinh", open(log).read() if os.path.exists(log) else "")
+        os.remove(kq)                                            # Node-RED đọc xong (nó xóa tệp kết quả) và trả lời trang
+        out, _ = p.communicate(timeout=60)
+        self.assertEqual(p.returncode, 0, out)
+        self.assertIn("restart onebee-quy-trinh", open(log).read())
+        os.remove(f"{self.t}/secrets/email.json")
 
     def test_gia_tri_tham_so_khong_bao_gio_bi_xoa_nhu_tep(self):
         for ten in ("kt-01", "-100123"):

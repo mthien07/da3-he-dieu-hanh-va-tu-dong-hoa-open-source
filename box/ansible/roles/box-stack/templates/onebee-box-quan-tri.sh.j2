@@ -293,6 +293,18 @@ print(json.dumps({"may_chu": v.get("smtp_host", ""), "cong": str(v.get("smtp_por
 }
 
 # Ghi cấu hình email (tệp 0600, bộ cài đọc lại), sửa phần "thu" trong cấu hình Node-RED rồi khởi động lại riêng động cơ quy trình
+# Việc nền chạy song song với Node-RED, và được khởi chạy TRƯỚC khi kết quả "Đã bắt đầu" ghi ra. Trước khi tự khởi động lại
+# Node-RED phải đợi tệp kết quả xuất hiện rồi bị Node-RED xóa (= đã đọc và trả lời trang), không thì trang nhận 502 và tưởng
+# là lỗi dù đã lưu xong. Đợi tối đa ONEBEE_QT_CHO_TRANG giây (mặc định 15; systemd-run không truyền biến này vào).
+cho_trang_nhan_ket_qua() {
+  local tep="${QUAN_TRI_YEU_CAU_DIR}/${QT_VIEC_ID:-}.ket-qua.json" lan=$(( ${ONEBEE_QT_CHO_TRANG:-15} * 4 )) da_thay=0
+  [[ -n "${QT_VIEC_ID:-}" && ${lan} -gt 0 ]] || return 0
+  for _ in $(seq "${lan}"); do
+    if [[ -e "${tep}" ]]; then da_thay=1; elif [[ ${da_thay} -eq 1 ]]; then sleep 1; return 0; fi
+    sleep 0.25
+  done
+}
+
 qt_luu_email() {
   local may_chu="$1" cong="$2" tai_khoan="$3" tep_mk="$4" nhan="$5"
   if [[ -s "${tep_mk}" ]]; then
@@ -326,6 +338,7 @@ if os.path.exists(cau_hinh):
         os.chown(cau_hinh + ".moi", st.st_uid, st.st_gid)
     os.replace(cau_hinh + ".moi", cau_hinh)' \
     "${may_chu}" "${cong}" "${tai_khoan}" "${nhan}" "${EMAIL_TEP}" "${BOX_DIR}/quy-trinh/cau-hinh.json" "${SECRETS}/smtp-password"
+  cho_trang_nhan_ket_qua
   docker restart onebee-quy-trinh >/dev/null 2>&1 || die "Đã lưu cấu hình email nhưng chưa khởi động lại được động cơ quy trình — báo kỹ thuật OneBee"
   bao "Đã lưu cấu hình email (máy chủ ${may_chu}, cổng ${cong}). Bấm Gửi thư thử để kiểm tra."
 }
@@ -472,7 +485,7 @@ chay_viec_quan_tri() {
   [[ -f "${tep_ts}" && ! -L "${tep_ts}" ]] || die "Không thấy việc ${id}"
   TAM_DON+=("${tep_ts}" "${tep_nc}")
   mapfile -d '' -t ts <"${tep_ts}"
-  viec="${ts[0]:-}"; QT_NGUOI="${ts[1]:-}"
+  viec="${ts[0]:-}"; QT_NGUOI="${ts[1]:-}"; QT_VIEC_ID="${id}"
   trong_mang "${viec}" "${VIEC_NEN[@]}" || die "Việc ${viec} không phải việc chạy nền"
   QT_DU_LIEU=/dev/null; QT_BI_MAT=/dev/null
   set +e
