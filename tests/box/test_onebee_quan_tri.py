@@ -662,6 +662,15 @@ class TrangTinh(unittest.TestCase):
         self.html = open(f"{STACK}/templates/so-dieu-hanh-quan-tri.html.j2", encoding="utf-8").read()
         self.js = open(f"{STACK}/files/so-dieu-hanh-quan-tri.js", encoding="utf-8").read()
 
+    def test_dich_vu_khong_bi_gioi_han_so_lan_khoi_dong(self):
+        # Mỗi việc làm thư mục đổi nhiều lần (tạo, root xóa, ghi kết quả, Node-RED xóa) → .path gọi dịch vụ liên tục. Giới hạn
+        # mặc định 5 lần/10 giây của systemd làm .path rơi vào "failed" vĩnh viễn và trang chỉ còn chạy theo hẹn giờ 2 phút.
+        import configparser
+        dv = configparser.ConfigParser(strict=False, interpolation=None)
+        dv.optionxform = str
+        dv.read_string(open(f"{FLEET}/templates/onebee-quan-tri-xu-ly.service.j2", encoding="utf-8").read())
+        self.assertEqual(dv.get("Unit", "StartLimitIntervalSec", fallback=None), "0")
+
     def test_kich_co_va_khong_nguon_ngoai(self):
         css = os.path.getsize(f"{STACK}/files/so-dieu-hanh.css")
         for ten, nd in (("html", self.html), ("js", self.js)):

@@ -3,6 +3,9 @@
 # Quản lý bởi OneBee OS
 [Unit]
 Description=OneBee Box — thực hiện việc quản trị gửi từ trang Quản trị đơn vị (xác minh lại phiên đăng nhập trước mỗi việc) và xuất nhật ký
+# Mỗi việc làm thư mục yêu cầu đổi nhiều lần nên .path gọi dịch vụ dồn dập; giới hạn mặc định (5 lần/10 giây) sẽ làm .path hỏng
+# luôn. Dịch vụ tự khóa và tự gom mọi yêu cầu đang chờ, gọi thừa chỉ là một lượt quét rỗng.
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
