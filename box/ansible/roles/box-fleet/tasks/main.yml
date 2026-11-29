@@ -113,6 +113,25 @@
     daemon_reload: true
   loop: [onebee-tu-xa-xu-ly.path, onebee-tu-xa-xu-ly.timer]
 
+# Trang Quản trị đơn vị: động cơ quy trình ghi việc quản lý bấm (sau đăng nhập hai lớp) vào thư mục quan-tri-yeu-cau → systemd path
+# gọi "onebee-box xu-ly-quan-tri" (root tự hỏi lại phiên đăng nhập rồi mới làm); hẹn giờ 2 phút dọn kết quả cũ, xuất nhật ký
+- name: Cài dịch vụ xử lý việc quản trị
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [onebee-quan-tri-xu-ly.service, onebee-quan-tri-xu-ly.path, onebee-quan-tri-xu-ly.timer]
+
+- name: Bật dịch vụ xử lý việc quản trị (theo dõi thư mục + hẹn giờ dọn)
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop: [onebee-quan-tri-xu-ly.path, onebee-quan-tri-xu-ly.timer]
+
 # CA mới / HTTPS bật hoặc tắt → đẩy cấu hình mới (CA, địa chỉ https, cờ BOX_HTTPS) xuống mọi máy đã cấp
 # NGAY CUỐI bộ cài, khi các công cụ mới đã chép xong.
 # Máy tắt/không với tới được chỉ bị bỏ qua + cảnh báo (không làm hỏng bộ cài): bật máy lên rồi chạy: sudo onebee-box dong-bo-may <tên>

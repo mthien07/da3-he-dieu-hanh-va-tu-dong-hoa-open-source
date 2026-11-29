@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
+# Quản lý bởi OneBee OS
+[Unit]
+Description=OneBee Box — theo dõi thư mục việc quản trị (trang Quản trị đơn vị gửi việc mới thì xử lý ngay)
+
+[Path]
+PathChanged={{ onebee_box_data }}/quan-tri-yeu-cau
+Unit=onebee-quan-tri-xu-ly.service
+
+[Install]
+WantedBy=paths.target

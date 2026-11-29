@@ -63,6 +63,15 @@ onebee_box_https_bo_qua_chot_chan: false
 # Quản lý người dùng: sudo onebee-box them-nguoi <tên> <nhóm> | xoa-nguoi <tên> | danh-sach-nguoi
 onebee_box_nhom_nguoi_dung: [nhan_vien, ky_thuat, quan_ly, thu_kho, ke_toan]
 
+# Phần mềm quản lý chọn được cho phòng ban trên trang Quản trị đơn vị (gói apt của Ubuntu 24.04 / Linux Mint 22; phần mềm của phòng
+# được cài bằng quyền quản trị lên mọi máy của phòng, nên chỉ những gói kỹ thuật đã duyệt ở đây). Thêm gói rồi chạy lại bộ cài Box.
+# Gói ngoài danh mục vẫn thêm được bằng lệnh them-phong của kỹ thuật.
+onebee_box_danh_muc_phan_mem:
+  - {goi: gnucash, ten: "GnuCash — sổ sách kế toán"}
+  - {goi: libreoffice-calc, ten: "LibreOffice Calc — bảng tính"}
+  - {goi: gimp, ten: "GIMP — sửa ảnh"}
+  - {goi: vlc, ten: "VLC — xem video, nghe nhạc"}
+
 # Cổng trong mạng LAN (KHÔNG mở các cổng này ra Internet trên router)
 onebee_box_ports:
   portal: 80  # trang chủ: tình trạng Box + lối tắt các dịch vụ (http://onebee.local)

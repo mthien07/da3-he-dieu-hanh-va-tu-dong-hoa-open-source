@@ -621,7 +621,6 @@ const RE_NGUOI_TU_XA = /^[A-Za-z0-9._-]{1,64}$/;
 const TINH_TRANG_TU_XA = ['truc_tuyen', 'san_sang', 'ngoai_tuyen', 'khong_thay', 'khong_ro'];
 const TOI_DA_YEU_CAU_TU_XA_CHUA_XU_LY = 50;
 const CHO_KET_QUA_TU_XA_MS = Number(CH.tu_xa_cho_ms) > 0 ? Number(CH.tu_xa_cho_ms) : 20000;   // quá thời gian này thì trả "đang xử lý"; kết quả vẫn do root ghi tiếp
-const tepTuXa = (id, duoi) => path.join(CH.tu_xa_yeu_cau, `${id}.${duoi}`);
 const soKhongAm = v => (Number.isSafeInteger(v) && v >= 0 ? v : 0);
 
 async function nguoiTuXa(msg, chiQuanLy) {
@@ -636,27 +635,25 @@ function mayTuXa(b) {
   return may;
 }
 const choMs = ms => new Promise(ok => setTimeout(ok, ms));
-// Ghi yêu cầu cho root rồi chờ kết quả (thường dưới 1 giây; duyệt có thể lâu hơn vì Box thử đẩy cấu hình xuống máy)
-async function guiYeuCauTuXa(yc) {
+// Ghi yêu cầu <id>.json cho root vào thuMuc rồi chờ <id>.ket-qua.json (thường dưới 1 giây). Quá choMsToiDa thì trả "đang xử lý";
+// kết quả vẫn do root ghi tiếp. layThem(kq, ra) chép các trường riêng của từng loại yêu cầu (đã kiểm dạng) vào lời đáp.
+async function guiYeuCauChoRoot(thuMuc, yc, { toiDaChua, choMsToiDa, tenThuMuc, layThem }) {
+  const tepYc = (id, duoi) => path.join(thuMuc, `${id}.${duoi}`);
   let tep;
-  try { tep = fs.readdirSync(CH.tu_xa_yeu_cau); } catch (e) { throw new LoiHttp(503, 'Thư mục yêu cầu làm việc từ xa chưa sẵn sàng — chạy lại bộ cài Box'); }
+  try { tep = fs.readdirSync(thuMuc); } catch (e) { throw new LoiHttp(503, `Thư mục ${tenThuMuc} chưa sẵn sàng — chạy lại bộ cài Box`); }
   const chua = tep.filter(f => /^[0-9a-f]{32}\.json$/.test(f) && !tep.includes(f.replace(/\.json$/, '.ket-qua.json'))).length;
-  if (chua >= TOI_DA_YEU_CAU_TU_XA_CHUA_XU_LY) throw new LoiHttp(429, 'Box đang còn nhiều yêu cầu chưa xử lý — thử lại sau ít phút');
+  if (chua >= toiDaChua) throw new LoiHttp(429, 'Box đang còn nhiều yêu cầu chưa xử lý — thử lại sau ít phút');
   const id = crypto.randomBytes(16).toString('hex');
-  ghiTep(tepTuXa(id, 'json'), JSON.stringify({ id, ...yc, luc: Math.floor(Date.now() / 1000) }));
-  const han = Date.now() + CHO_KET_QUA_TU_XA_MS;
+  ghiTep(tepYc(id, 'json'), JSON.stringify({ id, ...yc, luc: Math.floor(Date.now() / 1000) }));
+  const han = Date.now() + choMsToiDa;
   for (;;) {
-    const kq = coTep(tepTuXa(id, 'ket-qua.json')) ? docJsonTep(tepTuXa(id, 'ket-qua.json')) : null;
+    const kq = coTep(tepYc(id, 'ket-qua.json')) ? docJsonTep(tepYc(id, 'ket-qua.json')) : null;
     if (kq) {
-      for (const duoi of ['json', 'ket-qua.json']) { try { fs.unlinkSync(tepTuXa(id, duoi)); } catch (e) { /* root dọn sau 1 giờ */ } }
+      for (const duoi of ['json', 'ket-qua.json']) { try { fs.unlinkSync(tepYc(id, duoi)); } catch (e) { /* root dọn sau */ } }
       const thongBao = motDong(kq.thong_bao, 600);
       if (kq.thanh_cong !== true) throw new LoiHttp(409, thongBao || 'Box không thực hiện được yêu cầu này');
       const ra = { ok: true, id, thong_bao: thongBao };
-      if (typeof kq.ma_kich_hoat === 'string' && /^[A-Za-z0-9._=-]{8,255}$/.test(kq.ma_kich_hoat)
-          && typeof kq.box_ip_vpn === 'string' && /^(\d{1,3}\.){3}\d{1,3}$/.test(kq.box_ip_vpn)) {
-        ra.ma_kich_hoat = kq.ma_kich_hoat;
-        ra.box_ip_vpn = kq.box_ip_vpn;
-      }
+      if (layThem) layThem(kq, ra);
       return ra;
     }
     if (Date.now() >= han) {
@@ -665,6 +662,17 @@ async function guiYeuCauTuXa(yc) {
     await choMs(250);
   }
 }
+// Duyệt có thể lâu hơn vì Box thử đẩy cấu hình xuống máy; máy ngoài LAN thì root trả mã kích hoạt một lần
+const guiYeuCauTuXa = yc => guiYeuCauChoRoot(CH.tu_xa_yeu_cau, yc, {
+  toiDaChua: TOI_DA_YEU_CAU_TU_XA_CHUA_XU_LY, choMsToiDa: CHO_KET_QUA_TU_XA_MS, tenThuMuc: 'yêu cầu làm việc từ xa',
+  layThem: (kq, ra) => {
+    if (typeof kq.ma_kich_hoat === 'string' && /^[A-Za-z0-9._=-]{8,255}$/.test(kq.ma_kich_hoat)
+        && typeof kq.box_ip_vpn === 'string' && /^(\d{1,3}\.){3}\d{1,3}$/.test(kq.box_ip_vpn)) {
+      ra.ma_kich_hoat = kq.ma_kich_hoat;
+      ra.box_ip_vpn = kq.box_ip_vpn;
+    }
+  },
+});
 async function tuXaXin(msg) {
   kiemNguonGoc(msg, true);
   const nguoi = await nguoiTuXa(msg, false);
@@ -705,6 +713,68 @@ async function tuXaTrangThai(msg) {
       trang_thai: TINH_TRANG_TU_XA.includes(m.trang_thai) ? m.trang_thai : 'khong_ro',
     })),
     yeu_cau: ds('yeu_cau').map(y => ({ may: motDong(y.may, 32), nguoi: motDong(y.nguoi, 64), ly_do: motDong(y.ly_do, 300), luc: soKhongAm(y.luc) })),
+  };
+}
+
+// ---------- Trang Quản trị đơn vị: quản lý/kỹ thuật bấm việc, root làm (xác minh lại phiên đăng nhập trước mỗi việc) ----------
+const VAI_TRO_QUAN_TRI = ['quan_ly', 'ky_thuat'];
+const TU_CHOI_QUAN_TRI = 'Chỉ quản lý hoặc kỹ thuật được dùng trang Quản trị đơn vị';
+// Gương danh sách việc của root (onebee-quan-tri.py) để báo lỗi sớm; root mới là nơi quyết định
+const VIEC_QUAN_TRI = ['ds-nguoi', 'them-nguoi', 'cap-lai-mat-khau', 'xoa-nguoi', 'ma-xac-nhan',
+  'ds-phong', 'luu-phong', 'chuyen-phong', 'doi-mat-khau-phong'];
+const TOI_DA_YEU_CAU_QUAN_TRI_CHUA_XU_LY = 20;
+const CHO_KET_QUA_QUAN_TRI_MS = Number(CH.quan_tri_cho_ms) > 0 ? Number(CH.quan_tri_cho_ms) : 20000;
+const RE_BI_MAT_MOT_LAN = /^[\x21-\x7e]{1,256}$/;
+async function nguoiQuanTri(msg) {
+  const ten = await nguoiDangNhap(msg, VAI_TRO_QUAN_TRI, TU_CHOI_QUAN_TRI);
+  if (!RE_NGUOI_TU_XA.test(ten)) throw new LoiHttp(403, 'Tên đăng nhập có ký tự lạ — báo kỹ thuật OneBee');
+  return ten;
+}
+async function quanTri(msg) {
+  kiemNguonGoc(msg, true);
+  const nguoi = await nguoiQuanTri(msg);
+  const b = than(msg);
+  if (typeof b.viec !== 'string' || !VIEC_QUAN_TRI.includes(b.viec)) throw new LoiHttp(400, 'Việc này không có trên trang Quản trị đơn vị');
+  const thamSo = b.tham_so === undefined ? {} : b.tham_so;
+  if (!thamSo || typeof thamSo !== 'object' || Array.isArray(thamSo)) throw new LoiHttp(400, 'tham_so phải là một đối tượng');
+  if (JSON.stringify(thamSo).length > 8000) throw new LoiHttp(413, 'Tham số quá dài');
+  // Cookie phiên đi kèm để root TỰ hỏi lại /api/toi (Node-RED bị chiếm cũng không tự bịa ra phiên quản lý); root xóa tệp ngay khi đọc
+  return guiYeuCauChoRoot(CH.quan_tri_yeu_cau, { viec: b.viec, tham_so: thamSo, nguoi, cookie: cookiePhien(msg) }, {
+    toiDaChua: TOI_DA_YEU_CAU_QUAN_TRI_CHUA_XU_LY, choMsToiDa: CHO_KET_QUA_QUAN_TRI_MS, tenThuMuc: 'việc quản trị',
+    layThem: (kq, ra) => {
+      if (kq.du_lieu !== undefined && kq.du_lieu !== null && typeof kq.du_lieu === 'object') ra.du_lieu = kq.du_lieu;
+      if (typeof kq.bi_mat_mot_lan === 'string' && RE_BI_MAT_MOT_LAN.test(kq.bi_mat_mot_lan)) ra.bi_mat_mot_lan = kq.bi_mat_mot_lan;
+    },
+  });
+}
+// Việc lâu đang chạy hoặc vừa xong (root xuất viec-nen.json); trang hỏi lại mỗi vài giây khi đang chạy
+async function quanTriViecNen(msg) {
+  kiemNguonGoc(msg, false);
+  await nguoiQuanTri(msg);
+  const v = docJsonTep(path.join(CH.quan_tri_trang_thai, 'viec-nen.json'));
+  if (!v || typeof v !== 'object') return { co: false };
+  return {
+    co: true, id: RE_ID.test(v.id) ? v.id : '', viec: motDong(v.viec, 40), nguoi: motDong(v.nguoi, 64),
+    trang_thai: v.trang_thai === 'xong' ? 'xong' : 'dang_chay', thanh_cong: v.thanh_cong === true,
+    thong_bao: motDong(v.thong_bao, 600), bat_dau: soKhongAm(v.bat_dau), xong_luc: soKhongAm(v.xong_luc),
+  };
+}
+async function quanTriNhatKy(msg) {
+  kiemNguonGoc(msg, false);
+  await nguoiQuanTri(msg);
+  const v = docJsonTep(path.join(CH.quan_tri_trang_thai, 'nhat-ky.json'));
+  const dong = v && Array.isArray(v.dong) ? v.dong.filter(x => x && typeof x === 'object') : [];
+  // Dựng lại từng trường từ tệp của root (không chuyển nguyên)
+  return {
+    co_so_lieu: Boolean(v),
+    cap_nhat_luc: v ? soKhongAm(v.cap_nhat_luc) : 0,
+    dong: dong.slice(0, 200).map(d => ({
+      luc: soKhongAm(d.luc), nguoi: motDong(d.nguoi, 64), viec: motDong(d.viec, 40), thanh_cong: d.thanh_cong === true,
+      thong_bao: motDong(d.thong_bao, 600),
+      tham_so: d.tham_so && typeof d.tham_so === 'object' && !Array.isArray(d.tham_so)
+        ? Object.fromEntries(Object.entries(d.tham_so).slice(0, 10).map(([k, x]) => [motDong(k, 40), motDong(Array.isArray(x) ? x.join(', ') : x, 200)]))
+        : {},
+    })),
   };
 }
 
@@ -752,6 +822,9 @@ const DIEM_NHAN = {
   'tu-xa-trang-thai': tuXaTrangThai,
   'tu-xa-xin': tuXaXin,
   'tu-xa-quyet-dinh': tuXaQuyetDinh,
+  'quan-tri': quanTri,
+  'quan-tri-nhat-ky': quanTriNhatKy,
+  'quan-tri-viec-nen': quanTriViecNen,
 };
 
 async function xuLy(ten, msg) {

@@ -1,0 +1,322 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
+# shellcheck shell=bash
+# Kênh quản trị từ trang "Quản trị đơn vị" (/so-dieu-hanh/quan-tri/) — thư viện được lệnh onebee-box nạp vào.
+# Đường đi: trình duyệt → Caddy + Authelia (quan_ly/ky_thuat, hai lớp) → Node-RED (kiểm nguồn gốc, vai trò, việc) → tệp
+# ${QUAN_TRI_YEU_CAU_DIR}/<id>.json → systemd path → "onebee-box xu-ly-quan-tri" (root, ở đây).
+# Root không tin tệp yêu cầu: onebee-quan-tri.py kiểm dạng và danh sách việc, rồi TỰ hỏi lại /api/toi bằng cookie phiên kèm theo;
+# chỉ khi đúng người, đúng vai trò mới chạy hàm của việc đó. Mỗi yêu cầu để lại một dòng nhật ký (không có bí mật).
+QUAN_TRI_YEU_CAU_DIR="${DATA}/quan-tri-yeu-cau"
+QUAN_TRI_TRANG_THAI_DIR="${DATA}/quan-tri-trang-thai"
+QUAN_TRI_NHAT_KY="/var/log/onebee-box/quan-tri.log"   # mỗi dòng một JSON; xoay vòng hằng ngày, giữ 90 ngày (logrotate onebee-box)
+QUAN_TRI_RUN_DIR="${ONEBEE_TEST_RUN_DIR:-/run}/onebee-quan-tri"
+QUAN_TRI_DANH_MUC="/usr/local/lib/onebee-box/danh-muc-phan-mem.json"   # phần mềm phòng ban kỹ thuật đã duyệt (group_vars)
+# Việc lâu (đẩy cấu hình xuống máy trạm qua SSH): chạy thành đơn vị systemd riêng để kênh quản trị không bị chặn; mỗi lúc một việc
+VIEC_NEN=(luu-phong chuyen-phong doi-mat-khau-phong)
+QT_NGUOI=""   # người bấm (đã xác minh lại phiên) — các việc dùng để chặn tự xóa, tự cấp lại mật khẩu
+
+quan_tri_py() {
+  ONEBEE_QT_TEN_BOX="${TEN_BOX}" ONEBEE_QT_CA="${CA_BOX}" ONEBEE_QT_NHAT_KY="${QUAN_TRI_NHAT_KY}" \
+    python3 -I /usr/local/lib/onebee-box/onebee-quan-tri.py "$@"
+}
+
+# ---- Các việc trang Quản trị được làm. Hàm nhận tham số đã kiểm; dữ liệu trả trang ghi vào ${QT_DU_LIEU} (JSON),
+# bí mật một lần (mật khẩu tạm…) ghi vào ${QT_BI_MAT}; dòng in ra đầu tiên bắt đầu bằng "Đã" là lời báo cho người bấm. ----
+
+qt_ds_nguoi() {
+  [[ -f "${NGUOI_DUNG_TEP}" ]] || die "Chưa có tệp người dùng — báo kỹ thuật chạy lại bộ cài OneBee Box"
+  nguoi_dung_py ds-json "${NGUOI_DUNG_TEP}" >"${QT_DU_LIEU}"
+  echo "Đã tải danh sách người dùng."
+}
+
+# Tài khoản quản lý/kỹ thuật: trang Quản trị không đổi, không xóa (chỉ kỹ thuật, bằng lệnh) — phiên quản lý bị lộ không tự nâng quyền được
+qt_kiem_tai_khoan_web() {
+  local ten="$1" nhom
+  nhom="$(nguoi_dung_py nhom "${NGUOI_DUNG_TEP}" "${ten}")" || die "Không có tài khoản ${ten}"
+  case ",${nhom}," in
+    *,quan_ly,* | *,ky_thuat,*) die "Tài khoản ${ten} là quản lý hoặc kỹ thuật — chỉ kỹ thuật OneBee đổi được tài khoản này" ;;
+  esac
+}
+
+qt_them_nguoi() {
+  local ten="$1" nhom="$2"
+  trong_mang "${nhom}" nhan_vien thu_kho ke_toan || die "Trang Quản trị chỉ tạo tài khoản nhân viên, thủ kho hoặc kế toán"
+  [[ -f "${NGUOI_DUNG_TEP}" ]] || die "Chưa có tệp người dùng — báo kỹ thuật chạy lại bộ cài OneBee Box"
+  ! nguoi_dung_py co "${NGUOI_DUNG_TEP}" "${ten}" || die "Đã có tài khoản ${ten} — muốn đổi mật khẩu thì bấm Cấp lại mật khẩu"
+  tao_nguoi_dung "${ten}" "${nhom}"
+  printf '%s' "${MK_TAM}" >"${QT_BI_MAT}"
+  echo "Đã tạo tài khoản ${ten}. Mật khẩu tạm chỉ hiện một lần: đưa tận tay, không gửi qua Zalo hay email."
+}
+
+qt_cap_lai_mat_khau() {
+  local ten="$1" dat_lai_2_lop="$2"
+  [[ "${ten}" != "${QT_NGUOI}" ]] || die "Mật khẩu của chính bạn đổi ở mục Đổi mật khẩu"
+  qt_kiem_tai_khoan_web "${ten}"
+  sinh_mat_khau_tam
+  ONEBEE_BAM="${BAM_TAM}" nguoi_dung_py doi-bam "${NGUOI_DUNG_TEP}" "${ten}" || die "Không có tài khoản ${ten}"
+  printf '%s' "${MK_TAM}" >"${QT_BI_MAT}"
+  if [[ "${dat_lai_2_lop}" == 1 ]]; then
+    # Chưa ghi danh thì lệnh báo lỗi — bỏ qua; người này ghi danh lại ở lần đăng nhập tới
+    docker exec onebee-authelia authelia storage user totp delete "${ten}" --config /config/configuration.yml >/dev/null 2>&1 || true
+    echo "Đã cấp lại mật khẩu cho ${ten} và bỏ mã hai lớp cũ (lần đăng nhập tới ghi danh lại). Mật khẩu tạm chỉ hiện một lần."
+  else
+    echo "Đã cấp lại mật khẩu cho ${ten}. Mật khẩu tạm chỉ hiện một lần."
+  fi
+}
+
+qt_xoa_nguoi() {
+  local ten="$1" xac_nhan="$2"
+  [[ "${xac_nhan}" == "${ten}" ]] || die "Gõ lại đúng tên ${ten} để xác nhận xóa"
+  [[ "${ten}" != "${QT_NGUOI}" ]] || die "Không tự xóa được tài khoản của chính mình"
+  qt_kiem_tai_khoan_web "${ten}"
+  cmd_xoa_nguoi "${ten}"
+}
+
+qt_ma_xac_nhan() {
+  local dong ma nhan luc
+  dong="$(doc_ma_xac_nhan)" || exit 1
+  IFS=$'\t' read -r ma nhan luc <<<"${dong}"
+  printf '%s' "${ma}" >"${QT_BI_MAT}"
+  python3 -I -c 'import json, sys; print(json.dumps({"nguoi_nhan": sys.argv[1], "luc_utc": sys.argv[2]}, ensure_ascii=False))' \
+    "${nhan}" "${luc}" >"${QT_DU_LIEU}"
+  echo "Đã lấy mã xác minh mới nhất. Mã chỉ dùng được vài phút — đọc cho đúng người đang ghi danh."
+}
+
+qt_ds_phong() {
+  MAY_DA_CAP="$(may_da_cap)" phong_py json "${PHONG_SO}" | python3 -I -c '
+import json, sys
+d = json.load(sys.stdin)
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        dm = json.load(f)
+except (OSError, ValueError):
+    dm = []
+d["danh_muc"] = [{"goi": str(x.get("goi", "")), "ten": str(x.get("ten", ""))} for x in dm if isinstance(x, dict)]
+print(json.dumps(d, ensure_ascii=False))' "${QUAN_TRI_DANH_MUC}" >"${QT_DU_LIEU}"
+  echo "Đã tải danh sách phòng ban."
+}
+
+# Gói $1 có trong danh mục phần mềm kỹ thuật đã duyệt?
+qt_trong_danh_muc() {
+  python3 -I -c '
+import json, sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        dm = json.load(f)
+except (OSError, ValueError):
+    sys.exit(1)
+sys.exit(0 if any(isinstance(x, dict) and x.get("goi") == sys.argv[2] for x in dm) else 1)' "${QUAN_TRI_DANH_MUC}" "$1"
+}
+
+# Đẩy cấu hình xuống các máy đang có trong CHON_MAY; in số máy nhận được (máy tắt nhận khi bật, bấm Đẩy lại cấu hình)
+qt_day_xuong_may() {
+  local rc=0 t
+  local -a can_day=("${CHON_MAY[@]}")
+  [[ -n "${can_day[*]:-}" ]] || { echo "0/0"; return 0; }
+  VAO_DUOC=()
+  cmd_dong_bo_may_da_chon >&2 || rc=$?
+  local n=0 tong=0
+  for t in "${can_day[@]}"; do
+    tong=$((tong + 1))
+    if [[ ${rc} -eq 0 ]] && trong_mang "${t}" "${CHON_MAY[@]}" && trong_mang "${t}" "${VAO_DUOC[@]}"; then n=$((n + 1)); fi
+  done
+  echo "${n}/${tong}"
+}
+
+qt_kiem_goi() {
+  local g
+  local -a ds_goi=()
+  read -r -a ds_goi <<<"${1:-}"
+  for g in "${ds_goi[@]}"; do
+    qt_trong_danh_muc "${g}" || die "Phần mềm ${g} không có trong danh mục kỹ thuật đã duyệt"
+  done
+}
+
+qt_luu_phong() {
+  local ma="$1" ten="$2" goi="${3:-}" kq
+  local -a ds_goi=()
+  qt_kiem_goi "${goi}"
+  read -r -a ds_goi <<<"${goi}"
+  cmd_them_phong "${ma}" "${ten}" "${ds_goi[@]}" >/dev/null
+  mapfile -t CHON_MAY < <(may_cua_phong "${ma}")
+  kq="$(qt_day_xuong_may)"
+  echo "Đã lưu phòng ${ten} (${ma}). Cấu hình mới đã tới ${kq} máy của phòng; máy đang tắt nhận khi bật và bấm Đẩy lại cấu hình."
+}
+
+qt_chuyen_phong() {
+  local may="$1" ma="$2" cu kq
+  cu="$(phong_cua_may "${may}" 2>/dev/null || true)"
+  cmd_chuyen_phong "${may}" "${ma}" >/dev/null
+  CHON_MAY=("${may}")
+  kq="$(qt_day_xuong_may)"
+  if [[ "${kq}" == 1/1 ]]; then
+    echo "Đã chuyển máy ${may} sang phòng ${ma} và đẩy cấu hình mới xuống máy."
+  else
+    echo "Đã chuyển máy ${may} sang phòng ${ma}. Máy chưa nhận cấu hình (đang tắt?) — khi máy bật, bấm Đẩy lại cấu hình."
+  fi
+  if [[ -n "${cu}" && "${cu}" != "${ma}" ]] && co_phong "${cu}"; then
+    echo "Máy ${may} vẫn biết mật khẩu thư mục phòng cũ ${cu} — nếu cần, bấm Đổi mật khẩu phòng ${cu}."
+  fi
+}
+
+qt_doi_mat_khau_phong() {
+  with_lock cmd_doi_mat_khau_phong "$1"
+}
+
+quan_tri_thuc_hien() {
+  local viec="$1"
+  shift
+  case "${viec}" in
+    ds-nguoi) qt_ds_nguoi ;;
+    them-nguoi) qt_them_nguoi "$@" ;;
+    cap-lai-mat-khau) qt_cap_lai_mat_khau "$@" ;;
+    xoa-nguoi) qt_xoa_nguoi "$@" ;;
+    ma-xac-nhan) qt_ma_xac_nhan ;;
+    ds-phong) qt_ds_phong ;;
+    luu-phong) qt_luu_phong "$@" ;;
+    chuyen-phong) qt_chuyen_phong "$@" ;;
+    doi-mat-khau-phong) qt_doi_mat_khau_phong "$@" ;;
+    *) die "Việc ${viec} không có trong danh sách cho phép" ;;
+  esac
+}
+
+# Kiểm nhanh tham số của việc lâu TRƯỚC khi giao cho chạy nền: người bấm thấy lỗi ngay, không phải "đã bắt đầu" rồi mới hỏng
+quan_tri_kiem_truoc() {
+  local viec="$1"
+  shift
+  case "${viec}" in
+    luu-phong) qt_kiem_goi "${3:-}" ;;
+    chuyen-phong)
+      la_may_da_cap "$1" || die "Máy $1 chưa được cấp trên Box"
+      co_phong "$2" || die "Không có phòng $2"
+      ;;
+    doi-mat-khau-phong) co_phong "$1" || die "Không có phòng $1" ;;
+    *) ;;
+  esac
+}
+
+# Bắt đầu việc lâu: ghi việc + tham số (0600, chỉ root) rồi chạy "onebee-box chay-viec-quan-tri <id>" thành đơn vị systemd riêng.
+# Từ chối khi đang có việc lâu khác (dấu viec-nen.dang-chay; dấu quá 3 giờ coi như sót lại sau mất điện).
+quan_tri_bat_dau_nen() {
+  local id="$1" viec="$2" tep_ngu_canh="$3"
+  shift 3
+  local dau="${QUAN_TRI_RUN_DIR}/viec-nen.dang-chay"
+  quan_tri_kiem_truoc "${viec}" "$@"
+  if [[ -f "${dau}" ]] && [[ -n "$(find "${dau}" -mmin -180 2>/dev/null)" ]]; then
+    die "Box đang làm một việc lâu khác — đợi việc đó xong (xem mục Việc đang chạy) rồi bấm lại"
+  fi
+  printf '%s\n' "${id}" >"${dau}"
+  (umask 077; printf '%s\0' "${viec}" "${QT_NGUOI}" "$@" >"${QUAN_TRI_RUN_DIR}/viec-${id}.ts")
+  mv -f "${tep_ngu_canh}" "${QUAN_TRI_RUN_DIR}/viec-${id}.nc"
+  quan_tri_py viec-nen "${QUAN_TRI_TRANG_THAI_DIR}" "${id}" dang_chay 0 "Đang làm…" "${QUAN_TRI_RUN_DIR}/viec-${id}.nc"
+  systemd-run --unit="onebee-qt-${id:0:12}" --collect --quiet --property=RuntimeMaxSec=7200 \
+    /usr/local/sbin/onebee-box chay-viec-quan-tri "${id}" >/dev/null 2>&1 \
+    || { rm -f "${dau}"; die "Không khởi động được việc nền trên Box — báo kỹ thuật OneBee"; }
+  echo "Đã bắt đầu. Box đang làm — kết quả hiện ở mục Việc đang chạy và trong Nhật ký."
+}
+
+# Đơn vị systemd do quan_tri_bat_dau_nen tạo gọi: làm việc lâu, ghi trạng thái và nhật ký, gỡ dấu đang chạy
+chay_viec_quan_tri() {
+  local id="${1:-}" ra st ok=0 thong_bao viec
+  local -a ts=()
+  [[ "${id}" =~ ^[0-9a-f]{32}$ ]] || die "Mã việc sai dạng"
+  local tep_ts="${QUAN_TRI_RUN_DIR}/viec-${id}.ts" tep_nc="${QUAN_TRI_RUN_DIR}/viec-${id}.nc"
+  [[ -f "${tep_ts}" && ! -L "${tep_ts}" ]] || die "Không thấy việc ${id}"
+  TAM_DON+=("${tep_ts}" "${tep_nc}")
+  mapfile -d '' -t ts <"${tep_ts}"
+  viec="${ts[0]:-}"; QT_NGUOI="${ts[1]:-}"
+  trong_mang "${viec}" "${VIEC_NEN[@]}" || die "Việc ${viec} không phải việc chạy nền"
+  QT_DU_LIEU=/dev/null; QT_BI_MAT=/dev/null
+  set +e
+  ra="$(set -e; quan_tri_thuc_hien "${viec}" "${ts[@]:2}" 2>&1)"
+  st=$?
+  set -e
+  if [[ ${st} -eq 0 ]]; then
+    ok=1
+    thong_bao="$(grep -E '^(Đã|Máy) ' <<<"${ra}" | head -n 2 | tr '\n' ' ')"
+    [[ -n "${thong_bao}" ]] || thong_bao="Đã thực hiện."
+  else
+    thong_bao="$(sed -n 's/^LỖI: //p' <<<"${ra}" | head -n 1)"
+    [[ -n "${thong_bao}" ]] || thong_bao="Box không thực hiện được việc này — báo kỹ thuật OneBee"
+  fi
+  quan_tri_py viec-nen "${QUAN_TRI_TRANG_THAI_DIR}" "${id}" xong "${ok}" "${thong_bao}" "${tep_nc}"
+  rm -f "${QUAN_TRI_RUN_DIR}/viec-nen.dang-chay"
+  quan_tri_py xuat-nhat-ky "${QUAN_TRI_NHAT_KY}" "${QUAN_TRI_TRANG_THAI_DIR}"
+}
+
+xu_ly_mot_quan_tri() {
+  local id="$1" kq tt ra st ok=0 nen=0 thong_bao="" viec="" nguoi="" tep_cookie="" tep_ngu_canh="" ly_do du_lieu="" bi_mat=""
+  local -a truong=()
+  kq="$(quan_tri_py doc "${QUAN_TRI_YEU_CAU_DIR}" "${id}" "${QUAN_TRI_RUN_DIR}")" || kq=$'LOI\x1fKhông đọc được yêu cầu'
+  IFS=$'\x1f' read -r -a truong <<<"${kq}"
+  tt="${truong[0]:-LOI}"
+  if [[ "${tt}" == LAM ]]; then
+    viec="${truong[1]}"; nguoi="${truong[2]}"; tep_cookie="${truong[3]}"; tep_ngu_canh="${truong[4]}"
+    TAM_DON+=("${tep_cookie}" "${tep_ngu_canh}" "${truong[@]:5}")
+    if ly_do="$(quan_tri_py xac-minh "${tep_cookie}" "${nguoi}")"; then
+      rm -f "${tep_cookie}"
+      QT_NGUOI="${nguoi}"
+      QT_DU_LIEU="$(umask 077; mktemp "${QUAN_TRI_RUN_DIR}/onebee-qt-du-lieu.XXXXXX")"
+      QT_BI_MAT="$(umask 077; mktemp "${QUAN_TRI_RUN_DIR}/onebee-qt-bi-mat.XXXXXX")"
+      TAM_DON+=("${QT_DU_LIEU}" "${QT_BI_MAT}")
+      set +e
+      if trong_mang "${viec}" "${VIEC_NEN[@]}"; then
+        ra="$(set -e; quan_tri_bat_dau_nen "${id}" "${viec}" "${tep_ngu_canh}" "${truong[@]:5}" 2>&1)"
+        st=$?
+        # Đã giao cho việc nền: nhật ký ghi khi việc xong (không ghi lần "bắt đầu")
+        [[ ${st} -ne 0 ]] || { nen=1; tep_ngu_canh=""; }
+      else
+        ra="$(set -e; quan_tri_thuc_hien "${viec}" "${truong[@]:5}" 2>&1)"
+        st=$?
+      fi
+      set -e
+      if [[ ${st} -eq 0 ]]; then
+        ok=1
+        thong_bao="$(grep -m1 -E '^Đã ' <<<"${ra}" || true)"
+        [[ -n "${thong_bao}" ]] || thong_bao="Đã thực hiện."
+      else
+        thong_bao="$(sed -n 's/^LỖI: //p' <<<"${ra}" | head -n 1)"
+        [[ -n "${thong_bao}" ]] || thong_bao="Box không thực hiện được việc này — báo kỹ thuật OneBee"
+        warn "Việc quản trị ${viec} (${id}) KHÔNG thực hiện: ${thong_bao}"
+      fi
+    else
+      rm -f "${tep_cookie}"
+      thong_bao="${ly_do:-Không xác minh được phiên đăng nhập}"
+      warn "Yêu cầu quản trị ${id} bị từ chối: ${thong_bao}"
+    fi
+  else
+    thong_bao="${truong[1]:-Yêu cầu không hợp lệ}"
+    warn "Yêu cầu quản trị ${id} bị từ chối: ${thong_bao}"
+  fi
+  # Dữ liệu và bí mật chỉ đi kèm kết quả thành công (việc lỗi giữa chừng có thể đã ghi dở)
+  if [[ ${ok} -eq 1 ]]; then du_lieu="${QT_DU_LIEU:-}"; bi_mat="${QT_BI_MAT:-}"; fi
+  if [[ ${nen} -eq 1 ]]; then
+    printf '{"viec_nen": "%s"}' "${id}" >"${QT_DU_LIEU}"
+    ONEBEE_QT_KHONG_NHAT_KY=1 ONEBEE_QT_DU_LIEU="${QT_DU_LIEU}" \
+      quan_tri_py ket-qua "${QUAN_TRI_YEU_CAU_DIR}" "${id}" 1 "${thong_bao}"
+  else
+    ONEBEE_QT_DU_LIEU="${du_lieu}" ONEBEE_QT_BI_MAT="${bi_mat}" \
+      quan_tri_py ket-qua "${QUAN_TRI_YEU_CAU_DIR}" "${id}" "${ok}" "${thong_bao}" "${tep_ngu_canh}"
+  fi
+  rm -f "${tep_ngu_canh}" "${QT_DU_LIEU:-}" "${QT_BI_MAT:-}" "${truong[@]:5}"
+  QT_DU_LIEU=""; QT_BI_MAT=""; QT_NGUOI=""
+}
+
+# Xử lý mọi yêu cầu chưa có kết quả, dọn tệp cũ, xuất nhật ký cho trang web (dịch vụ onebee-quan-tri-xu-ly gọi)
+xu_ly_quan_tri() {
+  local f id
+  install -d -m 0700 -o 1000 -g 1000 "${QUAN_TRI_YEU_CAU_DIR}"
+  install -d -m 0750 -o root -g 1000 "${QUAN_TRI_TRANG_THAI_DIR}"
+  install -d -m 0700 -o root -g root "${QUAN_TRI_RUN_DIR}"
+  exec 6>"${QUAN_TRI_RUN_DIR}/xu-ly.lock"
+  flock -w 120 6 || die "Đang có lần xử lý yêu cầu quản trị khác chạy quá 2 phút — thử lại sau"
+  for f in "${QUAN_TRI_YEU_CAU_DIR}"/*.json; do
+    [[ -f "${f}" && ! -L "${f}" ]] || { [[ ! -L "${f}" ]] || rm -f "${f}"; continue; }
+    id="$(basename "${f}" .json)"
+    [[ "${id}" =~ ^[0-9a-f]{32}$ ]] || continue
+    [[ ! -e "${QUAN_TRI_YEU_CAU_DIR}/${id}.ket-qua.json" && ! -L "${QUAN_TRI_YEU_CAU_DIR}/${id}.ket-qua.json" ]] || continue
+    xu_ly_mot_quan_tri "${id}"
+  done
+  quan_tri_py don "${QUAN_TRI_YEU_CAU_DIR}"
+  quan_tri_py xuat-nhat-ky "${QUAN_TRI_NHAT_KY}" "${QUAN_TRI_TRANG_THAI_DIR}"
+}

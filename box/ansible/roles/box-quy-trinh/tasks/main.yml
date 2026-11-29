@@ -42,7 +42,7 @@
     onebee_quy_trinh_soan_hash: "{{ lookup('ansible.builtin.file', onebee_box_secrets ~ '/quy-trinh-soan-hash') }}"
   no_log: true
 
-- name: Tạo thư mục cấu hình, dữ liệu, máy đã cấp, yêu cầu xin vào, sổ phòng ban và yêu cầu làm việc từ xa
+- name: Tạo thư mục cấu hình, dữ liệu, máy đã cấp, yêu cầu xin vào, sổ phòng ban, yêu cầu làm việc từ xa và yêu cầu quản trị
   ansible.builtin.file:
     path: "{{ item.path }}"
     state: directory
@@ -59,6 +59,8 @@
     - {path: "{{ onebee_box_data }}/phong-ban-so/may", owner: root, group: "1000", mode: "0750"}
     - {path: "{{ onebee_box_data }}/tu-xa-yeu-cau", owner: "1000", group: "1000", mode: "0700"}
     - {path: "{{ onebee_box_data }}/tu-xa-trang-thai", owner: root, group: "1000", mode: "0750"}
+    - {path: "{{ onebee_box_data }}/quan-tri-yeu-cau", owner: "1000", group: "1000", mode: "0700"}
+    - {path: "{{ onebee_box_data }}/quan-tri-trang-thai", owner: root, group: "1000", mode: "0750"}
 
 - name: Sinh cấu hình động cơ quy trình (cấu hình, settings.js, flows.json)
   ansible.builtin.template:

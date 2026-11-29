@@ -137,6 +137,9 @@ services:
       # Yêu cầu làm việc từ xa (Node-RED ghi, root xử lý) và trạng thái máy công tác (chỉ đọc, do onebee-box xuất)
       - {{ onebee_box_data }}/tu-xa-yeu-cau:/tu-xa-yeu-cau
       - {{ onebee_box_data }}/tu-xa-trang-thai:/tu-xa-trang-thai:ro
+      # Việc bấm từ trang Quản trị đơn vị (Node-RED ghi, root xác minh lại phiên rồi làm) và nhật ký quản trị (chỉ đọc, do onebee-box xuất)
+      - {{ onebee_box_data }}/quan-tri-yeu-cau:/quan-tri-yeu-cau
+      - {{ onebee_box_data }}/quan-tri-trang-thai:/quan-tri-trang-thai:ro
 
   uptime-kuma:
     image: {{ onebee_box_images.uptime_kuma }}
