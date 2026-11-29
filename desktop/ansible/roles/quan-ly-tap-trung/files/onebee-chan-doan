@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
-# onebee-chan-doan — máy trạm tự kiểm tra: mạng (router, OneBee Box), dịch vụ trên Box (thư mục chung, nhận sao lưu),
+# onebee-chan-doan — máy trạm tự kiểm tra: mạng (router, OneBee Box, làm việc từ xa), dịch vụ trên Box (thư mục chung, nhận sao lưu),
 # sao lưu của máy này (restic, lịch, lần cuối), ổ đĩa. In [OK] / [CẢNH BÁO] / [LỖI] kèm gợi ý — biết lỗi ở dây mạng/router, ở Box hay ở máy.
 # Chỉ đọc, không sửa gì. Nhân viên chạy được không cần sudo (địa chỉ Box lấy từ /etc/onebee-hoi.conf);
 # chạy bằng sudo thì đọc thêm /etc/onebee/may-tram.env (cổng nhận sao lưu của Box). Mã thoát: 0 = mọi mục OK, 1 = có cảnh báo, 2 = có lỗi.
@@ -12,6 +12,7 @@ if [[ $# -eq 1 && "$1" == "--json" ]]; then JSON=1
 elif [[ $# -gt 0 ]]; then echo "Cách dùng: onebee-chan-doan [--json]" >&2; exit 64; fi
 CONF="${ONEBEE_CONF:-/etc/onebee/may-tram.env}"
 HOI_CONF="${ONEBEE_HOI_CONF:-/etc/onebee-hoi.conf}"
+NETBIRD_SOCK="${ONEBEE_NETBIRD_SOCK:-/var/run/netbird.sock}"   # không có socket (dịch vụ tắt) thì khỏi hỏi netbird: lệnh sẽ chờ ~10 giây
 SAO_LUU_CUOI="${ONEBEE_VAR:-/var/lib/onebee}/sao-luu-cuoi"   # onebee-sao-luu ghi giây epoch sau mỗi lần sao lưu xong
 NGUONG_SAO_LUU_GIO=72   # cùng ngưỡng với Box (onebee-may-tram.py): máy tắt cuối tuần không bị báo nhầm
 N_OK=0 N_CB=0 N_LOI=0
@@ -55,6 +56,19 @@ thoi_gian_ping() { timeout 15 ping -c 3 -W 2 -q "$1" 2>/dev/null | awk -F/ '/^(r
 # shellcheck disable=SC2016
 cong_mo() { timeout 4 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$1" "$2" 2>/dev/null; }
 
+# "<trạng-thái-daemon>|<IP NetBird>" từ 'netbird status --json' (Connected, Idle, NeedsLogin, ...); không in gì khi netbird chưa cài
+# hoặc không đọc được (ví dụ nhân viên không có quyền đọc socket của daemon) — khi đó dùng giao diện wt0 để đoán
+trang_thai_netbird() {
+  command -v netbird >/dev/null || return 0
+  [[ -e "${NETBIRD_SOCK}" ]] || return 0
+  netbird status --json 2>/dev/null | python3 -c 'import json, sys
+try:
+    d = json.load(sys.stdin)
+    print(str(d["daemonStatus"]) + "|" + str(d.get("netbirdIp") or "").split("/")[0])
+except Exception:
+    pass' 2>/dev/null || true
+}
+
 # "địa-chỉ cổng" từ URL dạng [rest:]giao-thức://[người:mật-khẩu@]địa-chỉ[:cổng][/đường-dẫn]
 dia_chi_cong() {
   local u="${1#rest:}" cong_mac_dinh="$2" host
@@ -97,6 +111,26 @@ else
 fi
 duong_box="$(onebee-chon-duong-box --xem 2>/dev/null || /usr/local/bin/onebee-chon-duong-box --xem 2>/dev/null || echo "mạng văn phòng")"
 ket_qua ok "Đường tới Box" "${duong_box}"
+
+# Làm việc từ xa = máy đang nối NetBird (VPN); nhân viên chỉ cần biết "đang bật / chưa bật"
+nb_tt="$(trang_thai_netbird)"
+nb_ip="${nb_tt#*|}"
+if [[ -z "${nb_tt}" ]]; then
+  nb_ip="$(ip -4 -o addr show dev wt0 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "inet") {sub(/\/.*/, "", $(i + 1)); print $(i + 1); exit}}')"
+  nb_tt="$([[ -n "${nb_ip}" ]] && echo "Connected|${nb_ip}")"
+fi
+case "${nb_tt%%|*}" in
+  Connected) ket_qua ok "Làm việc từ xa" "đang bật${nb_ip:+ (IP VPN ${nb_ip})}" \
+    "Máy đang nối VPN của đơn vị; hết đợt công tác thì báo quản lý khóa làm việc từ xa" ;;
+  NeedsLogin|LoginFailed|SessionExpired) ket_qua canh_bao "Làm việc từ xa" "đã bật nhưng cần đăng nhập lại" \
+    "Nhờ quản lý duyệt lại làm việc từ xa cho máy này, hoặc báo quản trị chạy: sudo onebee-cong-tac bat" ;;
+  *) ket_qua ok "Làm việc từ xa" "chưa bật (máy đang dùng mạng văn phòng)" \
+    "Cần làm việc ngoài văn phòng: nhờ quản lý duyệt làm việc từ xa cho máy này trước khi mang máy ra ngoài" ;;
+esac
+if command -v tailscale >/dev/null || command -v tailscaled >/dev/null; then
+  ket_qua canh_bao "VPN cũ (Tailscale)" "Máy còn cài Tailscale, đã được thay bằng NetBird" \
+    "Báo quản trị: chạy lại bộ cài OneBee OS (hoặc 'sudo onebee-box dong-bo-may <tên-máy>' trên Box) để tự gỡ"
+fi
 
 nhom 2 "Dịch vụ trên Box"
 if [[ ${box_song} -eq 0 ]]; then

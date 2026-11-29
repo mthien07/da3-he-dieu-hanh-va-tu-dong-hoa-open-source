@@ -178,7 +178,7 @@ class ChonDuongBox(unittest.TestCase):
             self.assertEqual(self.doc_hosts(), ["127.0.0.1 localhost", "10.0.0.5 may-in.lan # may-in"])
         self.assertEqual(self.chay("--xem").stdout.strip(), "chưa nối Box")
 
-    def test_ip_tu_xa_ngoai_dai_tailscale_bi_coi_nhu_khong_co(self):
+    def test_ip_tu_xa_ngoai_dai_vpn_bi_coi_nhu_khong_co(self):
         self.ghi_conf(box_ip_tu_xa="1.2.3.4")
         r = self.chay(cong=self.cong_dong)
         self.assertEqual(r.returncode, 0, r.stderr)
