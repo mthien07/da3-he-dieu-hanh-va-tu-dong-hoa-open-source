@@ -1,49 +1,48 @@
-# ADR 0008 — Máy trạm đi công tác kết nối Box từ xa
+# ADR 0008 — Máy trạm đi công tác kết nối Box từ xa (NetBird + giao diện 0 dòng lệnh)
 
-- Ngày: 17/11/2026 · Trạng thái: Chấp nhận cho 2.0.0 — đã thử trên Box thật, máy Mint thật và tailnet thật ngày 17/11/2026 (`plans/reports/261117-kiem-thu-may-di-cong-tac.md`)
+- Ngày: 17/11/2026 (bản 2.0.0 dùng Tailscale, `plans/reports/261117-kiem-thu-may-di-cong-tac.md`) · Cập nhật: 29/11/2026 (chuyển sang NetBird `wt0`, giao diện 0 dòng lệnh và tự động hóa REST API)
 
 ## Bối cảnh
-Một máy trạm OneBee đem ra ngoài văn phòng vẫn cần dùng thư mục chung (Samba), kho tệp (`/files/`), Trợ lý AI (`hoi`), sao lưu (restic) và báo tình trạng. Ràng buộc: **không mở cổng nào trên router**; Box duyệt **từng máy, từng cổng**; thu hồi phải cắt cả kết nối đang mở; người dùng cuối (không có `sudo`) không phải làm gì khi đổi mạng. Cơ chế hỗ trợ từ xa hiện có (ADR 0004) là người dùng chủ động mở từng lần, không dùng được cho hằng ngày.
+Một máy trạm OneBee đem ra ngoài văn phòng vẫn cần dùng thư mục chung (Samba), kho tệp (`/files/`), Sổ điều hành (`/so-dieu-hanh/`), Trợ lý AI (`hoi`), sao lưu (`restic`) và báo tình trạng. Ràng buộc:
+1. **Không mở cổng nào trên router** tại đơn vị.
+2. **Chi phí hạ tầng 0 đồng và hợp pháp cho doanh nghiệp/hợp tác xã** (Tailscale Free giới hạn 3 user và thiên về cá nhân; WireGuard thuần cần mở cổng router; Headscale vẫn cần server công khai).
+3. Box duyệt **từng máy, từng cổng**; thu hồi phải cắt cả kết nối đang mở (fail-closed); nhân viên văn phòng (không có `sudo`) và quản lý thao tác được qua giao diện đồ họa, không cần biết dòng lệnh.
 
 ## Quyết định
-1. **VPN là Tailscale trên tailnet của đơn vị** (nối tiếp ADR 0004). WireGuard thuần và Headscale tự dựng đều cần một cổng công khai — trái yêu cầu.
-2. **Tường lửa của Box là lớp quyết định**, theo từng IP và từng cổng; ACL của tailnet là lớp thứ hai. Tài khoản quản trị tailnet bị chiếm thì thêm được thiết bị, nhưng thiết bị đó vẫn không qua được tường lửa Box. Máy công tác chỉ được TCP 443, 445, 8000; máy kỹ thuật giữ quyền như cũ.
-3. **Mọi dịch vụ đi theo tên Box** (`box.<mã>.onebee.internal`), chỉ một dòng `/etc/hosts` đổi giữa IP LAN và IP VPN. Không URL nào chứa IP VPN, nên không đụng tới CA (ADR 0005) — chứng chỉ hợp lệ sẵn qua VPN.
-4. **Máy tự chọn đường**: thấy Box thật trong LAN (bắt tay TLS với CA đã ghim tới `BOX_IP:443`) thì dùng IP LAN; không thì dùng IP VPN. IP VPN chỉ tới được trong tailnet nên không giả được.
-5. **Cần HTTPS đã bật** (`onebee_box_https: true`, ADR 0005). Không có HTTPS thì Trợ lý AI vốn không chạy và máy không có cách xác thực Box trong mạng lạ.
-6. **Lượt duyệt mặc định không hạn**, giữ tới khi kỹ thuật thu hồi; thêm `--ngay N` (1 đến 365) thì hết hạn tự thu hồi. `chan-doan` cảnh báo lượt không hạn đã mở quá 30 ngày. Trạng thái lượt duyệt nằm ngoài vùng sao lưu Box: sau khôi phục toàn bộ phải duyệt lại (đóng mặc định).
+1. **VPN là NetBird (`wt0`, dải `100.64.0.0/10`)**:
+   - Mặc định dùng NetBird Cloud Free (miễn phí 5 người dùng / 100 thiết bị cho mục đích thương mại); khi đơn vị tự host NetBird Community thì cấu hình `onebee_box_netbird_url` (`NETBIRD_URL`, truyền `--management-url`) mà không đổi luồng vận hành.
+   - Gỡ sạch Tailscale cũ: máy trạm tự gỡ `tailscale` và cài `netbird` (tắt mặc định) khi `dong-bo-may` hoặc chạy lại bộ cài. Trên Box không tự tắt `tailscaled` giữa lúc nâng cấp (tránh tự cắt phiên SSH của kỹ thuật), tường lửa tạm gộp cả `wt0` và `tailscale0` vào chuỗi `ONEBEE-VPN` (xóa chuỗi `ONEBEE-TAILSCALE` cũ) cho tới khi kỹ thuật chạy `sudo onebee-box don-tailscale` (lệnh tự từ chối nếu phiên SSH hiện tại đang đi qua `tailscale0`).
+2. **Tường lửa `mangle/PREROUTING` của Box là lớp quyết định**, lọc theo từng IP và từng cổng; NetBird Access Control Policy là lớp thứ hai. Máy công tác chỉ tới được TCP `443, 445, 8000` (chặn cả cổng NetBird SSH `22022`, `22`, `80`, `3001`); máy kỹ thuật trong `onebee_box_vpn_ky_thuat` giữ quyền vào đủ cổng quản trị. `onebee-box chan-doan` cảnh báo nếu Box đang bật NetBird SSH khi còn lượt duyệt công tác.
+3. **Thống nhất `BOX_TEN` (`box.<mã>.onebee.internal`) ở cả LAN lẫn VPN**: khi bật HTTPS, `RESTIC_REPOSITORY`, lối tắt Samba, `/mnt/phongban`, chính sách trình duyệt và mọi tuyến web đều đi theo tên Box; chỉ một dòng `/etc/hosts` đổi giữa IP LAN và IP NetBird của Box nên chuyển đường không làm hỏi lại mật khẩu hay đụng chứng chỉ CA (ADR 0005).
+4. **Máy tự chọn đường và giữ an toàn máy trạm**: `onebee-chon-duong-box` bắt tay TLS tới `BOX_IP:443` với CA đã ghim; thấy Box thật thì trỏ tên về IP LAN, không thấy thì trỏ về `BOX_IP_TU_XA`. Trên máy trạm luôn chạy `netbird down` trước `netbird up --disable-dns --disable-client-routes --disable-server-routes --block-inbound` (khóa mọi kết nối đi vào máy trạm và giữ nguyên DNS cục bộ).
+5. **Hạn duyệt mặc định 14 ngày**: trên web chọn nhanh `7 / 14 / 30` ngày; CLI `duyet-tu-xa` mặc định `14` ngày (hỗ trợ `--ngay 0` nếu thật sự cần không hạn, và `chan-doan` cảnh báo sau 30 ngày). Danh sách lượt duyệt nằm ngoài `${SECRETS}` nên sau khôi phục toàn bộ phải duyệt lại (đóng mặc định).
+6. **Giao diện 0 dòng lệnh cho nhân viên & quản lý**:
+   - Trên máy trạm, **Trung tâm OneBee** (`onebee-trung-tam`, không `sudo`) đọc `/var/lib/onebee/tu-xa-trang-thai.json`, mở thẳng Sổ điều hành (`?khu=tu-xa&may=<tên-máy>`) để nhân viên gửi yêu cầu bằng tài khoản SSO của chính mình, và hỗ trợ **Kích hoạt bằng mã** (`pkexec onebee-cong-tac ...`) nếu máy lỡ mang ra ngoài văn phòng trước khi xin.
+   - Trên Box, **Sổ điều hành → `[M] Máy trạm`** (sau Authelia 2 lớp TOTP cho `quan_ly`/`ky_thuat`) ghi yêu cầu qua Node-RED sang `/srv/onebee/tu-xa-yeu-cau/` để dịch vụ `onebee-tu-xa-xu-ly` (root) kiểm whitelist và thực thi.
+7. **Tự động hóa 100% qua NetBird REST API (fail-closed)**:
+   - Cấu hình một lần qua `sudo onebee-box dat-khoa-netbird` (`/etc/onebee-box/secrets/netbird-api`, quyền `0600`).
+   - Khi quản lý bấm **Duyệt**, Box tự tạo Setup Key `one-off` (10 phút, gắn vào nhóm `congtac`) đẩy xuống máy qua LAN (`dong-bo-may`, tệp `/run/` RAM xóa ngay sau `netbird up` kể cả khi lỗi); nếu máy ngoài LAN chưa SSH được, mã hiện 1 lần trên Sổ điều hành.
+   - Khi **Khóa từ xa ngay** hoặc hết hạn, luôn đóng tường lửa + reload Samba + cắt `conntrack -D -s <IP>` **trước**, sau đó mới gọi `DELETE /api/peers/{id}` (lỗi mạng/API chỉ ghi cảnh báo).
 
-Phân quyền (tường lửa + SSO):
+Phân quyền qua `wt0` (tường lửa + SSO):
 
 | Cổng / tuyến | Máy công tác | Máy kỹ thuật |
 |---|---|---|
 | 443: trang chủ, `/ai/`, `/files/`, `/api/`, Sổ điều hành, `/webhook/` | Có | Có |
-| 445: thư mục chung (SMB 3.1.1, bắt buộc mã hóa) | Có | Có (sau khi sửa `hosts allow`) |
+| 445: thư mục chung (SMB 3.1.1, bắt buộc mã hóa) | Có | Có |
 | 8000: kho sao lưu | Có | Có |
-| 22 SSH, 3001 Giám sát, 80, 139, UDP 137/138 | **Chặn ở tường lửa** | Có |
-| `/quy-trinh/` (Node-RED), trang giám sát | Tới được cổng 443 nhưng **bị SSO hai lớp chặn**: chỉ nhóm `ky_thuat`/`quan_ly` | Có, sau SSO hai lớp |
+| 22 SSH, 22022 NetBird SSH, 3001 Giám sát, 80, 139, UDP 137/138 | **Chặn ở tường lửa `ONEBEE-VPN`** | Có (ngoại trừ 22022 nên tắt khi không cài) |
+| `/quy-trinh/` (Node-RED), `/giam-sat/` | Tới cổng 443 nhưng **bị Authelia 2 lớp chặn** (`ky_thuat`/`quan_ly`) | Có, sau SSO hai lớp |
 
 ## Phương án đã cân nhắc
 | Phương án | Vì sao chưa chọn |
 |---|---|
-| Quảng bá IP LAN của Box (/32) qua Tailscale subnet route | Máy trạm không phải đổi gì, nhưng phụ thuộc bước duyệt tuyến trên bảng điều khiển Tailscale, không kiểm được trong CI, và không xác thực được Box khi mạng lạ trùng dải với văn phòng |
-| WireGuard thuần | Cần một cổng công khai trên router — trái yêu cầu |
-| Headscale tự dựng | Cũng cần cổng công khai; thêm một dịch vụ tự vận hành |
+| Giữ Tailscale Free | Giới hạn 3 user và điều khoản miễn phí thiên về cá nhân, không phù hợp triển khai nhiều HTX |
+| WireGuard thuần hoặc Headscale tự dựng | Cần mở cổng công khai hoặc thuê thêm VPS điều phối — trái ràng buộc hạ tầng 0 đồng |
+| Quảng bá dải LAN qua subnet route | Dễ xung đột dải `192.168.1.0/24` của Wi-Fi khách sạn/nhà riêng và không xác thực được Box khi trùng IP |
 
-## Rủi ro còn lại (chấp nhận, đã ghi)
-- **Kết nối đang mở sống sót sau thu hồi**: quy tắc tường lửa hiện chỉ lọc `--ctstate NEW` → thu hồi và hết hạn chạy `conntrack -D -s <IP>` **sau khi** tường lửa đã dựng lại không còn IP đó (làm ngược thì gói kế tiếp tạo lại mục conntrack khi luật cũ còn cho qua). Đã thử thật: phiên SMB đang chép đứt khoảng 4 giây sau lệnh thu hồi.
-- **Tailscale SSH đi vòng tường lửa Box** (tailscaled nhận cổng 22 trước iptables): ACL mẫu không có mục `ssh` cho `tag:congtac`; `chan-doan` cảnh báo khi Box bật Tailscale SSH mà còn lượt duyệt.
-- **Samba một mật khẩu chung** (ADR 0004): thu hồi ở tầng mạng (tường lửa + `hosts allow`); mất máy thì đổi mật khẩu theo hướng dẫn.
-- **Mạng lạ trùng dải LAN văn phòng, thiết bị giả làm Box**: chỉ dùng IP LAN sau khi bắt tay TLS với CA đã ghim; không xác thực được thì dùng IP VPN.
-- **Thiết bị khác trong tailnet đặt trùng tên máy** để được duyệt nhầm: `duyet-tu-xa` chỉ nhận khi đúng một thiết bị khớp tên, in chi tiết và bắt gõ xác nhận; có `--ip` lấy từ bảng điều khiển.
-- **Lượt duyệt không hạn bị quên**: `chan-doan` cảnh báo quá 30 ngày; `onebee-box tu-xa` liệt kê ngày duyệt và người duyệt.
-- **Caddy chạy trong Docker không thấy IP nguồn thật**: không tách được `/quy-trinh/` theo nguồn ở tầng mạng; lớp chặn là nhóm SSO — giống hệt một máy nhân viên trong LAN hôm nay.
-
-## Hệ quả
-- Trước chuyến đi, kỹ thuật cần khoảng 10 phút: `onebee-cong-tac bat` trên máy trạm, `duyet-tu-xa` trên Box. Đang đi và khi về, người dùng không làm gì — máy tự chọn đường.
-- Máy **đang ở xa** không nhận `cap-nhat-may`, `dong-bo-may`, `xoay-khoa` (`authorized_keys` có `from="<IP LAN Box>"`): máy giữ cấu hình cũ tới khi về LAN. Xoay khóa trong lúc máy đi công tác làm máy đó mất sao lưu và `hoi` cho tới khi về.
-- Hỗ trợ từ xa (x11vnc) tới máy đang đi công tác không có — máy chạy Tailscale `--shields-up`, không nhận kết nối vào.
-- Sao lưu qua VPN đi qua 4G tốn dung lượng; đã chọn vẫn mở cổng 8000.
-- Kết quả thử thật các giả định: U1, U3, U5, U6, U7 đúng; U8 đúng một phần (chưa mở bằng Nemo); U4 chưa thử. **U2 không áp dụng khi có `tailscaled` thật**: `tailscaled` chèn `ts-forward` lên đầu FORWARD và ACCEPT mọi gói từ `tailscale0` trước `DOCKER-USER`, nên luật `--ctorigdstport` cho máy công tác không được xét. Lớp quyết định là mangle `ONEBEE-TAILSCALE` (chạy trước mọi chuỗi filter), đã chặn đúng máy chưa duyệt và cổng cấm. Luật `DOCKER-USER` giữ làm lớp dự phòng khi `tailscaled` chạy `--netfilter-mode=off`.
-- Máy đã đi mà chưa chuẩn bị (Box không SSH tới được): `onebee-cong-tac bat --box-tu-xa` ghi `BOX_IP_TU_XA` và đổi kho sao lưu https sang tên Box, nên sao lưu chạy được qua VPN mà không cần Box đẩy cấu hình.
-- Áp dụng cần: Box bật HTTPS, Box và máy trạm vào tailnet của đơn vị, đặt ACL một lần theo mẫu trong `docs/huong-dan/may-tram-di-cong-tac.md`.
+## Rủi ro còn lại và cách khóa chặt
+- **Kết nối đang mở sống sót sau thu hồi**: tường lửa + reload Samba luôn chạy **trước** `conntrack -D -s <IP>` để gói kế tiếp không mở lại mục conntrack; kiểm chứng thực tế phiên HTTPS đứt ngay sau ~1 giây (mục tiêu ≤ 5 giây).
+- **Peer mặc định ở trạng thái `Idle` trên NetBird**: NetBird 0.84 nối lười khi chưa có lưu lượng; `netbird_doc` coi `Idle` là *"sẵn sàng"* (khác `Disconnected`). Yêu cầu HTTPS đầu tiên sau khi ra ngoài văn phòng có thể mất ~8 giây dựng kết nối rồi ổn định ~1,7 giây.
+- **Lộ mã kích hoạt hoặc setup key**: khóa đẩy qua LAN chỉ nằm ở `/run/` (`0600`) và bị xóa bởi cả `trap EXIT`, `always` trong playbook lẫn `onebee-box`; mã cấp cho máy ngoài LAN chỉ truyền qua JSON một lần (`Cache-Control: no-store`), không bao giờ lưu vào `trang-thai.json`.
+- **Không cập nhật / đồng bộ được máy đang ở xa**: SSH quản trị vẫn ghim từ IP LAN Box; máy ngoài LAN giữ nguyên cấu hình tới khi về văn phòng. Laptop đi công tác được khuyến nghị bật mã hóa ổ đĩa (LUKS).

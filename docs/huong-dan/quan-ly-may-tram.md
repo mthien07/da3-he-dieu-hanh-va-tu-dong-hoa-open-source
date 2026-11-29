@@ -88,7 +88,7 @@ này ở `/var/log/onebee-box/` (chỉ root đọc).
 
 ### Tên của Box trên máy trạm
 Cấu hình máy có dòng `BOX_TEN=box.<mã>.onebee.internal`; công cụ `onebee-chon-duong-box` trên máy trạm tự ghi dòng `/etc/hosts` `<IP> <BOX_TEN> # onebee-box`
-(ở văn phòng trỏ IP LAN; khi máy được duyệt đi công tác qua VPN và ra ngoài mạng văn phòng thì tự chuyển sang IP Tailscale của Box — xem [may-tram-di-cong-tac.md](may-tram-di-cong-tac.md)). Đăng nhập một lần chỉ mở bằng tên này — tài khoản người dùng:
+(ở văn phòng trỏ IP LAN; khi máy được duyệt đi công tác qua VPN và ra ngoài mạng văn phòng thì tự chuyển sang IP NetBird của Box — xem [may-tram-di-cong-tac.md](may-tram-di-cong-tac.md)). Đăng nhập một lần chỉ mở bằng tên này — tài khoản người dùng:
 [cai-dat-onebee-box.md](cai-dat-onebee-box.md) mục 3b. Box cũ chưa in `BOX_TEN`: chạy `sudo onebee-box dong-bo-may --tat-ca` sau khi nâng cấp Box.
 
 ## 3. Hỗ trợ từ xa (người dùng phải đồng ý)
@@ -97,12 +97,12 @@ Cấu hình máy có dòng `BOX_TEN=box.<mã>.onebee.internal`; công cụ `oneb
 3. Máy người dùng hỏi **"Máy … xin xem và điều khiển màn hình. Cho phép?"** → người dùng bấm **Cho phép**.
 4. Xong việc: kỹ thuật đóng cửa sổ VNC, hoặc người dùng bấm **"Dừng hỗ trợ"** → phiên đóng, mã hết hiệu lực.
 
-Chỉ nhận kết nối từ mạng nội bộ (10.x, 172.16–31.x, 192.168.x) và Tailscale (100.64–127.x). Hỗ trợ từ xa ngoài đơn vị:
-cài Tailscale trên máy kỹ thuật và máy trạm (cùng mạng Tailscale). Kết nối VNC không mã hóa → **ngoài LAN chỉ dùng qua Tailscale**.
+Chỉ nhận kết nối từ mạng nội bộ (10.x, 172.16–31.x, 192.168.x) và NetBird (100.64–127.x). Hỗ trợ từ xa ngoài đơn vị:
+cài NetBird trên máy kỹ thuật và máy trạm (cùng mạng NetBird). Kết nối VNC không mã hóa → **ngoài LAN chỉ dùng qua NetBird**.
 Người dùng không có menu (ví dụ đang ở màn hình dòng lệnh): `onebee-ho-tro --khong-hoi` (in địa chỉ + mã ra màn hình).
 
 Khác với trên: máy **mới cài hệ điều hành ở nơi khác mạng, chưa có OneBee** thì chưa có `onebee-ho-tro`. Khi đó kỹ thuật vào tạm bằng
-Tailscale SSH + chia sẻ màn hình GNOME, theo [truy-cap-tu-xa-khi-cai-may.md](truy-cap-tu-xa-khi-cai-may.md). Đó là cầu nối **tạm**,
+NetBird SSH (cổng `22022`) + chia sẻ màn hình GNOME, theo [truy-cap-tu-xa-khi-cai-may.md](truy-cap-tu-xa-khi-cai-may.md). Đó là cầu nối **tạm**,
 tắt (`--tat`) khi bàn giao máy; hỗ trợ lâu dài vẫn là `onebee-ho-tro` ở trên (ADR 0004).
 
 ## 4. Máy trạm tự chẩn đoán

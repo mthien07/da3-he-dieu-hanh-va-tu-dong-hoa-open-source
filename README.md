@@ -36,7 +36,7 @@
 | Thành phần | Làm gì |
 |---|---|
 | **OneBee OS Desktop** | Bộ cài biến Linux Mint 22 thành máy văn phòng tiếng Việt: gõ Telex (IBus + Bamboo), LibreOffice lưu mặc định .docx/.xlsx, font thay thế giữ bố cục file Word, tự cập nhật, tự sao lưu lên Box, lệnh `hoi` hỏi Trợ lý AI, báo cần hỗ trợ, hỗ trợ từ xa có đồng ý |
-| **OneBee Box**, **máy trạm đi công tác** dùng dịch vụ của Box qua VPN Tailscale (Box duyệt từng máy, thu hồi tức thì) | Bộ cài máy chủ nội bộ (Ubuntu Server 24.04) theo kiến trúc **DX-OS Open-Core**: đăng nhập một lần (Authelia), cơ sở dữ liệu PostgreSQL có API tự sinh và phân quyền tới từng dòng, kho tệp có kiểm dịch mã độc, động cơ quy trình Node-RED (duyệt đơn, email báo cáo, nhắc hạn thuế/BHXH), Trợ lý AI tiếng Việt chạy tại chỗ (Gemma 4 qua Ollama), ứng dụng **Sổ điều hành** H-P-D-I kèm **sổ kho và sổ kế toán nhật ký kép** (duyệt đơn tự xuất kho và sinh bút toán, xuất CSV), thư mục chung, **phòng ban** (thư mục riêng mà phòng khác không thấy, phần mềm riêng, sao lưu riêng từng phòng), **máy trạm xin vào Box và được duyệt trên web** (so mã 6 số, không chép cấu hình bằng tay), sao lưu 2 tầng chống mã độc tống tiền, quản lý và cập nhật máy trạm từ 1 lệnh, **máy trạm đi công tác** dùng dịch vụ của Box qua VPN Tailscale (Box duyệt từng máy, thu hồi tức thì) |
+| **OneBee Box**, **máy trạm đi công tác** dùng dịch vụ của Box qua VPN NetBird (giao diện 0 dòng lệnh trong Trung tâm OneBee & Sổ điều hành, duyệt từng máy, tự thu hồi & xóa peer) | Bộ cài máy chủ nội bộ (Ubuntu Server 24.04) theo kiến trúc **DX-OS Open-Core**: đăng nhập một lần (Authelia), cơ sở dữ liệu PostgreSQL có API tự sinh và phân quyền tới từng dòng, kho tệp có kiểm dịch mã độc, động cơ quy trình Node-RED (duyệt đơn, email báo cáo, nhắc hạn thuế/BHXH), Trợ lý AI tiếng Việt chạy tại chỗ (Gemma 4 qua Ollama), ứng dụng **Sổ điều hành** H-P-D-I kèm **sổ kho và sổ kế toán nhật ký kép** (duyệt đơn tự xuất kho và sinh bút toán, xuất CSV), thư mục chung, **phòng ban** (thư mục riêng mà phòng khác không thấy, phần mềm riêng, sao lưu riêng từng phòng), **máy trạm xin vào Box và được duyệt trên web** (so mã 6 số, không chép cấu hình bằng tay), sao lưu 2 tầng chống mã độc tống tiền, quản lý và cập nhật máy trạm từ 1 lệnh, **máy trạm đi công tác** dùng dịch vụ của Box qua VPN NetBird (giao diện 0 dòng lệnh, duyệt từng máy 14 ngày mặc định, thu hồi tức thì) |
 | **Dịch vụ** | Khảo sát → sao lưu nguyên ổ Windows → cài → đào tạo 3 buổi → bảo trì (theo dõi báo cáo hằng ngày, xử lý yêu cầu hỗ trợ có đo thời gian) |
 
 ```
@@ -126,8 +126,8 @@ cd onebee && sudo ./desktop/onebee-install.sh
 - ✅ **Lõi DX-OS Open-Core** (từ 1.3.0): đăng nhập một lần, API dữ liệu phân quyền tới từng dòng, kho tệp có kiểm dịch mã độc,
   quy trình Node-RED, AI trên lõi, ứng dụng Sổ điều hành — [kiến trúc](docs/kien-truc-dx-os.md), [ADR 0006](docs/adr/0006-loi-dx-os-open-core.md).
 - 🆕 **Mới ở 2.0.0**:
-  **máy trạm đi công tác** qua VPN Tailscale — Box duyệt từng máy, chỉ mở 3 cổng, thu hồi cắt cả kết nối đang mở, máy tự chọn đường LAN/VPN
-  ([hướng dẫn](docs/huong-dan/may-tram-di-cong-tac.md), [ADR 0008](docs/adr/0008-may-tram-di-cong-tac-qua-vpn.md));
+  **máy trạm đi công tác** qua VPN (bản 2.0.0 thử với Tailscale; bản hiện hành chuyển sang **NetBird `wt0`** kèm giao diện **0 dòng lệnh** trong Trung tâm OneBee & Sổ điều hành, hạn mặc định 14 ngày và tự động hóa NetBird REST API — chỉ mở 3 cổng, thu hồi cắt cả kết nối đang mở, máy tự chọn đường LAN/VPN:
+  [hướng dẫn](docs/huong-dan/may-tram-di-cong-tac.md), [ADR 0008](docs/adr/0008-may-tram-di-cong-tac-qua-vpn.md));
   **sổ kho và sổ kế toán nhật ký kép** trong Sổ điều hành — duyệt đơn tự trừ tồn và ghi bút toán, thủ kho nhập kho, xuất CSV
   ([hướng dẫn](docs/huong-dan/dung-so-kho-va-ke-toan.md)); sửa các lỗi tìm ra khi thử trên Box thật ([CHANGELOG.md](CHANGELOG.md)).
 - 🔧 **Bản vá 2.0.1–2.0.3** (lỗi tìm ra khi thử trên máy ảo Linux): tải chữ ký ClamAV lần đầu không còn hỏng; cài lại Box báo `changed=0`;
