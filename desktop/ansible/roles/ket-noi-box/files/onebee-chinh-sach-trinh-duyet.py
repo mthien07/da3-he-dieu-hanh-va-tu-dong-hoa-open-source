@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
 """Cài / gỡ CA của OneBee Box vào trình duyệt (Firefox, Chromium, Chrome) bằng chính sách doanh nghiệp (rà soát bảo mật F3).
-Cách dùng: onebee-chinh-sach-trinh-duyet.py cai <file-pem-CA> [--https <IP-Box>] | go
+Cách dùng: onebee-chinh-sach-trinh-duyet.py cai <file-pem-CA> [--https <tên-hoặc-IP-Box>] | go
  - Firefox: chính sách Certificates.Install ghi vào /etc/firefox/policies/policies.json. File ở /etc THAY THẾ file
    /usr/lib/firefox/distribution/policies.json của gói → trộn nội dung gói vào rồi mới thêm mục OneBee; khi gỡ, trả về đúng nội dung gói
    (hoặc xóa file nếu gói không có). Firefox KHÔNG tự gỡ chứng chỉ đã nạp khi bỏ chính sách → 'go' gỡ thêm khỏi từng hồ sơ bằng certutil (cố gắng hết sức).
    Xoay CA: mỗi lần 'cai' dọn khỏi từng hồ sơ mọi chứng chỉ cùng tên CA hiện tại nhưng KHÁC vân tay CA hiện tại (CA mới cùng mã đơn vị trùng
    tên CA cũ) — không dựa vào dấu "lần cài trước", nên lần gỡ sót vì lỗi tạm (thiếu certutil, đĩa chưa gắn…) tự lành ở lần sau, và xoay nhiều lần liên tiếp không để sót CA nào.
- - Có --https <IP>: Firefox và Chromium/Chrome mở sẵn Box bằng https:// (trang chủ + dấu trang do quản trị đặt), để người dùng không gõ tay
+ - Có --https <tên-hoặc-IP>: Firefox và Chromium/Chrome mở sẵn Box bằng https:// (trang chủ + dấu trang do quản trị đặt), để người dùng không gõ tay
    http:// (HSTS vô tác dụng với địa chỉ IP). KHÔNG bật DisableSecurityBypass / HTTPS-Only: máy in, thiết bị LAN dùng chứng chỉ tự ký vẫn phải
    mở được. Tập huấn: cảnh báo chứng chỉ ở địa chỉ Box = dấu hiệu bị tấn công, không bấm qua.
  - Chromium/Chrome: CACertificatesWithConstraints — trình duyệt tự áp ràng buộc tên của CA; gỡ = xóa file chính sách.
@@ -209,5 +209,5 @@ if __name__ == "__main__":
     elif len(sys.argv) == 2 and sys.argv[1] == "go":
         thay_doi = go()
     else:
-        sys.exit("Cách dùng: onebee-chinh-sach-trinh-duyet.py cai <file-pem-CA> [--https <IP-Box>] | go")
+        sys.exit("Cách dùng: onebee-chinh-sach-trinh-duyet.py cai <file-pem-CA> [--https <tên-hoặc-IP-Box>] | go")
     print("đã đổi" if thay_doi else "không đổi")

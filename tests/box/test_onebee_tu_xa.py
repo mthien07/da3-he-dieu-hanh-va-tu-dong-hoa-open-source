@@ -353,8 +353,10 @@ class TuXa(unittest.TestCase):
         r = self.chay("them-may", "ketoan-01")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("BOX_IP_TU_XA", r.stdout)
-        self.assertIn(f"@127.0.0.1:8000/ketoan-01/", r.stdout.replace("127.0.0.1", "127.0.0.1"))
-        # máy có lượt duyệt còn hạn: in địa chỉ từ xa và kho theo TÊN Box
+        # HTTPS bật: kho theo TÊN Box ngay cả khi chưa có lượt đi công tác (không đổi địa chỉ khi chuyển đường)
+        self.assertIn(f"@box.kiem-thu.onebee.internal:8000/ketoan-01/", r.stdout)
+        self.assertNotIn(f"@127.0.0.1:8000/ketoan-01/", r.stdout)
+        # máy có lượt duyệt còn hạn: in thêm địa chỉ từ xa, kho vẫn theo TÊN Box
         self.dat_luot(het_han=int(time.time()) + 3600)
         r = self.chay("them-may", "ketoan-01")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -365,6 +367,7 @@ class TuXa(unittest.TestCase):
         r = self.chay("them-may", "ketoan-01")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("BOX_IP_TU_XA", r.stdout)
+        self.assertIn(f"@box.kiem-thu.onebee.internal:8000/ketoan-01/", r.stdout)
 
     def test_bang_tu_xa(self):
         r = self.chay("tu-xa")

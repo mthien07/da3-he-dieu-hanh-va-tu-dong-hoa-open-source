@@ -88,7 +88,7 @@
   register: onebee_kn_https
 
 # ---- Lối tắt "Chia sẻ nội bộ (OneBee Box)" trên màn hình nền, như ổ mạng trên Windows ----
-# Dùng IP Box (BOX_IP) thay vì tên máy: LAN của đơn vị thường không có DNS nội bộ phân giải được tên Box.
+# Chưa bật HTTPS: dùng IP Box (BOX_IP) — LAN của đơn vị thường không có DNS nội bộ. Bật HTTPS: dùng tên Box (dòng /etc/hosts của OneBee).
 # Thư mục chung tên "chung" (mặc định onebee_box_samba_share của Box). Chưa nối Box → gỡ lối tắt gốc, lệnh lúc đăng nhập tự bỏ qua.
 - name: Cài lệnh đặt lối tắt thư mục chung lên màn hình nền
   ansible.builtin.copy:
@@ -112,12 +112,17 @@
     group: root
     mode: "0644"
 
-- name: Chọn địa chỉ cho lối tắt thư mục chung (tên Box khi đã duyệt đi công tác, ngược lại giữ IP LAN)
+# Máy đã bật HTTPS (hoặc đã được duyệt đi công tác) luôn dùng TÊN Box cho lối tắt, /mnt/phongban và trình duyệt — cả ở LAN lẫn từ xa.
+# onebee-chon-duong-box luôn giữ dòng "<IP> <BOX_TEN> # onebee-box" trong /etc/hosts khi BOX_IP và BOX_TEN hợp lệ, nên tên luôn phân giải;
+# địa chỉ không đổi khi chuyển LAN <-> VPN thì nhân viên không bị hỏi lại mật khẩu Samba. Chưa bật HTTPS: giữ IP LAN như trước.
+- name: Chọn địa chỉ Box cho lối tắt thư mục chung, thư mục phòng ban và trình duyệt
   ansible.builtin.set_fact:
     onebee_kn_dia_chi_smb: >-
       {{ onebee_kn.BOX_TEN
-         if (onebee_kn.BOX_IP_TU_XA | default('') is match('^100[.](6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])[.][0-9]+[.][0-9]+$')
-             and onebee_kn.BOX_TEN | default('') is match('^box[.][a-z0-9-]+[.]onebee[.]internal$'))
+         if (onebee_kn.BOX_TEN | default('') is match('^box[.][a-z0-9-]+[.]onebee[.]internal$')
+             and onebee_kn.BOX_IP | default('') is match('^[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+$')
+             and (onebee_kn_https.stat.exists
+                  or onebee_kn.BOX_IP_TU_XA | default('') is match('^100[.](6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])[.][0-9]+[.][0-9]+$')))
          else (onebee_kn.BOX_IP | default('')) }}
 
 - name: Lối tắt gốc "Chia sẻ nội bộ (OneBee Box)" (cũng hiện trong menu)
@@ -184,7 +189,7 @@
 
         - name: Chính sách trình duyệt (Firefox, Chromium, Chrome)
           ansible.builtin.command:
-            argv: "{{ onebee_kn_lenh_trinh_duyet + (['--https', onebee_kn.BOX_IP] if onebee_kn_https.stat.exists else []) }}"
+            argv: "{{ onebee_kn_lenh_trinh_duyet + (['--https', onebee_kn_dia_chi_smb] if onebee_kn_https.stat.exists else []) }}"
           vars:
             onebee_kn_lenh_trinh_duyet:
               - /usr/local/lib/onebee/onebee-chinh-sach-trinh-duyet.py

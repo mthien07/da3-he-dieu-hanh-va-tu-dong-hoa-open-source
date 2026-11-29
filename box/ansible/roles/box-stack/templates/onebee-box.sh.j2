@@ -130,10 +130,13 @@ in_cau_hinh_may() {
   # Tên Box (nằm trong ràng buộc tên của CA): máy trạm thêm dòng /etc/hosts "<BOX_IP> <BOX_TEN>" — đăng nhập một lần chỉ mở bằng tên
   echo "BOX_TEN=box.${BOX_MA_DON_VI}.onebee.internal"
   esq="$(giao_thuc_may)"
-  # Máy có lượt duyệt đi công tác còn hạn: kho sao lưu đi theo TÊN Box — một dòng /etc/hosts trên máy quyết định tên
-  # phân giải ra IP LAN hay IP VPN (ADR 0008). Máy không có lượt: dùng IP LAN như trước.
+  # Máy có lượt duyệt đi công tác còn hạn: in thêm IP VPN của Box để máy biết đường từ xa (ADR 0008)
   if https_bat && co_luot_tu_xa "${ten}"; then
     echo "BOX_IP_TU_XA=$(box_ip_tu_xa)"
+  fi
+  # HTTPS bật: kho sao lưu LUÔN đi theo TÊN Box (cả LAN lẫn từ xa) — dòng /etc/hosts do onebee-chon-duong-box quản lý quyết định
+  # tên phân giải ra IP LAN hay IP VPN, nên chuyển đường không đổi địa chỉ kho. HTTPS chưa bật: giữ IP LAN như trước.
+  if https_bat; then
     echo "RESTIC_REPOSITORY=rest:https://${ten}:${http_pw}@${TEN_BOX}:${REST_PORT}/${ten}/"
   else
     echo "RESTIC_REPOSITORY=rest:${esq}://${ten}:${http_pw}@${ip}:${REST_PORT}/${ten}/"

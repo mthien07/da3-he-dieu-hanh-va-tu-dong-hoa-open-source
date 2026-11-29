@@ -311,7 +311,8 @@ class ChinhSachTrinhDuyet(unittest.TestCase):
 
 class TenBoxTrongHosts(unittest.TestCase):
     """Dòng <IP> <BOX_TEN> # onebee-box trong /etc/hosts do một chủ duy nhất (onebee-chon-duong-box) quản lý;
-    lối tắt thư mục chung dùng tên Box khi máy có BOX_IP_TU_XA hợp lệ, ngược lại giữ IP LAN."""
+    lối tắt thư mục chung, /mnt/phongban và trình duyệt dùng tên Box khi máy đã bật HTTPS (hoặc có BOX_IP_TU_XA hợp lệ),
+    ngược lại giữ IP LAN."""
 
     @classmethod
     def setUpClass(cls):
@@ -333,11 +334,13 @@ class TenBoxTrongHosts(unittest.TestCase):
                 return yaml.safe_load(kq)
         self.fail("Không tìm thấy set_fact onebee_kn")
 
-    def tinh_dia_chi_smb(self, onebee_kn):
+    def tinh_dia_chi_smb(self, onebee_kn, https=False):
+        stat = type("S", (), {"stat": type("E", (), {"exists": https})()})()
         for t in self.ds_tac_vu:
             sf = t.get("ansible.builtin.set_fact")
             if isinstance(sf, dict) and "onebee_kn_dia_chi_smb" in sf:
-                return self.env.from_string(sf["onebee_kn_dia_chi_smb"]).render(onebee_kn=onebee_kn).strip()
+                return self.env.from_string(sf["onebee_kn_dia_chi_smb"]).render(
+                    onebee_kn=onebee_kn, onebee_kn_https=stat).strip()
         self.fail("Không tìm thấy set_fact onebee_kn_dia_chi_smb")
 
     def test_bo_lineinfile_hosts_va_goi_cong_cu_chon_duong(self):
@@ -360,6 +363,32 @@ class TenBoxTrongHosts(unittest.TestCase):
         # BOX_IP_TU_XA ngoài dải Tailscale -> coi như không có, giữ IP LAN
         kn_sai = self.doc_onebee_kn("BOX_IP=192.168.1.10\nBOX_TEN=box.anphu.onebee.internal\nBOX_IP_TU_XA=1.2.3.4\n")
         self.assertEqual(self.tinh_dia_chi_smb(kn_sai), "192.168.1.10")
+
+    def test_dia_chi_box_theo_ten_ca_o_lan_khi_da_bat_https(self):
+        # HTTPS bật -> tên Box ngay cả ở LAN, không cần lượt đi công tác (không bị hỏi lại mật khẩu Samba khi chuyển đường)
+        kn_lan = self.doc_onebee_kn("BOX_IP=192.168.1.10\nBOX_TEN=box.anphu.onebee.internal\n")
+        self.assertEqual(self.tinh_dia_chi_smb(kn_lan, https=True), "box.anphu.onebee.internal")
+        # Tên Box sai dạng -> vẫn giữ IP LAN (onebee-chon-duong-box sẽ không ghi dòng /etc/hosts cho tên lạ)
+        kn_ten_sai = self.doc_onebee_kn("BOX_IP=192.168.1.10\nBOX_TEN=evil.example.com\n")
+        self.assertEqual(self.tinh_dia_chi_smb(kn_ten_sai, https=True), "192.168.1.10")
+        # Thiếu BOX_IP -> không có dòng /etc/hosts, không dùng tên
+        kn_thieu_ip = self.doc_onebee_kn("BOX_TEN=box.anphu.onebee.internal\n")
+        self.assertEqual(self.tinh_dia_chi_smb(kn_thieu_ip, https=True), "")
+
+    def test_chinh_sach_trinh_duyet_dung_cung_dia_chi_box(self):
+        # Trang chủ/dấu trang trình duyệt dùng cùng địa chỉ với lối tắt (tên Box khi HTTPS) để mở được cả khi đi công tác
+        vu = []
+        def tim(ds):
+            for t in ds:
+                if isinstance(t, dict):
+                    if t.get("name") == "Chính sách trình duyệt (Firefox, Chromium, Chrome)":
+                        vu.append(t)
+                    tim(t.get("block", []))
+        tim(self.ds_tac_vu)
+        self.assertEqual(len(vu), 1)
+        argv = vu[0]["ansible.builtin.command"]["argv"]
+        self.assertIn("'--https', onebee_kn_dia_chi_smb", argv)
+        self.assertNotIn("onebee_kn.BOX_IP]", argv)
 
 
 if __name__ == "__main__":
