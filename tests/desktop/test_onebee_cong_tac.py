@@ -286,6 +286,20 @@ exit 0
         self.assertIn("BOX_IP_TU_XA=100.64.0.1", open(self.conf, encoding="utf-8").read())
         self.assertIn("Đã ngắt NetBird", r.stdout)
 
+    def test_tat_chon_lai_duong_sau_khi_da_tat_netbird_de_xuat_trang_thai_dung(self):
+        """Tệp trạng thái cho Trung tâm OneBee do onebee-chon-duong-box ghi (chạy bằng root). bat/tat phải gọi nó sau khi
+        NetBird đã đổi trạng thái (không kèm --xem), nếu không tệp trạng thái báo sai đường cho tới lần hẹn giờ kế tiếp."""
+        self.chay("bat", "--box-tu-xa", "100.64.0.1")
+        cs = self.calls()
+        self.assertGreater(cs.index("chon-duong "), cs.index("netbird up --hostname=ketoan-01 --disable-dns --disable-client-routes "
+                                                             "--disable-server-routes --block-inbound"))
+        sau_bat = len(cs)
+        self.assertEqual(self.chay("tat").returncode, 0)
+        cs = self.calls()[sau_bat:]
+        self.assertIn("chon-duong ", cs)
+        self.assertGreater(cs.index("chon-duong "), cs.index("systemctl disable --now netbird"))
+        self.assertGreater(cs.index("chon-duong "), cs.index("netbird down"))
+
     def test_tat_khi_chua_cai_netbird_khong_loi(self):
         self.go_netbird()
         r = self.chay("tat")

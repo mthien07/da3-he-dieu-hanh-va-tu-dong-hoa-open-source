@@ -11,14 +11,25 @@ Quy tắc quyết định dòng `<IP> <BOX_TEN> # onebee-box` trong /etc/hosts:
 4. Có BOX_IP_TU_XA, bắt tay TLS tới BOX_IP không đạt -> <BOX_IP_TU_XA> <BOX_TEN> # onebee-box.
 
 Chế độ `onebee-chon-duong-box --xem` (không cần root): đọc /etc/hosts và in "mạng văn phòng", "từ xa qua VPN" hoặc "chưa nối Box".
+
+Khi chạy bằng root (hoặc đặt ONEBEE_TU_XA_TRANG_THAI) còn ghi tệp trạng thái chỉ-đọc /var/lib/onebee/tu-xa-trang-thai.json
+(0644, không chứa bí mật) cho Trung tâm OneBee đọc không cần sudo:
+  {"duong": "lan"|"vpn"|"chua_noi", "het_han": <epoch hoặc 0>, "netbird_ip": "<IPv4 hoặc rỗng>", "cap_nhat_luc": <epoch>}
+- lan: bắt tay TLS tới BOX_IP đạt. vpn: dòng hosts trỏ IP VPN và NetBird đang nối. chua_noi: các trường hợp còn lại.
+- het_han: lấy từ dòng TU_XA_HET_HAN=<epoch> trong may-tram.env nếu Box có đẩy xuống, không có thì 0 (không rõ).
+- Ghi nguyên tử (tệp tạm + rename) và chỉ ghi khi nội dung đổi; cap_nhat_luc là lần đổi gần nhất. Lỗi ghi chỉ cảnh báo trên stderr.
 """
 import ipaddress
+import json
 import os
 import re
+import shutil
 import socket
 import ssl
+import subprocess
 import sys
 import tempfile
+import time
 
 CONF_MAC_DINH = "/etc/onebee/may-tram.env"
 HOSTS_MAC_DINH = "/etc/hosts"
@@ -27,6 +38,10 @@ DAU_HOSTS = "# onebee-box"
 RX_BOX_TEN = re.compile(r"^box\.[a-z0-9-]+\.onebee\.internal$")
 RX_IPV4 = re.compile(r"^([0-9]{1,3}\.){3}[0-9]{1,3}$")
 DAI_VPN = ipaddress.IPv4Network("100.64.0.0/10")
+TRANG_THAI_MAC_DINH = "/var/lib/onebee/tu-xa-trang-thai.json"
+NETBIRD_SOCK_MAC_DINH = "/var/run/netbird.sock"   # không có socket thì 'netbird status' chờ ~10 giây rồi mới lỗi
+GIO_NETBIRD = 5   # giây chờ tối đa cho 'netbird status --json'
+RX_EPOCH = re.compile(r"^[0-9]{1,11}$")
 
 
 def la_ipv4(chuoi):
@@ -107,6 +122,54 @@ def ghi_hosts(hosts_path, cac_dong_moi):
             f.write(noi_dung)
 
 
+def doc_netbird(sock):
+    """(đang_nối, IPv4 NetBird không kèm /tiền-tố) từ 'netbird status --json'; daemon tắt hoặc không đọc được -> (False, "")."""
+    if not os.path.exists(sock) or shutil.which("netbird") is None:
+        return False, ""
+    try:
+        kq = subprocess.run(["netbird", "status", "--json"], capture_output=True, text=True, timeout=GIO_NETBIRD, check=False)
+        du_lieu = json.loads(kq.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False, ""
+    if kq.returncode != 0 or not isinstance(du_lieu, dict) or du_lieu.get("daemonStatus") != "Connected":
+        return False, ""
+    ip = str(du_lieu.get("netbirdIp") or "").split("/")[0]
+    return True, ip if la_ip_vpn(ip) else ""
+
+
+def doc_het_han(conf):
+    """Epoch hết hạn lượt công tác Box đẩy xuống (TU_XA_HET_HAN); thiếu hoặc sai dạng -> 0 (không rõ)."""
+    gia_tri = conf.get("TU_XA_HET_HAN", "")
+    return int(gia_tri) if RX_EPOCH.match(gia_tri) else 0
+
+
+def ghi_trang_thai(duong_dan, noi_dung):
+    """Ghi nguyên tử tệp trạng thái (kèm cap_nhat_luc) khi noi_dung khác tệp hiện có. True nếu đã ghi."""
+    try:
+        with open(duong_dan, encoding="utf-8") as f:
+            cu = json.load(f)
+    except (OSError, ValueError):
+        cu = None
+    if isinstance(cu, dict) and isinstance(cu.get("cap_nhat_luc"), int) \
+            and {k: v for k, v in cu.items() if k != "cap_nhat_luc"} == noi_dung:
+        return False
+    thu_muc = os.path.dirname(os.path.abspath(duong_dan))
+    fd, tam = tempfile.mkstemp(prefix=".tu-xa-trang-thai.", dir=thu_muc)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({**noi_dung, "cap_nhat_luc": int(time.time())}, f, ensure_ascii=False)
+            f.write("\n")
+        os.chmod(tam, 0o644)
+        os.replace(tam, duong_dan)
+    except OSError:
+        try:
+            os.unlink(tam)
+        except OSError:
+            pass
+        raise
+    return True
+
+
 def main(argv):
     hosts_path = os.environ.get("ONEBEE_HOSTS", HOSTS_MAC_DINH)
     if argv == ["--xem"]:
@@ -126,14 +189,14 @@ def main(argv):
     except ValueError:
         cong = 443
 
+    tls_dat = None   # None: chưa bắt tay TLS tới BOX_IP
     if not (la_ipv4(box_ip) and RX_BOX_TEN.match(box_ten)):
         dong_dich = None
     elif not la_ip_vpn(box_ip_tu_xa):
         dong_dich = f"{box_ip} {box_ten} {DAU_HOSTS}"
-    elif bat_tay_tls(box_ip, cong, box_ten, ca_file):
-        dong_dich = f"{box_ip} {box_ten} {DAU_HOSTS}"
     else:
-        dong_dich = f"{box_ip_tu_xa} {box_ten} {DAU_HOSTS}"
+        tls_dat = bat_tay_tls(box_ip, cong, box_ten, ca_file)
+        dong_dich = f"{box_ip if tls_dat else box_ip_tu_xa} {box_ten} {DAU_HOSTS}"
 
     cu_list = doc_hosts(hosts_path)
     vi_tri = [i for i, d in enumerate(cu_list) if d.rstrip().endswith(DAU_HOSTS)]
@@ -149,11 +212,27 @@ def main(argv):
         else:
             moi_list = [*cu_list, dong_dich]
 
-    if moi_list == cu_list:
-        return 0
+    if moi_list != cu_list:
+        ghi_hosts(hosts_path, moi_list)
+        print(f"đã đổi: {dong_cu or '(không có)'} -> {dong_dich or '(đã gỡ)'}")
 
-    ghi_hosts(hosts_path, moi_list)
-    print(f"đã đổi: {dong_cu or '(không có)'} -> {dong_dich or '(đã gỡ)'}")
+    tep_trang_thai = os.environ.get("ONEBEE_TU_XA_TRANG_THAI")
+    if tep_trang_thai or os.geteuid() == 0:
+        da_noi, ip_nb = doc_netbird(os.environ.get("ONEBEE_NETBIRD_SOCK", NETBIRD_SOCK_MAC_DINH))
+        if dong_dich is None:
+            duong = "chua_noi"
+        elif dong_dich.startswith(f"{box_ip} "):
+            # Đích là IP LAN: đã bắt tay TLS ở trên thì dùng kết quả đó, chưa thì bắt bây giờ (máy chưa có IP VPN)
+            if tls_dat is None:
+                tls_dat = bat_tay_tls(box_ip, cong, box_ten, ca_file)
+            duong = "lan" if tls_dat else "chua_noi"
+        else:
+            duong = "vpn" if da_noi else "chua_noi"
+        tep = tep_trang_thai or TRANG_THAI_MAC_DINH
+        try:
+            ghi_trang_thai(tep, {"duong": duong, "het_han": doc_het_han(conf), "netbird_ip": ip_nb})
+        except OSError as e:
+            print(f"cảnh báo: không ghi được {tep}: {e}", file=sys.stderr)
     return 0
 
 
