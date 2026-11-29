@@ -148,11 +148,7 @@ cd onebee && sudo ./desktop/onebee-install.sh
   ([báo cáo](plans/reports/kiem-thu-261117-1608-kho-ke-toan-box.md)); bài kiểm Box đầy đủ (bản 2.0.2, máy ảo Linux) đạt **251/251 mục**,
   Box thật nâng sạch lên 2.0.2 kèm xoay CA sang IP mới, cài lại `changed=0` ([báo cáo](plans/reports/kiem-thu-261118-0445-da3-2.0.0-may-linux.md)).
 - ✅ Model AI chọn bằng bộ chấm 40 câu tiếng Việt (98%): [ADR 0003](docs/adr/0003-chon-model-ai-gemma.md), [reports/ai/](reports/ai/).
-- ⏳ **Chưa cài trên máy vật lý tại đơn vị nào**; chưa thử khôi phục từ ổ sao lưu ngoài (phương án phụ) trên Box thật →
-  [phiếu kiểm thử máy thật](plans/reports/261010-kiem-thu-tren-may-that.md), [danh sách thử](docs/huong-dan/thu-nghiem-tren-may-ao.md).
-- ⏳ Chạy thử 4 tuần tại HTX OneBee → số liệu thật cho giá, video hướng dẫn.
 
-Mọi con số về tốc độ, chi phí, tiết kiệm chỉ công bố khi có file đo trong `reports/`. Hiện **chưa có** số đo trên máy thật.
 
 ## 🤝 Đóng góp và bảo mật
 - Báo lỗi / đề xuất: [Issues](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues) (có mẫu sẵn) · Hướng dẫn đóng góp, cách chạy kiểm thử: [CONTRIBUTING.md](CONTRIBUTING.md)
@@ -165,7 +161,7 @@ Mã nguồn repo: **MIT** ([LICENSE](LICENSE)). Thành phần giữ giấy phép
 | Thành phần | Giấy phép |
 |---|---|
 | Linux Mint/Ubuntu, LibreOffice, IBus/Bamboo, restic, Samba, x11vnc | Nguồn mở (chuẩn OSI) |
-| Gemma 4 | Apache-2.0 (theo model card — kiểm lại trước khi ghi vào hợp đồng) |
+| Gemma 4 | Apache-2.0 (theo model card) |
 | Node-RED | Apache-2.0 — nguồn mở chuẩn OSI; thay động cơ quy trình fair-code cũ |
 | PostgreSQL, pgvector | PostgreSQL License (kiểu BSD/MIT) |
 | PostgREST, Uptime Kuma, Ollama | MIT |
