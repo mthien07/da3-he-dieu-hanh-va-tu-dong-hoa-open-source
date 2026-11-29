@@ -60,10 +60,19 @@ class Loi(Exception):
 #   "bool"   true/false → "1"/"0" (thiếu = false)
 #   "chu"    chữ tự do (bỏ ký tự điều khiển, không có " \ $ `), 1 tới (tùy chọn) ký tự
 #   "ds-mau" danh sách tối đa 30 chuỗi khớp regex (tùy chọn) → các giá trị nối bằng dấu cách
+#   "bi-mat" mật khẩu, token…: không vào nhật ký, không vào dòng lệnh — ghi ra tệp tạm 0600, onebee-box nhận ĐƯỜNG DẪN tệp đó.
+#            Trống = giữ giá trị cũ (tệp rỗng). Tùy chọn: regex phải khớp khi không trống (None = chữ in được bất kỳ, tối đa 256)
 # Thêm việc mới ở đây VÀ trong hàm quan_tri_thuc_hien của onebee-box (việc chỉ có ở một bên thì không chạy được).
 TEN = r"[a-z0-9][a-z0-9-]{0,31}"
 MA_PHONG = r"[a-z][a-z0-9-]{1,19}"
 GOI = r"[a-z0-9][a-z0-9+.-]{1,62}"
+TEN_HOAC_RONG = r"|[a-z0-9][a-z0-9-]{0,31}"
+MAY_CHU = r"[A-Za-z0-9]([A-Za-z0-9-]{0,62}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,62}[A-Za-z0-9])?){0,8}"
+EMAIL = r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63}){1,8}"
+TAI_KHOAN = r"[A-Za-z0-9._%+@-]{1,254}"
+DS_EMAIL = EMAIL + r"(, ?" + EMAIL + r"){0,4}"
+TOKEN_TELEGRAM = r"[0-9]{5,12}:[A-Za-z0-9_-]{30,64}"
+CHAT_TELEGRAM = r"-?[0-9]{1,20}"
 NHOM_WEB = ("nhan_vien", "thu_kho", "ke_toan")   # quản lý, kỹ thuật: kỹ thuật tạo bằng lệnh (không tự nâng quyền qua web)
 VIEC = {
     "ds-nguoi": [],
@@ -75,6 +84,20 @@ VIEC = {
     "luu-phong": [("ma", "mau", MA_PHONG), ("ten", "chu", 60), ("phan_mem", "ds-mau", GOI)],
     "chuyen-phong": [("may", "mau", TEN), ("ma", "mau", MA_PHONG)],
     "doi-mat-khau-phong": [("ma", "mau", MA_PHONG)],
+    "ds-may": [],
+    "trang-thai-sao-luu": [],
+    "sao-luu-ngay": [],
+    "lay-lai-phong": [("ma", "mau", MA_PHONG)],
+    "cap-nhat-may": [("may", "mau", TEN_HOAC_RONG), ("tat_ca", "bool", None)],
+    "dong-bo-may": [("may", "mau", TEN_HOAC_RONG), ("tat_ca", "bool", None)],
+    "thu-hoi-may": [("may", "mau", TEN), ("xac_nhan", "mau", TEN)],
+    "xem-email": [],
+    "luu-email": [("may_chu", "mau", MAY_CHU), ("cong", "chon", ("25", "465", "587")), ("tai_khoan", "mau", TAI_KHOAN),
+                  ("mat_khau", "bi-mat", None), ("nhan", "mau", DS_EMAIL)],
+    "thu-email": [],
+    "xem-telegram": [],
+    "luu-telegram": [("token", "bi-mat", TOKEN_TELEGRAM), ("chat_id", "mau", CHAT_TELEGRAM)],
+    "thu-telegram": [],
 }
 
 
@@ -168,6 +191,16 @@ def kiem_tham_so(viec, ts):
             gt = sach(v, tuy_chon)
             if not gt or any(c in gt for c in '"\\$`'):
                 raise Loi("Tham số " + ten + " trống hoặc có ký tự không được phép (\" \\ $ `)")
+        elif kieu == "bi-mat":
+            if v is None:
+                v = ""
+            if not isinstance(v, str) or len(v) > 256 or any(unicodedata.category(c).startswith("C") for c in v):
+                raise Loi("Tham số " + ten + " không hợp lệ")
+            if v and tuy_chon and not re.fullmatch(tuy_chon, v):
+                raise Loi("Tham số " + ten + " sai dạng")
+            bi_mat[ten] = v
+            an_toan[ten] = "(đã nhập mới)" if v else "(giữ nguyên)"
+            continue
         elif kieu == "ds-mau":
             if v is None:
                 v = []

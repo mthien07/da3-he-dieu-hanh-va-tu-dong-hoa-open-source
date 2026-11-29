@@ -8,6 +8,8 @@
                                                                      JSON báo cáo gửi động cơ quy trình (email hằng ngày)
   onebee-may-tram.py dem     <thu-muc-tinh-trang> ten=gio ...        JSON hai con số {tong, sao_luu_trong_han, luc} cho trang chủ (không có tên máy)
   onebee-may-tram.py kho     <thu-muc-tinh-trang> ten ...            In "ten ip [ghim|chua-ghim]" của máy có thể SSH tới (cập nhật qua SSH)
+  onebee-may-tram.py json    <thu-muc-tinh-trang> ten=gio ...        JSON từng máy (tên, giờ từ lần sao lưu cuối, cảnh báo, tóm tắt, phiên bản)
+                                                                     cho trang Quản trị đơn vị — không có IP
 
 Biến môi trường (do lệnh onebee-box đặt):
   ONEBEE_BI_MAT  thư mục bí mật của Box (có may-<ten>-repo): bật kiểm chữ ký báo cáo. Không đặt → không kiểm (bang/payload khi thử); kho từ chối.
@@ -230,7 +232,7 @@ def in_kho(thu_muc, danh_sach):
 
 
 def main(argv):
-    if len(argv) < 3 or argv[1] not in ("bang", "payload", "dem", "kho"):
+    if len(argv) < 3 or argv[1] not in ("bang", "payload", "dem", "kho", "json"):
         sys.exit(__doc__)
     lenh, thu_muc = argv[1], argv[2]
     if lenh == "kho":
@@ -239,6 +241,10 @@ def main(argv):
         return in_bang(tong_hop(thu_muc, argv[3:]))
     if lenh == "dem":
         return in_so_luong(tong_hop(thu_muc, argv[3:]))
+    if lenh == "json":
+        print(json.dumps([{k: r[k] for k in ("ten", "gio_tu_lan_cuoi", "canh_bao", "tom_tat", "phien_ban")} for r in tong_hop(thu_muc, argv[3:])],
+                         ensure_ascii=False))
+        return 0
     trang_thai, noi_dung = argv[3], argv[4]
     rows = [] if trang_thai == "THU" else tong_hop(thu_muc, argv[5:])
     print(json.dumps({"trang_thai": trang_thai, "noi_dung": noi_dung, "nguong_gio": NGUONG_SAO_LUU_GIO,

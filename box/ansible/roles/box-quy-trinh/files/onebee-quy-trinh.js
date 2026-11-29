@@ -721,7 +721,8 @@ const VAI_TRO_QUAN_TRI = ['quan_ly', 'ky_thuat'];
 const TU_CHOI_QUAN_TRI = 'Chỉ quản lý hoặc kỹ thuật được dùng trang Quản trị đơn vị';
 // Gương danh sách việc của root (onebee-quan-tri.py) để báo lỗi sớm; root mới là nơi quyết định
 const VIEC_QUAN_TRI = ['ds-nguoi', 'them-nguoi', 'cap-lai-mat-khau', 'xoa-nguoi', 'ma-xac-nhan',
-  'ds-phong', 'luu-phong', 'chuyen-phong', 'doi-mat-khau-phong'];
+  'ds-phong', 'luu-phong', 'chuyen-phong', 'doi-mat-khau-phong', 'ds-may', 'trang-thai-sao-luu', 'sao-luu-ngay', 'lay-lai-phong',
+  'cap-nhat-may', 'dong-bo-may', 'thu-hoi-may', 'xem-email', 'luu-email', 'thu-email', 'xem-telegram', 'luu-telegram', 'thu-telegram'];
 const TOI_DA_YEU_CAU_QUAN_TRI_CHUA_XU_LY = 20;
 const CHO_KET_QUA_QUAN_TRI_MS = Number(CH.quan_tri_cho_ms) > 0 ? Number(CH.quan_tri_cho_ms) : 20000;
 const RE_BI_MAT_MOT_LAN = /^[\x21-\x7e]{1,256}$/;

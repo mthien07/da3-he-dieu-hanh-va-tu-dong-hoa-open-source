@@ -85,7 +85,7 @@ class KenhQuanTriRoot(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         t = cls.t = cls.tmp.name
-        for d in ("lib", "bin", "secrets/ca", "ssh", "box", "data/authelia", "log", "run", "out", "etc"):
+        for d in ("lib", "bin", "secrets/ca", "ssh", "box/quy-trinh", "data/authelia", "log", "run", "out", "etc", "varlib"):
             os.makedirs(f"{t}/{d}", exist_ok=True)
         cls.api = ThreadingHTTPServer(("127.0.0.1", 0), ApiToiGia)
         threading.Thread(target=cls.api.serve_forever, daemon=True).start()
@@ -101,8 +101,15 @@ class KenhQuanTriRoot(unittest.TestCase):
         gia("getent", "exit 0")
         gia("smbpasswd", 'cat >/dev/null; echo "$*" >> "${ONEBEE_OUT}/smbpasswd.log"')
         gia("docker", DOCKER_GIA)
-        # systemd-run giả: chạy ngay lệnh onebee-box (bản dựng trong thư mục thử) thay cho đơn vị systemd riêng
+        for lenh in ("htpasswd", "ssh-keygen", "mountpoint"):
+            gia(lenh, 'echo "$*" >> "${ONEBEE_OUT}/' + lenh + '.log"')
+        # curl giả cho Telegram: ghi lại tham số dòng lệnh và cấu hình đọc từ stdin, trả lời theo ${ONEBEE_OUT}/tg-tra
+        gia("curl", 'echo "$*" >> "${ONEBEE_OUT}/curl-argv.log"\ncat >> "${ONEBEE_OUT}/curl-stdin.log"\n'
+                    'cat "${ONEBEE_OUT}/tg-tra" 2>/dev/null || echo \'{"ok":true,"result":{}}\'')
+        # systemd-run giả. Có ${ONEBEE_OUT}/hoan-nen thì chỉ ghi lại mã việc (như systemd thật: việc nền chạy SAU khi xu-ly-quan-tri
+        # đã dọn tệp tạm); không có thì chạy ngay lệnh onebee-box của thư mục thử
         gia("systemd-run", f'echo "$*" >> "${{ONEBEE_OUT}}/systemd-run.log"\nwhile [[ "$1" == -* ]]; do shift; done\nshift\n'
+                           f'if [[ -e "${{ONEBEE_OUT}}/hoan-nen" ]]; then echo "$2" > "${{ONEBEE_OUT}}/nen-cho"; exit 0; fi\n'
                            f'bash "{t}/bin/onebee-box" "$@"')
         json.dump([{"goi": "gnucash", "ten": "GnuCash"}, {"goi": "vlc", "ten": "VLC"}],
                   open(f"{t}/lib/danh-muc-phan-mem.json", "w", encoding="utf-8"))
@@ -113,6 +120,7 @@ class KenhQuanTriRoot(unittest.TestCase):
                        'if [[ $d == 1 ]]; then mkdir -p "${a[@]}"; else cp "${a[0]}" "${a[1]}"; fi')
         shutil.copy(f"{STACK}/files/onebee-quan-tri.py", f"{t}/lib/onebee-quan-tri.py")
         shutil.copy(f"{ROOT}/box/ansible/roles/box-dinh-danh/files/onebee-nguoi-dung.py", f"{t}/lib/onebee-nguoi-dung.py")
+        shutil.copy(f"{FLEET}/files/onebee-may-tram.py", f"{t}/lib/onebee-may-tram.py")
         cls.dung_lenh()
 
     @classmethod
@@ -135,6 +143,7 @@ class KenhQuanTriRoot(unittest.TestCase):
                      .replace("/var/log/onebee-box", f"{t}/log")
                      .replace("/run/onebee-box.lock", f"{t}/lock")
                      .replace("/etc/onebee-box/", f"{t}/etc/")
+                     .replace("/var/lib/onebee-box", f"{t}/varlib")
                      .replace("[[ ${EUID} -eq 0 ]] ||", "[[ 1 -eq 1 ]] ||"))
 
         tpl = f"{STACK}/templates"
@@ -438,6 +447,153 @@ class KenhQuanTriRoot(unittest.TestCase):
         self.assertIn("phòng cũ ke-toan", nen["thong_bao"])
         self.assertNotIn("sudo", nen["thong_bao"])
 
+    # ---- Máy trạm, sao lưu ----
+    def test_ds_may_kem_phong_khong_co_ip(self):
+        os.makedirs(f"{self.t}/data/phong-ban-so/may")
+        open(f"{self.t}/data/phong-ban-so/may/kt-01", "w").write("ke-toan\n")
+        self.cap_may("kt-01", "kho-02")
+        id_ = self.yeu_cau("ds-may")
+        self.chay()
+        d = self.ket_qua(id_)["du_lieu"]
+        self.assertEqual([(m["ten"], m["phong"]) for m in d], [("kho-02", ""), ("kt-01", "ke-toan")])
+        self.assertIn("chưa từng sao lưu lên Box", d[0]["canh_bao"])
+        self.assertNotIn("ip", d[0])
+
+    def test_trang_thai_sao_luu(self):
+        open(f"{self.t}/varlib/sao-luu-lan-cuoi", "w").write("DAT 1764400000\n")
+        id_ = self.yeu_cau("trang-thai-sao-luu")
+        self.chay()
+        d = self.ket_qua(id_)["du_lieu"]
+        self.assertEqual((d["lan_cuoi_ket_qua"], d["lan_cuoi_luc"]), ("DAT", 1764400000))
+
+    def test_cap_nhat_va_thu_hoi_may_kiem_truoc(self):
+        for viec, ts, loi in (("cap-nhat-may", {"may": "chua-cap", "tat_ca": False}, "chưa được cấp"),
+                              ("dong-bo-may", {"may": "", "tat_ca": False}, "chưa được cấp"),
+                              ("thu-hoi-may", {"may": "kt-01", "xac_nhan": "kt-02"}, "Gõ lại đúng tên máy"),
+                              ("thu-hoi-may", {"may": "chua-cap", "xac_nhan": "chua-cap"}, "chưa được cấp")):
+            with self.subTest(viec=viec, ts=ts):
+                id_ = self.yeu_cau(viec, tham_so=ts)
+                self.chay()
+                kq = self.ket_qua(id_)
+                self.assertFalse(kq["thanh_cong"])
+                self.assertIn(loi, kq["thong_bao"])
+        self.assertFalse(os.path.exists(f"{self.t}/out/systemd-run.log"))
+
+    def test_thu_hoi_may_doi_mat_khau_phong_va_bao_tung_buoc(self):
+        os.makedirs(f"{self.t}/data/phong-ban-so/may")
+        json.dump({"ma": "ke-toan", "ten": "Kế toán", "phan_mem": []}, open(f"{self.t}/data/phong-ban-so/ke-toan.json", "w"))
+        open(f"{self.t}/data/phong-ban-so/may/kt-01", "w").write("ke-toan\n")
+        self.cap_may("kt-01")
+        id_ = self.yeu_cau("thu-hoi-may", tham_so={"may": "kt-01", "xac_nhan": "kt-01"})
+        self.chay()
+        self.assertTrue(self.ket_qua(id_)["thanh_cong"])
+        self.assertTrue(os.path.exists(f"{self.t}/secrets/thu-hoi/kt-01"))
+        self.assertIn("pb-ke-toan", open(f"{self.t}/out/smbpasswd.log").read())   # mật khẩu thư mục phòng đã đổi
+        nen = json.load(open(f"{self.t}/data/quan-tri-trang-thai/viec-nen.json", encoding="utf-8"))
+        self.assertIn("Đã thu hồi máy kt-01", nen["thong_bao"])
+        self.assertIn("Đã đổi mật khẩu thư mục phòng ke-toan", nen["thong_bao"])
+        self.assertIn("sao lưu", nen["thong_bao"].lower())            # bước sao lưu có báo (máy thử không có ổ sao lưu)
+        self.assertNotIn("sudo", nen["thong_bao"])
+        shutil.rmtree(f"{self.t}/secrets/thu-hoi")
+
+    # ---- Thông báo ----
+    def test_luu_email_ghi_tep_sua_cau_hinh_node_red_khong_lo_mat_khau(self):
+        json.dump({"api_goc": "x", "thu": {"host": "", "port": 587, "password": ""}},
+                  open(f"{self.t}/box/quy-trinh/cau-hinh.json", "w"))
+        id_ = self.yeu_cau("luu-email", tham_so={"may_chu": "smtp.gmail.com", "cong": "465", "tai_khoan": "box@htx.vn",
+                                                 "mat_khau": "abcd efgh ijkl mnop", "nhan": "ql@htx.vn, kt@htx.vn"})
+        self.chay()
+        self.assertTrue(self.ket_qua(id_)["thanh_cong"])
+        e = json.load(open(f"{self.t}/secrets/email.json", encoding="utf-8"))
+        self.assertEqual((e["smtp_host"], e["smtp_port"], e["smtp_ssl"], e["smtp_starttls"], e["gui_tu"], e["nhan"]),
+                         ("smtp.gmail.com", 465, True, False, "OneBee Box <box@htx.vn>", "ql@htx.vn, kt@htx.vn"))
+        self.assertEqual(open(f"{self.t}/secrets/smtp-password").read(), "abcd efgh ijkl mnop")
+        ch = json.load(open(f"{self.t}/box/quy-trinh/cau-hinh.json", encoding="utf-8"))
+        self.assertEqual((ch["api_goc"], ch["thu"]["host"], ch["thu"]["password"], ch["thu"]["ssl"]), ("x", "smtp.gmail.com", "abcd efgh ijkl mnop", True))
+        self.assertIn("restart onebee-quy-trinh", open(f"{self.t}/out/docker.log").read())
+        for tep in ("log/quan-tri.log", "data/quan-tri-trang-thai/viec-nen.json", "data/quan-tri-trang-thai/nhat-ky.json", "out/docker.log",
+                    "out/systemd-run.log"):
+            self.assertNotIn("abcd efgh", open(f"{self.t}/{tep}", encoding="utf-8").read(), tep)
+        self.assertEqual(self.nhat_ky()[-1]["tham_so"]["mat_khau"], "(đã nhập mới)")
+        # Mật khẩu để trống = giữ mật khẩu cũ; xem-email không bao giờ trả mật khẩu
+        self.yeu_cau("luu-email", tham_so={"may_chu": "smtp.gmail.com", "cong": "587", "tai_khoan": "box@htx.vn", "mat_khau": "",
+                                           "nhan": "ql@htx.vn"})
+        self.chay()
+        self.assertEqual(open(f"{self.t}/secrets/smtp-password").read(), "abcd efgh ijkl mnop")
+        id_ = self.yeu_cau("xem-email")
+        self.chay()
+        d = self.ket_qua(id_)["du_lieu"]
+        self.assertEqual((d["may_chu"], d["cong"], d["nhan"], d["co_mat_khau"]), ("smtp.gmail.com", "587", "ql@htx.vn", True))
+        self.assertNotIn("abcd", json.dumps(d))
+        os.remove(f"{self.t}/secrets/email.json"); os.remove(f"{self.t}/secrets/smtp-password")
+
+    def test_viec_nen_chay_sau_van_con_mat_khau(self):
+        json.dump({"thu": {}}, open(f"{self.t}/box/quy-trinh/cau-hinh.json", "w"))
+        open(f"{self.t}/out/hoan-nen", "w").close()
+        self.yeu_cau("luu-email", tham_so={"may_chu": "mail.htx.vn", "cong": "587", "tai_khoan": "box@htx.vn", "mat_khau": "MatKhau-Sau",
+                                           "nhan": "ql@htx.vn"})
+        self.chay()
+        self.assertEqual(self.con_lai_trong_run(), [])          # tệp tạm của yêu cầu đã dọn…
+        id_ = open(f"{self.t}/out/nen-cho").read().strip()
+        r = subprocess.run([BASH, f"{self.t}/bin/onebee-box", "chay-viec-quan-tri", id_], capture_output=True, text=True, env=self.env,
+                           cwd=self.t, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(open(f"{self.t}/secrets/smtp-password").read(), "MatKhau-Sau")   # …nhưng việc nền vẫn có mật khẩu
+        self.assertEqual([f for f in os.listdir(f"{self.t}/run/onebee-quan-tri") if f.startswith("viec-")], [])
+        for f in ("email.json", "smtp-password"):
+            os.remove(f"{self.t}/secrets/{f}")
+
+    def test_gia_tri_tham_so_khong_bao_gio_bi_xoa_nhu_tep(self):
+        for ten in ("kt-01", "-100123"):
+            open(f"{self.t}/{ten}", "w").write("giữ")
+        self.cap_may("kt-01")
+        self.yeu_cau("cap-nhat-may", tham_so={"may": "kt-01", "tat_ca": False})
+        self.yeu_cau("luu-telegram", tham_so={"token": "123456789:" + "B" * 35, "chat_id": "-100123"})
+        self.chay()
+        for ten in ("kt-01", "-100123"):
+            self.assertEqual(open(f"{self.t}/{ten}").read(), "giữ", ten)
+            os.remove(f"{self.t}/{ten}")
+        os.remove(f"{self.t}/secrets/telegram.env")
+
+    def test_email_sai_dang_bi_tu_choi(self):
+        for ts in ({"may_chu": "smtp.gmail.com;id", "cong": "587", "tai_khoan": "a@b.vn", "nhan": "a@b.vn"},
+                   {"may_chu": "smtp.gmail.com", "cong": "2525", "tai_khoan": "a@b.vn", "nhan": "a@b.vn"},
+                   {"may_chu": "smtp.gmail.com", "cong": "587", "tai_khoan": "a@b.vn", "nhan": "a@b.vn\nBcc: x@y.vn"},
+                   {"may_chu": "smtp.gmail.com", "cong": "587", "tai_khoan": "a\nb", "nhan": "a@b.vn"}):
+            with self.subTest(ts=ts):
+                id_ = self.yeu_cau("luu-email", tham_so=ts)
+                self.chay()
+                self.assertFalse(self.ket_qua(id_)["thanh_cong"])
+        self.assertFalse(os.path.exists(f"{self.t}/secrets/email.json"))
+
+    def test_telegram_luu_va_gui_thu_token_khong_tren_dong_lenh(self):
+        token = "123456789:" + "A" * 35
+        for ts in ({"token": "abc", "chat_id": "1"}, {"token": token, "chat_id": "12a"}, {"token": token + '"; id #', "chat_id": "1"}):
+            id_ = self.yeu_cau("luu-telegram", tham_so=ts)
+            self.chay()
+            self.assertFalse(self.ket_qua(id_)["thanh_cong"], ts)
+        self.assertFalse(os.path.exists(f"{self.t}/secrets/telegram.env"))
+        id_ = self.yeu_cau("luu-telegram", tham_so={"token": token, "chat_id": "-100123"})
+        self.chay()
+        self.assertTrue(self.ket_qua(id_)["thanh_cong"])
+        self.assertEqual(open(f"{self.t}/secrets/telegram.env").read(), f'TELEGRAM_BOT_TOKEN="{token}"\nTELEGRAM_CHAT_ID="-100123"\n')
+        id_ = self.yeu_cau("xem-telegram")
+        self.chay()
+        self.assertEqual(self.ket_qua(id_)["du_lieu"], {"da_cai": True, "chat_id": "-100123"})
+        id_ = self.yeu_cau("thu-telegram")
+        self.chay()
+        self.assertTrue(self.ket_qua(id_)["thanh_cong"])
+        self.assertNotIn(token, open(f"{self.t}/out/curl-argv.log").read())
+        self.assertIn(token, open(f"{self.t}/out/curl-stdin.log").read())
+        self.assertNotIn(token, open(f"{self.t}/log/quan-tri.log").read())
+        open(f"{self.t}/out/tg-tra", "w").write('{"ok":false,"description":"Unauthorized"}')
+        id_ = self.yeu_cau("thu-telegram")
+        self.chay()
+        kq = self.ket_qua(id_)
+        self.assertFalse(kq["thanh_cong"])
+        self.assertIn("Telegram từ chối", kq["thong_bao"])
+        os.remove(f"{self.t}/secrets/telegram.env")
+
     def test_lenh_co_trong_tro_giup(self):
         r = subprocess.run([BASH, f"{self.t}/bin/onebee-box"], capture_output=True, text=True, env=self.env, timeout=60)
         self.assertIn("xu-ly-quan-tri", r.stdout + r.stderr)
@@ -526,7 +682,9 @@ function El(tag) {
 const ids = {};
 ['qt-ten', 'qt-chung', 'qt-noi-dung', 'qt-viec-nen', 'qt-bi-mat', 'qt-bang-nguoi', 'qt-nguoi-kq', 'qt-ten-moi', 'qt-nhom-moi', 'qt-them-kq',
  'qt-bang-phong', 'qt-bang-may-chua-phong', 'qt-phong-kq', 'qt-tieu-de-phong', 'qt-ma-phong', 'qt-ten-phong', 'qt-danh-muc',
- 'qt-bang-nhat-ky', 'qt-nhat-ky-luc', 'qt-nhat-ky-kq',
+ 'qt-bang-nhat-ky', 'qt-nhat-ky-luc', 'qt-nhat-ky-kq', 'qt-bang-may', 'qt-may-kq', 'qt-sao-luu-tt', 'qt-chon-phong-lay-lai',
+ 'qt-nut-lay-lai-phong', 'qt-sao-luu-kq', 'qt-email-may-chu', 'qt-email-cong', 'qt-email-tai-khoan', 'qt-email-mat-khau', 'qt-email-nhan',
+ 'qt-email-kq', 'qt-tg-tt', 'qt-tg-token', 'qt-tg-chat', 'qt-tg-kq',
  'the-nguoi', 'the-phong-ban', 'the-may', 'the-sao-luu', 'the-thong-bao', 'the-nhat-ky'].forEach(i => { ids[i] = El('x'); });
 ids['qt-noi-dung'].hidden = true; ids['qt-bi-mat'].hidden = true; ids['qt-viec-nen'].hidden = true;
 const nut = {};
@@ -545,6 +703,15 @@ const traViec = b => ({
   'xoa-nguoi': { ok: true, thong_bao: 'Đã xóa' },
   'chuyen-phong': { ok: true, thong_bao: 'Đã bắt đầu.', du_lieu: { viec_nen: 'a'.repeat(32) } },
   'luu-phong': { ok: true, thong_bao: 'Đã bắt đầu.', du_lieu: { viec_nen: 'b'.repeat(32) } },
+  'ds-may': { ok: true, du_lieu: [{ ten: 'kt-01', phong: 'ke-toan', canh_bao: [], tom_tat: 'sao lưu 2 giờ trước' },
+                                  { ten: 'kho-02', phong: '', canh_bao: ['quá 3 ngày chưa sao lưu'], tom_tat: '' }] },
+  'thu-hoi-may': { ok: true, thong_bao: 'Đã bắt đầu.', du_lieu: { viec_nen: 'c'.repeat(32) } },
+  'cap-nhat-may': { ok: true, thong_bao: 'Đã bắt đầu.', du_lieu: { viec_nen: 'd'.repeat(32) } },
+  'trang-thai-sao-luu': { ok: true, du_lieu: { lan_cuoi_ket_qua: 'LOI', lan_cuoi_luc: 1764400000, o_ngoai: true, o_da_gan: false } },
+  'xem-email': { ok: true, du_lieu: { may_chu: 'smtp.gmail.com', cong: '465', tai_khoan: 'box@htx.vn', nhan: 'ql@htx.vn', co_mat_khau: true } },
+  'xem-telegram': { ok: true, du_lieu: { da_cai: true, chat_id: '-100123' } },
+  'luu-email': { ok: true, thong_bao: 'Đã bắt đầu.', du_lieu: { viec_nen: 'e'.repeat(32) } },
+  'luu-telegram': { ok: true, thong_bao: 'Đã lưu' },
 }[b.viec]);
 const nhanh = { '/quy-trinh/webhook/onebee-quan-tri-nhat-ky': () => ({ co_so_lieu: true, cap_nhat_luc: 1764400000,
     dong: [{ luc: 1764400000, nguoi: 'binh', viec: 'ds-nguoi', thanh_cong: true, thong_bao: 'Đã tải', tham_so: { ten: 'an' } }] }),
@@ -635,6 +802,46 @@ const kq = {};
   goi.length = 0;
   await chay('luuPhong()');
   kq.maPhongSai = [post().length, ids['qt-phong-kq'].className];
+  // Máy trạm: tình trạng + thu hồi phải gõ lại tên máy
+  viecNen = { co: false };
+  goi.length = 0;
+  chay("chonThe('may')"); await doi();
+  kq.may = bang('qt-bang-may').map(r => r.slice(0, 3));
+  const hangMay = () => ids['qt-bang-may'].children[1].children[3].children[0];
+  timNut(hangMay(), 'Thu hồi').ls.click();
+  kq.thuHoiChuaGui = post().filter(p => p.viec === 'thu-hoi-may').length;
+  timTag(hangMay(), 'input').value = 'kho-02';
+  timNut(hangMay(), 'Thu hồi hẳn').ls.click(); await doi();
+  kq.thuHoi = post().filter(p => p.viec === 'thu-hoi-may')[0];
+  await chay('capNhatTatCa()'); await doi();
+  kq.capNhatTatCa = post().filter(p => p.viec === 'cap-nhat-may')[0];
+  // Sao lưu: báo ổ ngoài chưa cắm; danh sách phòng để lấy lại
+  chay("chonThe('sao-luu')"); await doi(); await doi();
+  kq.saoLuu = [ids['qt-sao-luu-tt'].textContent, ids['qt-chon-phong-lay-lai'].children.map(x => x.value)];
+  // Thông báo: điền sẵn, không bao giờ điền mật khẩu; kiểm dạng trước khi gửi
+  goi.length = 0;
+  chay("chonThe('thong-bao')"); await doi(); await doi();
+  kq.email = [ids['qt-email-may-chu'].value, ids['qt-email-cong'].value, ids['qt-email-mat-khau'].value, ids['qt-email-mat-khau'].attrs.placeholder,
+              ids['qt-tg-tt'].textContent, ids['qt-tg-chat'].value];
+  ids['qt-email-nhan'].value = 'khong-phai-email';
+  await chay('luuEmail()');
+  kq.emailSai = [post().filter(p => p.viec === 'luu-email').length, ids['qt-email-kq'].className];
+  ids['qt-email-nhan'].value = 'ql@htx.vn, kt@htx.vn'; ids['qt-email-mat-khau'].value = 'mk moi';
+  viecNen = { co: true, id: 'e'.repeat(32), viec: 'luu-email', nguoi: 'binh', trang_thai: 'dang_chay', bat_dau: 1764400000 };
+  await chay('luuEmail()'); await doi();
+  kq.emailGui = post().filter(p => p.viec === 'luu-email')[0];
+  kq.emailXoaMk = ids['qt-email-mat-khau'].value;
+  // Đang theo dõi việc nền mà động cơ quy trình khởi động lại (hỏi lỗi vài lần): không thôi theo dõi ngay
+  delete nhanh['/quy-trinh/webhook/onebee-quan-tri-viec-nen'];
+  for (let i = 0; i < 3; i++) await chay('taiViecNen()');
+  kq.nenSauLoi = chay('QT.dongHoNen !== null');
+  nhanh['/quy-trinh/webhook/onebee-quan-tri-viec-nen'] = () => viecNen;
+  ids['qt-tg-token'].value = 'sai'; ids['qt-tg-chat'].value = '-100123';
+  await chay('luuTelegram()');
+  kq.tgSai = post().filter(p => p.viec === 'luu-telegram').length;
+  ids['qt-tg-token'].value = ''; await chay('luuTelegram()'); await doi();
+  kq.tgGiu = post().filter(p => p.viec === 'luu-telegram')[0];
+  chay('dungTheoDoiNen()');
   // Nhật ký qua địa chỉ #nhat-ky
   hash = '#nhat-ky';
   chay('chonThe(docTheTuDiaChi())'); await doi();
@@ -676,6 +883,21 @@ const kq = {};
         self.assertEqual(kq["theNhatKy"], ["khu hien", "khu", "true"])
         self.assertEqual(kq["nhatKy"], [["binh", "Xem danh sách người dùng", "ten: an", "Xong — Đã tải"]])
         self.assertEqual(kq["theLa"], "nguoi")
+        self.assertEqual(kq["may"], [["kt-01", "ke-toan", "Ổn|sao lưu 2 giờ trước"], ["kho-02", "—", "Cần xử lý|→ quá 3 ngày chưa sao lưu"]])
+        self.assertEqual(kq["thuHoiChuaGui"], 0)
+        self.assertEqual(kq["thuHoi"], {"viec": "thu-hoi-may", "tham_so": {"may": "kho-02", "xac_nhan": "kho-02"}})
+        self.assertEqual(kq["capNhatTatCa"], {"viec": "cap-nhat-may", "tham_so": {"may": "", "tat_ca": True}})
+        self.assertIn("KHÔNG thành công", kq["saoLuu"][0])
+        self.assertIn("Ổ sao lưu ngoài CHƯA cắm", kq["saoLuu"][0])
+        self.assertEqual(kq["saoLuu"][1], ["ke-toan", "kho"])
+        self.assertEqual(kq["email"], ["smtp.gmail.com", "465", "", "Đã có mật khẩu — để trống để giữ", "Đã cài: gửi tới Chat ID -100123.", "-100123"])
+        self.assertEqual(kq["emailSai"], [0, "thong-bao loi"])
+        self.assertEqual(kq["emailGui"], {"viec": "luu-email", "tham_so": {"may_chu": "smtp.gmail.com", "cong": "465", "tai_khoan": "box@htx.vn",
+                                                                           "mat_khau": "mk moi", "nhan": "ql@htx.vn, kt@htx.vn"}})
+        self.assertEqual(kq["emailXoaMk"], "")
+        self.assertTrue(kq["nenSauLoi"])
+        self.assertEqual(kq["tgSai"], 0)
+        self.assertEqual(kq["tgGiu"], {"viec": "luu-telegram", "tham_so": {"token": "", "chat_id": "-100123"}})
 
 
 if __name__ == "__main__":

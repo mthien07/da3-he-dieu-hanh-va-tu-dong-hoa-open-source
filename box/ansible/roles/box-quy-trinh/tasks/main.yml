@@ -10,6 +10,18 @@
     path: "{{ onebee_box_secrets }}/smtp-password"
   register: onebee_qt_smtp_pw_file
 
+# Quản lý nhập máy chủ email trên trang Quản trị đơn vị (onebee-box ghi tệp 0600 này): ghi đè onebee_box_email của group_vars
+# để chạy lại bộ cài không xóa mất. Xóa tệp thì quay về group_vars.
+- name: Kiểm tra cấu hình email nhập trên trang Quản trị đơn vị
+  ansible.builtin.stat:
+    path: "{{ onebee_box_secrets }}/email.json"
+  register: onebee_qt_email_web
+
+- name: Dùng cấu hình email nhập trên trang Quản trị đơn vị
+  ansible.builtin.set_fact:
+    onebee_box_email: "{{ onebee_box_email | combine(lookup('ansible.builtin.file', onebee_box_secrets ~ '/email.json') | from_json) }}"
+  when: onebee_qt_email_web.stat.exists
+
 - name: Kiểm tra mật khẩu trình soạn luồng đã có chưa
   ansible.builtin.stat:
     path: "{{ onebee_box_secrets }}/quy-trinh-soan-luong"

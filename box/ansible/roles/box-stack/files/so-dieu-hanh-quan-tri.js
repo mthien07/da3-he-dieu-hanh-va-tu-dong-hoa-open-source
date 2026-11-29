@@ -21,10 +21,17 @@ var RE_MA_PHONG = /^[a-z][a-z0-9-]{1,19}$/;
 var TEN_VIEC = {
   "ds-nguoi": "Xem danh sách người dùng", "them-nguoi": "Thêm người", "cap-lai-mat-khau": "Cấp lại mật khẩu", "xoa-nguoi": "Xóa người",
   "ma-xac-nhan": "Xem mã xác minh", "ds-phong": "Xem phòng ban", "luu-phong": "Lưu phòng ban", "chuyen-phong": "Chuyển máy sang phòng",
-  "doi-mat-khau-phong": "Đổi mật khẩu thư mục phòng"
+  "doi-mat-khau-phong": "Đổi mật khẩu thư mục phòng", "ds-may": "Xem máy trạm", "trang-thai-sao-luu": "Xem tình trạng sao lưu",
+  "sao-luu-ngay": "Sao lưu Box", "lay-lai-phong": "Lấy lại thư mục phòng", "cap-nhat-may": "Cập nhật phần mềm máy trạm",
+  "dong-bo-may": "Đẩy lại cấu hình xuống máy", "thu-hoi-may": "Thu hồi máy", "xem-email": "Xem cấu hình email",
+  "luu-email": "Lưu cấu hình email", "thu-email": "Gửi thư thử", "xem-telegram": "Xem cấu hình Telegram",
+  "luu-telegram": "Lưu cấu hình Telegram", "thu-telegram": "Gửi tin Telegram thử"
 };
+var RE_MAY_CHU = /^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/;
+var RE_DS_EMAIL = /^[^\s,@]+@[^\s,@]+\.[^\s,@]+(, ?[^\s,@]+@[^\s,@]+\.[^\s,@]+){0,4}$/;
+var LOI_NEN_TOI_DA = 20;   /* lần hỏi lỗi liên tiếp (động cơ quy trình khởi động lại khi lưu email) trước khi thôi theo dõi */
 var CHU_KY_VIEC_NEN_MS = 3000;
-var QT = { hoSo: null, dangGui: false, the: "nguoi", phong: null, dongHoNen: null };
+var QT = { hoSo: null, dangGui: false, the: "nguoi", phong: null, dongHoNen: null, loiNen: 0 };
 
 function chu(v) {
   return v === undefined || v === null ? "" : String(v);
@@ -155,6 +162,9 @@ function chonThe(ma) {
   QT.the = ma;
   if (ma === "nguoi") taiNguoi();
   if (ma === "phong-ban") taiPhong();
+  if (ma === "may") taiMay();
+  if (ma === "sao-luu") taiSaoLuu();
+  if (ma === "thong-bao") taiThongBao();
   if (ma === "nhat-ky") taiNhatKy();
   return ma;
 }
@@ -374,6 +384,139 @@ function luuPhong() {
   return lamViec("luu-phong", { ma: ma, ten: ten, phan_mem: goi }, "qt-phong-kq", function () { phongMoi(); taiPhong(); });
 }
 
+/* ---------- Máy trạm ---------- */
+function taiMay() {
+  var bang = document.getElementById("qt-bang-may");
+  return guiViec("ds-may").then(function (kq) {
+    var ds = kq && Array.isArray(kq.du_lieu) ? kq.du_lieu : [];
+    xoaCon(bang);
+    if (kq && kq.dang_xu_ly) { hienBao("qt-may-kq", "Box đang tổng hợp tình trạng các máy — bấm Tải lại sau ít giây.", false); return; }
+    if (!ds.length) bang.appendChild(hang(["Chưa có máy trạm nào.", "", "", ""]));
+    ds.forEach(function (m) {
+      var tt = o("div");
+      var canhBao = Array.isArray(m.canh_bao) ? m.canh_bao : [];
+      tt.appendChild(o("b", canhBao.length ? "Cần xử lý" : "Ổn"));
+      if (m.tom_tat) tt.appendChild(o("div", chu(m.tom_tat), "phu"));
+      canhBao.forEach(function (c) { tt.appendChild(o("div", "→ " + chu(c))); });
+      bang.appendChild(hang([chu(m.ten), chu(m.phong) || "—", tt, oThaoTacMay(m)]));
+    });
+  }).catch(function (e) { hienBao("qt-may-kq", e.message, true); });
+}
+
+function oThaoTacMay(m) {
+  var hop = o("div", null, "hang-nut");
+  hop.appendChild(nut("Cập nhật", "phu-nut", function () {
+    lamViec("cap-nhat-may", { may: m.ten, tat_ca: false }, "qt-may-kq");
+  }));
+  hop.appendChild(nut("Đẩy lại cấu hình", "phu-nut", function () {
+    lamViec("dong-bo-may", { may: m.ten, tat_ca: false }, "qt-may-kq");
+  }));
+  hop.appendChild(nut("Thu hồi", "tu-choi", function () { hoiThuHoi(m, hop); }));
+  return hop;
+}
+
+function hoiThuHoi(m, hop) {
+  xoaCon(hop);
+  hop.appendChild(o("span", "Thu hồi máy " + chu(m.ten) + " (mất, hỏng, bán)? Máy sẽ không sao lưu, không hỏi Trợ lý AI, không nhận cập nhật nữa; " +
+    "Box đổi luôn mật khẩu thư mục phòng của máy và sao lưu lại. Muốn dùng lại máy phải cài lại. Gõ lại tên máy để xác nhận:"));
+  var oNhap = o("input");
+  oNhap.setAttribute("aria-label", "Gõ lại tên máy để xác nhận thu hồi");
+  hop.appendChild(oNhap);
+  hop.appendChild(nut("Thu hồi hẳn", "tu-choi", function () {
+    lamViec("thu-hoi-may", { may: m.ten, xac_nhan: chu(oNhap.value).trim() }, "qt-may-kq", taiMay);
+  }));
+  hop.appendChild(nut("Thôi", "phu-nut", taiMay));
+}
+
+function capNhatTatCa() {
+  return lamViec("cap-nhat-may", { may: "", tat_ca: true }, "qt-may-kq");
+}
+
+/* ---------- Sao lưu ---------- */
+function taiSaoLuu() {
+  var tt = document.getElementById("qt-sao-luu-tt");
+  return guiViec("trang-thai-sao-luu").then(function (kq) {
+    var d = kq && kq.du_lieu || {};
+    var chuTT = d.lan_cuoi_luc ? "Lần sao lưu gần nhất: " + gioVn(d.lan_cuoi_luc) + " — " + (d.lan_cuoi_ket_qua === "DAT" ? "thành công." : "KHÔNG thành công.")
+      : "Box chưa sao lưu lần nào.";
+    if (d.o_ngoai && !d.o_da_gan) chuTT += " Ổ sao lưu ngoài CHƯA cắm — cắm ổ rồi bấm Sao lưu ngay.";
+    tt.textContent = chuTT;
+    return guiViec("ds-phong");
+  }).then(function (kq) {
+    var chon = document.getElementById("qt-chon-phong-lay-lai");
+    var ds = kq && kq.du_lieu && Array.isArray(kq.du_lieu.phong) ? kq.du_lieu.phong : [];
+    xoaCon(chon);
+    ds.forEach(function (p) {
+      var op = o("option", chu(p.ten) + " (" + chu(p.ma) + ")");
+      op.value = p.ma;
+      chon.appendChild(op);
+    });
+    document.getElementById("qt-nut-lay-lai-phong").disabled = !ds.length;
+  }).catch(function (e) { hienBao("qt-sao-luu-kq", e.message, true); });
+}
+
+function saoLuuNgay() {
+  return lamViec("sao-luu-ngay", {}, "qt-sao-luu-kq");
+}
+
+function layLaiPhong() {
+  var ma = chu(document.getElementById("qt-chon-phong-lay-lai").value);
+  if (!RE_MA_PHONG.test(ma)) return Promise.resolve(null);
+  return lamViec("lay-lai-phong", { ma: ma }, "qt-sao-luu-kq");
+}
+
+/* ---------- Thông báo ---------- */
+function taiThongBao() {
+  return guiViec("xem-email").then(function (kq) {
+    var d = kq && kq.du_lieu || {};
+    document.getElementById("qt-email-may-chu").value = chu(d.may_chu);
+    document.getElementById("qt-email-cong").value = chu(d.cong) || "587";
+    document.getElementById("qt-email-tai-khoan").value = chu(d.tai_khoan);
+    document.getElementById("qt-email-nhan").value = chu(d.nhan);
+    document.getElementById("qt-email-mat-khau").value = "";
+    document.getElementById("qt-email-mat-khau").setAttribute("placeholder", d.co_mat_khau ? "Đã có mật khẩu — để trống để giữ" : "Chưa có mật khẩu");
+    return guiViec("xem-telegram");
+  }).then(function (kq) {
+    var d = kq && kq.du_lieu || {};
+    document.getElementById("qt-tg-tt").textContent = d.da_cai ? "Đã cài: gửi tới Chat ID " + chu(d.chat_id) + "." : "Chưa cài Telegram.";
+    document.getElementById("qt-tg-chat").value = chu(d.chat_id);
+    document.getElementById("qt-tg-token").value = "";
+  }).catch(function (e) { hienBao("qt-email-kq", e.message, true); });
+}
+
+function luuEmail() {
+  var t = {
+    may_chu: chu(document.getElementById("qt-email-may-chu").value).trim(),
+    cong: chu(document.getElementById("qt-email-cong").value),
+    tai_khoan: chu(document.getElementById("qt-email-tai-khoan").value).trim(),
+    mat_khau: chu(document.getElementById("qt-email-mat-khau").value),
+    nhan: chu(document.getElementById("qt-email-nhan").value).trim()
+  };
+  if (!RE_MAY_CHU.test(t.may_chu) || !t.tai_khoan || !RE_DS_EMAIL.test(t.nhan)) {
+    hienBao("qt-email-kq", "Kiểm tra lại: máy chủ gửi thư, tài khoản và 1–5 địa chỉ nhận (ngăn bằng dấu phẩy).", true);
+    return Promise.resolve(null);
+  }
+  return lamViec("luu-email", t, "qt-email-kq", function () { document.getElementById("qt-email-mat-khau").value = ""; });
+}
+
+function thuEmail() {
+  return lamViec("thu-email", {}, "qt-email-kq");
+}
+
+function luuTelegram() {
+  var token = chu(document.getElementById("qt-tg-token").value).trim();
+  var chat = chu(document.getElementById("qt-tg-chat").value).trim();
+  if ((token && !/^[0-9]{5,12}:[A-Za-z0-9_-]{30,64}$/.test(token)) || !/^-?[0-9]{1,20}$/.test(chat)) {
+    hienBao("qt-tg-kq", "Bot Token có dạng 123456789:ABC… và Chat ID là một dãy số (nhóm thì bắt đầu bằng dấu trừ).", true);
+    return Promise.resolve(null);
+  }
+  return lamViec("luu-telegram", { token: token, chat_id: chat }, "qt-tg-kq", taiThongBao);
+}
+
+function thuTelegram() {
+  return lamViec("thu-telegram", {}, "qt-tg-kq");
+}
+
 /* ---------- Việc lâu đang chạy ---------- */
 function batTheoDoiNen() {
   if (QT.dongHoNen) return;
@@ -389,6 +532,7 @@ function dungTheoDoiNen() {
 function taiViecNen() {
   return goi(DUONG_QT.viec_nen).then(function (v) {
     var e = document.getElementById("qt-viec-nen");
+    QT.loiNen = 0;
     if (!v || !v.co) { e.hidden = true; dungTheoDoiNen(); return v; }
     var ten = TEN_VIEC[v.viec] || chu(v.viec);
     if (v.trang_thai === "dang_chay") {
@@ -398,9 +542,16 @@ function taiViecNen() {
       hienBao("qt-viec-nen", (v.thanh_cong ? "Đã xong: " : "Không làm được: ") + ten + " — " + chu(v.thong_bao), !v.thanh_cong);
       dungTheoDoiNen();
       if (QT.the === "phong-ban") taiPhong();
+      if (QT.the === "may") taiMay();
+      if (QT.the === "sao-luu") taiSaoLuu();
     }
     return v;
-  }).catch(function () { dungTheoDoiNen(); return null; });
+  }).catch(function () {
+    /* Lưu email khởi động lại động cơ quy trình: vài lần hỏi lỗi là bình thường, chỉ thôi khi lỗi kéo dài */
+    QT.loiNen += 1;
+    if (QT.loiNen >= LOI_NEN_TOI_DA) dungTheoDoiNen();
+    return null;
+  });
 }
 
 function chiTietThamSo(ts) {
@@ -458,6 +609,11 @@ if (typeof document !== "undefined" && typeof window !== "undefined" && document
     document.getElementById("qt-nut-ma").addEventListener("click", xemMaXacMinh);
     document.getElementById("qt-nut-luu-phong").addEventListener("click", luuPhong);
     document.getElementById("qt-nut-phong-moi").addEventListener("click", phongMoi);
+    [["qt-nut-cap-nhat-tat-ca", capNhatTatCa], ["qt-nut-tai-may", taiMay], ["qt-nut-sao-luu", saoLuuNgay],
+     ["qt-nut-lay-lai-phong", layLaiPhong], ["qt-nut-luu-email", luuEmail], ["qt-nut-thu-email", thuEmail],
+     ["qt-nut-luu-tg", luuTelegram], ["qt-nut-thu-tg", thuTelegram]].forEach(function (x) {
+      document.getElementById(x[0]).addEventListener("click", x[1]);
+    });
     khoiDongQuanTri();
   });
 }

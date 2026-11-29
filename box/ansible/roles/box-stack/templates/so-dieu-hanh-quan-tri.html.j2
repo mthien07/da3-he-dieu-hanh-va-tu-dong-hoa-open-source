@@ -109,15 +109,87 @@
     </section>
 
     <section id="the-may" class="khu" role="tabpanel">
-      <div class="the-noi-dung"><h2>Máy trạm</h2><p class="phu">Đang hoàn thiện.</p></div>
+      <div class="the-noi-dung">
+        <h2>Máy trạm</h2>
+        <p class="phu">Máy tự sao lưu và tự báo tình trạng mỗi giờ. Duyệt máy mới xin vào và máy đi công tác: Sổ điều hành → khu [M] Máy trạm.</p>
+        <div class="cuon">
+          <table>
+            <thead><tr><th>Tên máy</th><th>Phòng</th><th>Tình trạng</th><th>Thao tác</th></tr></thead>
+            <tbody id="qt-bang-may"><tr><td colspan="4">Đang tải…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="hang-nut">
+          <button type="button" class="nut phu-nut" id="qt-nut-cap-nhat-tat-ca">Cập nhật phần mềm mọi máy</button>
+          <button type="button" class="nut phu-nut" id="qt-nut-tai-may">Tải lại</button>
+        </div>
+        <div id="qt-may-kq" class="thong-bao" hidden></div>
+      </div>
     </section>
 
     <section id="the-sao-luu" class="khu" role="tabpanel">
-      <div class="the-noi-dung"><h2>Sao lưu</h2><p class="phu">Đang hoàn thiện.</p></div>
+      <div class="luoi">
+        <div class="the-noi-dung">
+          <h2>Sao lưu Box</h2>
+          <p id="qt-sao-luu-tt">Đang tải…</p>
+          <p class="phu">Box tự sao lưu lúc 23:00 mỗi ngày. Bấm Sao lưu ngay trước khi thay đổi lớn hoặc sau khi thu hồi máy.</p>
+          <button type="button" class="nut" id="qt-nut-sao-luu">Sao lưu ngay</button>
+        </div>
+        <div class="the-noi-dung">
+          <h2>Lấy lại thư mục phòng</h2>
+          <p>Lỡ xóa hoặc sửa hỏng tệp trong thư mục của một phòng: Box lấy bản sao lưu mới nhất vào một thư mục <b>khoi-phuc-…</b> ngay trong thư mục phòng đó. Tệp đang có không bị đụng tới.</p>
+          <label for="qt-chon-phong-lay-lai">Phòng</label>
+          <select id="qt-chon-phong-lay-lai"></select>
+          <button type="button" class="nut phu-nut" id="qt-nut-lay-lai-phong">Lấy lại thư mục phòng</button>
+          <p class="phu">Lấy lại tệp trong thư mục riêng của một nhân viên: nhân viên tự làm ở Trung tâm OneBee → Lấy lại tệp.</p>
+        </div>
+      </div>
+      <div id="qt-sao-luu-kq" class="thong-bao" hidden></div>
     </section>
 
     <section id="the-thong-bao" class="khu" role="tabpanel">
-      <div class="the-noi-dung"><h2>Thông báo</h2><p class="phu">Đang hoàn thiện.</p></div>
+      <div class="luoi">
+        <div class="the-noi-dung">
+          <h2>Email báo cáo</h2>
+          <p class="phu">Box gửi báo cáo sao lưu mỗi đêm và cảnh báo sự cố tới các địa chỉ nhận.</p>
+          <label for="qt-email-may-chu">Máy chủ gửi thư (ví dụ: smtp.gmail.com)</label>
+          <input id="qt-email-may-chu" maxlength="253" autocomplete="off">
+          <label for="qt-email-cong">Cổng</label>
+          <select id="qt-email-cong">
+            <option value="587">587 — STARTTLS (thường dùng)</option>
+            <option value="465">465 — SSL</option>
+            <option value="25">25</option>
+          </select>
+          <label for="qt-email-tai-khoan">Tài khoản (địa chỉ email gửi)</label>
+          <input id="qt-email-tai-khoan" maxlength="254" autocomplete="off">
+          <label for="qt-email-mat-khau">Mật khẩu (Gmail: mật khẩu ứng dụng). Để trống = giữ mật khẩu cũ</label>
+          <input id="qt-email-mat-khau" type="password" maxlength="256" autocomplete="new-password">
+          <label for="qt-email-nhan">Gửi tới (tối đa 5 địa chỉ, ngăn bằng dấu phẩy)</label>
+          <input id="qt-email-nhan" maxlength="600" autocomplete="off">
+          <div class="hang-nut">
+            <button type="button" class="nut" id="qt-nut-luu-email">Lưu</button>
+            <button type="button" class="nut phu-nut" id="qt-nut-thu-email">Gửi thư thử</button>
+          </div>
+          <div id="qt-email-kq" class="thong-bao" hidden></div>
+        </div>
+        <div class="the-noi-dung">
+          <h2>Tin nhắn Telegram</h2>
+          <p id="qt-tg-tt" class="phu">Đang tải…</p>
+          <ol>
+            <li>Trên Telegram, nhắn cho <b>@BotFather</b>, gõ /newbot và làm theo; chép <b>Bot Token</b> nó gửi lại.</li>
+            <li>Nhắn một tin bất kỳ cho bot vừa tạo (hoặc thêm bot vào nhóm nhận tin).</li>
+            <li>Lấy <b>Chat ID</b> của bạn hoặc của nhóm (nhắn cho @userinfobot), dán vào đây rồi bấm Lưu.</li>
+          </ol>
+          <label for="qt-tg-token">Bot Token. Để trống = giữ token cũ</label>
+          <input id="qt-tg-token" type="password" maxlength="100" autocomplete="off">
+          <label for="qt-tg-chat">Chat ID</label>
+          <input id="qt-tg-chat" maxlength="21" autocomplete="off">
+          <div class="hang-nut">
+            <button type="button" class="nut" id="qt-nut-luu-tg">Lưu</button>
+            <button type="button" class="nut phu-nut" id="qt-nut-thu-tg">Gửi tin thử</button>
+          </div>
+          <div id="qt-tg-kq" class="thong-bao" hidden></div>
+        </div>
+      </div>
     </section>
 
     <section id="the-nhat-ky" class="khu" role="tabpanel">
