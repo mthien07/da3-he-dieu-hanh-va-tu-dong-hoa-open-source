@@ -20,7 +20,7 @@ var NHAN_TINH_TRANG_TU_XA = {
   khong_thay: "Chưa thấy trong mạng NetBird",
   khong_ro: "Chưa rõ (Box chưa nối NetBird)"
 };
-var TX = { nhap: {}, dongHo: null, dangGui: false, du_lieu: null };   /* lựa chọn dở dang theo tên máy, đồng hồ tự tải lại, cờ đang gửi, bản tải gần nhất */
+var TX = { nhap: {}, dongHo: null, dangGui: false, du_lieu: null, maHien: null };   /* lựa chọn dở dang theo tên máy, đồng hồ tự tải lại, cờ đang gửi, bản tải gần nhất, mã 1 lần */
 
 function tenMayHopLe(v) {
   return typeof v === "string" && RE_TEN_MAY_TU_XA.test(v);
@@ -81,6 +81,12 @@ function guiQuyetDinhTuXa(may, quyetDinh, ngay, lyDo) {
   hienThongBao("tx-kq", "Đang gửi lệnh cho Box…", false);
   goiApi(DUONG_TU_XA.quyet_dinh, { phuongThuc: "POST", than: than }).then(function (d) {
     nhapTuXa(may).khoa = false;
+    if (d && d.ma_kich_hoat) {
+      TX.maHien = { may: may, ma: chu(d.ma_kich_hoat), box_ip: chu(d.box_ip_vpn) };
+    } else if (TX.maHien && TX.maHien.may === may) {
+      TX.maHien = null;
+    }
+    veMaKichHoat(TX.du_lieu);
     hienThongBao("tx-kq", chu(d && d.thong_bao) || "Box đã nhận lệnh.", false);
   }).catch(function (e) {
     nhapTuXa(may).khoa = false;
@@ -136,6 +142,40 @@ function xoaCon(than) {
   while (than.firstChild) than.removeChild(than.firstChild);
 }
 
+function spanTuXa(chuoi) {
+  var s = document.createElement("span");
+  s.textContent = chuoi;
+  return s;
+}
+
+function veMaKichHoat(d) {
+  var el = document.getElementById("tx-ma-kich-hoat");
+  if (!el) return;
+  if (TX.maHien) {
+    xoaCon(el);
+    el.className = "thong-bao";
+    el.appendChild(spanTuXa("Mã kích hoạt dùng 1 lần (hạn 10 phút) cho máy " + TX.maHien.may + ": "));
+    var cMa = document.createElement("code");
+    cMa.textContent = TX.maHien.ma;
+    el.appendChild(cMa);
+    if (TX.maHien.box_ip) {
+      el.appendChild(spanTuXa(" · IP Box VPN: "));
+      var cIp = document.createElement("code");
+      cIp.textContent = TX.maHien.box_ip;
+      el.appendChild(cIp);
+    }
+    el.appendChild(spanTuXa(" — Gửi cho người dùng nhập ở Trung tâm OneBee → Làm việc từ xa → Kích hoạt bằng mã; khi máy nối xong thì bấm Duyệt lại. "));
+    el.appendChild(nutTuXa("Ẩn mã", "phu-nut", function () { TX.maHien = null; veMaKichHoat(TX.du_lieu); }));
+    return;
+  }
+  el.className = "phu";
+  if (d && d.netbird_api_san_sang) {
+    el.textContent = "NetBird API đã sẵn sàng: khi duyệt, Box tự tạo Setup Key đẩy qua LAN (hoặc hiện mã 1 lần tại đây nếu máy đang ngoài văn phòng) và tự xóa peer khi khóa/hết hạn.";
+  } else {
+    el.textContent = "Mã kích hoạt từ xa: sẽ hiện ở đây khi Box được cấu hình NetBird API (chưa cấu hình). Hiện máy nằm ngoài văn phòng chưa tự nhận cấu hình được.";
+  }
+}
+
 function dongTrongTuXa(than, soCot, chuTrong) {
   var tr = document.createElement("tr"), o = oChu(chuTrong);
   o.setAttribute("colspan", String(soCot));
@@ -149,6 +189,7 @@ function veTuXa(d) {
   var thanMay = document.getElementById("tx-bang-may"), thanXin = document.getElementById("tx-bang-xin");
   var con = {}, i, bayGio = Date.now();
   anThongBao("tx-loi");
+  veMaKichHoat(d);
   document.getElementById("tx-chua-co-so-lieu").hidden = Boolean(d && d.co_so_lieu);
   document.getElementById("tx-netbird-ngat").hidden = !(d && d.co_so_lieu) || Boolean(d.netbird_ket_noi);
   document.getElementById("tx-cap-nhat").textContent = d && d.cap_nhat_luc ? "Trạng thái Box xuất lúc " + gioMay(d.cap_nhat_luc) + ", làm mới mỗi 2 phút." : "";
@@ -190,7 +231,7 @@ function taiTuXa(ep) {
 /* Gọi từ chonKhu của so-dieu-hanh.js mỗi lần đổi khu: chỉ khu Máy trạm của quản lý/kỹ thuật tải và tự làm mới. */
 function khiChonKhuTuXa(ma) {
   if (TX.dongHo) { clearInterval(TX.dongHo); TX.dongHo = null; }
-  if (ma !== "khu-m" || !laQuanLyTuXa()) return;
+  if (ma !== "khu-m" || !laQuanLyTuXa()) { TX.maHien = null; return; }
   taiTuXa(true).catch(function (e) { hienThongBao("tx-loi", e.message, true); });
   TX.dongHo = setInterval(function () {
     if (!document.hidden) taiTuXa(false).catch(function (e) { hienThongBao("tx-loi", e.message, true); });

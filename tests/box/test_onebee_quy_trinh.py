@@ -1144,8 +1144,9 @@ class LamViecTuXa(GoiNode, unittest.TestCase):
             "yeu_cau": [{"may": "ban-hang-03", "nguoi": "an", "ly_do": "Đi công tác " + "y" * 400, "luc": 1795890000}]})
         ma, kq = self.goi(self.DUONG_TT, None, self.QL)
         self.assertEqual(ma, 200)
-        self.assertEqual(set(kq), {"co_so_lieu", "cap_nhat_luc", "netbird_ket_noi", "may", "yeu_cau"})
-        self.assertEqual((kq["co_so_lieu"], kq["cap_nhat_luc"], kq["netbird_ket_noi"]), (True, 1795900000, True))
+        self.assertEqual(set(kq), {"co_so_lieu", "cap_nhat_luc", "netbird_ket_noi", "netbird_api_san_sang", "may", "yeu_cau"})
+        self.assertEqual((kq["co_so_lieu"], kq["cap_nhat_luc"], kq["netbird_ket_noi"], kq["netbird_api_san_sang"]),
+                         (True, 1795900000, True, False))
         self.assertEqual(kq["may"][0], {"ten": "ketoan-01", "ip": "100.92.1.7", "het_han": 1797000000, "duyet_luc": 1795800000,
                                         "nguoi_duyet": "binh", "qua_han": False, "trang_thai": "truc_tuyen"})
         self.assertEqual(len(kq["may"]), 2)
@@ -1153,15 +1154,33 @@ class LamViecTuXa(GoiNode, unittest.TestCase):
                                         "trang_thai": "khong_ro"})
         self.assertEqual(len(kq["yeu_cau"][0]["ly_do"]), 300)
         self.assertNotIn("khong-duoc-lo", json.dumps(kq))
+        self.ghi_trang_thai({"cap_nhat_luc": 1, "netbird_ket_noi": True, "netbird_api_san_sang": True, "may": [], "yeu_cau": []})
+        self.assertTrue(self.goi(self.DUONG_TT, None, self.QL)[1]["netbird_api_san_sang"])
 
     def test_trang_thai_chua_co_tep_hoac_tep_hong(self):
         ma, kq = self.goi(self.DUONG_TT, None, self.QL)
-        self.assertEqual((ma, kq), (200, {"co_so_lieu": False, "cap_nhat_luc": 0, "netbird_ket_noi": False, "may": [], "yeu_cau": []}))
+        self.assertEqual((ma, kq),
+                         (200, {"co_so_lieu": False, "cap_nhat_luc": 0, "netbird_ket_noi": False,
+                                "netbird_api_san_sang": False, "may": [], "yeu_cau": []}))
         open(f"{self.t}/tu-xa-trang-thai/trang-thai.json", "w").write("{hỏng")
         self.assertFalse(self.goi(self.DUONG_TT, None, self.QL)[1]["co_so_lieu"])
         self.ghi_trang_thai({"may": "khong-phai-danh-sach", "yeu_cau": {"a": 1}})
         kq = self.goi(self.DUONG_TT, None, self.QL)[1]
         self.assertEqual((kq["may"], kq["yeu_cau"]), ([], []))
+
+    def test_chuyen_tiep_ma_kich_hoat_hop_le_va_loc_gia_tri_xau(self):
+        self.root.tra_loi = lambda yc: {"ma_kich_hoat": "NB_KEY_12345678", "box_ip_vpn": "100.92.1.5"}
+        ma, kq = self.quyet("DUYET", ngay=14)
+        self.assertEqual((ma, kq.get("ma_kich_hoat"), kq.get("box_ip_vpn")), (200, "NB_KEY_12345678", "100.92.1.5"))
+
+        for xau in ({"ma_kich_hoat": "ngan", "box_ip_vpn": "100.92.1.5"},
+                    {"ma_kich_hoat": "NB KEY CO CACH", "box_ip_vpn": "100.92.1.5"},
+                    {"ma_kich_hoat": "NB_KEY_12345678", "box_ip_vpn": "khong-phai-ip"}):
+            self.root.tra_loi = (lambda d: (lambda yc: d))(xau)
+            ma, kq = self.quyet("DUYET", ngay=14)
+            self.assertEqual(ma, 200)
+            self.assertNotIn("ma_kich_hoat", kq, xau)
+            self.assertNotIn("box_ip_vpn", kq, xau)
 
 
 if __name__ == "__main__":

@@ -651,7 +651,13 @@ async function guiYeuCauTuXa(yc) {
       for (const duoi of ['json', 'ket-qua.json']) { try { fs.unlinkSync(tepTuXa(id, duoi)); } catch (e) { /* root dọn sau 1 giờ */ } }
       const thongBao = motDong(kq.thong_bao, 600);
       if (kq.thanh_cong !== true) throw new LoiHttp(409, thongBao || 'Box không thực hiện được yêu cầu này');
-      return { ok: true, id, thong_bao: thongBao };
+      const ra = { ok: true, id, thong_bao: thongBao };
+      if (typeof kq.ma_kich_hoat === 'string' && /^[A-Za-z0-9._=-]{8,255}$/.test(kq.ma_kich_hoat)
+          && typeof kq.box_ip_vpn === 'string' && /^(\d{1,3}\.){3}\d{1,3}$/.test(kq.box_ip_vpn)) {
+        ra.ma_kich_hoat = kq.ma_kich_hoat;
+        ra.box_ip_vpn = kq.box_ip_vpn;
+      }
+      return ra;
     }
     if (Date.now() >= han) {
       return { ok: true, id, dang_xu_ly: true, thong_bao: 'Đã gửi lệnh cho Box, đang xử lý — danh sách sẽ tự cập nhật khi xong.' };
@@ -692,6 +698,7 @@ async function tuXaTrangThai(msg) {
     co_so_lieu: Boolean(v),
     cap_nhat_luc: v ? soKhongAm(v.cap_nhat_luc) : 0,
     netbird_ket_noi: Boolean(v && v.netbird_ket_noi === true),
+    netbird_api_san_sang: Boolean(v && v.netbird_api_san_sang === true),
     may: ds('may').map(m => ({
       ten: motDong(m.ten, 32), ip: motDong(m.ip, 15), het_han: soKhongAm(m.het_han), duyet_luc: soKhongAm(m.duyet_luc),
       nguoi_duyet: motDong(m.nguoi_duyet, 64), qua_han: m.qua_han === true,

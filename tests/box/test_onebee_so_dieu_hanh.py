@@ -473,7 +473,7 @@ function El(tag) {
   return e;
 }
 const ids = {};
-['tx-quan-ly', 'tx-bang-may', 'tx-bang-xin', 'tx-chua-co-so-lieu', 'tx-netbird-ngat', 'tx-cap-nhat', 'tx-kq', 'tx-loi', 'tx-may', 'tx-ly-do',
+['tx-quan-ly', 'tx-bang-may', 'tx-bang-xin', 'tx-chua-co-so-lieu', 'tx-netbird-ngat', 'tx-ma-kich-hoat', 'tx-cap-nhat', 'tx-kq', 'tx-loi', 'tx-may', 'tx-ly-do',
  'tx-gui', 'tx-xin-kq', 'form-tu-xa', 'ht-may', 'khu-x', 'khu-m', 'khu-h'].forEach(i => { ids[i] = El('x'); });
 const nut = {};
 const goi = [];
@@ -599,6 +599,25 @@ const kq = {};
   search = '?may=ketoan-01';
   kq.hoTroCu = [chay('dienSanTuDiaChi()'), ids['ht-may'].value];
   kq.tenKhu = chay('TEN_KHU');
+  // #tx-ma-kich-hoat: trạng thái API + hiện mã 1 lần + nút Ẩn mã + xóa khi rời khu
+  dl = DL([], [{ may: 'ngoai-01', nguoi: 'an', ly_do: 'Ở xa', luc: 1700000000 }], { netbird_api_san_sang: false });
+  await chay("taiTuXa(true)");
+  const maChua = [ids['tx-ma-kich-hoat'].className, ids['tx-ma-kich-hoat'].textContent.includes('chưa cấu hình')];
+  dl = DL([], [{ may: 'ngoai-01', nguoi: 'an', ly_do: 'Ở xa', luc: 1700000000 }], { netbird_api_san_sang: true });
+  await chay("taiTuXa(true)");
+  const maSanSang = [ids['tx-ma-kich-hoat'].className, ids['tx-ma-kich-hoat'].textContent.includes('NetBird API đã sẵn sàng')];
+  tra = { ok: true, id: 'm1', thong_bao: 'Đã tạo mã kích hoạt', ma_kich_hoat: 'NB_CODE_12345678', box_ip_vpn: '100.92.1.5' };
+  ids['tx-bang-xin'].children[0].children[4].children[0].children[1].ls.click(); await doi();
+  const maHien = [ids['tx-ma-kich-hoat'].className, ids['tx-ma-kich-hoat'].textContent];
+  const nutAn = ids['tx-ma-kich-hoat'].children.find(c => c.tag === 'button');
+  nutAn.ls.click();
+  const maSauAn = [ids['tx-ma-kich-hoat'].className, ids['tx-ma-kich-hoat'].textContent.includes('NB_CODE_12345678')];
+  ids['tx-bang-xin'].children[0].children[4].children[0].children[1].ls.click(); await doi();
+  const maTruocRoi = ids['tx-ma-kich-hoat'].textContent.includes('NB_CODE_12345678');
+  chay("khiChonKhuTuXa('khu-h')");
+  await chay("veMaKichHoat(TX.du_lieu)");
+  const maSauRoi = ids['tx-ma-kich-hoat'].textContent.includes('NB_CODE_12345678');
+  kq.maKichHoat = { maChua, maSanSang, maHien, maSauAn, maTruocRoi, maSauRoi };
   console.log(JSON.stringify(kq));
 })().catch(e => { console.error(e); process.exit(1); });
 """
@@ -684,6 +703,17 @@ const kq = {};
             self.assertEqual(x[:3], [True, "", "khu hien"])
         self.assertEqual(self.kq["hoTroKhongBiDien"], [False, ""])       # ?khu=… không điền biểu mẫu hỗ trợ
         self.assertEqual(self.kq["hoTroCu"], [True, "ketoan-01"])        # liên kết hỗ trợ cũ ?may=… vẫn như trước
+
+    def test_ma_kich_hoat_api_san_sang_va_an_ma(self):
+        m = self.kq["maKichHoat"]
+        self.assertEqual(m["maChua"], ["phu", True])
+        self.assertEqual(m["maSanSang"], ["phu", True])
+        self.assertEqual(m["maHien"][0], "thong-bao")
+        self.assertIn("NB_CODE_12345678", m["maHien"][1])
+        self.assertIn("100.92.1.5", m["maHien"][1])
+        self.assertIn("Ẩn mã", m["maHien"][1])
+        self.assertEqual(m["maSauAn"], ["phu", False])
+        self.assertEqual((m["maTruocRoi"], m["maSauRoi"]), (True, False))
 
 
 class BoCaiVaNoiTrang(unittest.TestCase):

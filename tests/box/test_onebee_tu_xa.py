@@ -4,11 +4,15 @@
 """Kiểm lệnh duyệt / thu hồi / hết hạn máy trạm đi công tác (ADR 0008) mà KHÔNG cần Box thật:
 dựng onebee-box từ mẫu .j2 (như check-diagnosis.sh), thay netbird/tailscale/conntrack/smbcontrol/onebee-tuong-lua/logger/htpasswd/apt-get
 bằng lệnh GIẢ ghi lại lời gọi; openssl + CA riêng là THẬT. Chạy: python3 -m unittest tests.box.test_onebee_tu_xa"""
+import http.server
 import json
 import os
 import shutil
+import socketserver
+import stat
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 
@@ -48,18 +52,22 @@ class TuXa(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         t = cls.t = cls.tmp.name.replace("\\", "/")   # đường dẫn vào văn bản script — bash nuốt dấu \
-        for d in ("lib", "bin", "secrets", "ssh", "box", "data", "log", "sim", "tu-xa", "apt", "mnt/onebee-sao-luu"):
+        for d in ("lib", "bin", "secrets", "ssh", "box", "data", "log", "sim", "tu-xa", "run", "apt", "mnt/onebee-sao-luu"):
             os.makedirs(f"{t}/{d}", exist_ok=True)
         cls.env = dict(os.environ, PATH=f"{t}/bin{os.pathsep}{os.environ['PATH']}", SIM=f"{t}/sim",
                        ONEBEE_AI_RAG_DB=f"{t}/data/ai-rag.sqlite3", PYTHONUTF8="1",
+                       ONEBEE_TEST_RUN_DIR=f"{t}/run", ONEBEE_NETBIRD_API_CHO_PHEP_HTTP_LOCAL="1",
                        MSYS2_ARG_CONV_EXCL="*")   # Windows: Git-bash tự đổi "-subj /O=..." thành đường dẫn — tắt đi (Linux: vô hại)
         cls.dung_lenh()
         shutil.copy(f"{ROOT}/box/ansible/roles/box-stack/files/onebee-ca.sh", f"{t}/lib/onebee-ca.sh")
+        shutil.copy(f"{ROOT}/box/ansible/roles/box-stack/files/onebee-netbird-api.py", f"{t}/lib/onebee-netbird-api.py")
         shutil.copy(f"{ROOT}/box/ansible/roles/box-fleet/files/onebee-may-tram.py", f"{t}/lib/onebee-may-tram.py")
         shutil.copy(f"{ROOT}/box/ansible/roles/box-ai/files/onebee-ai-rag.py", f"{t}/lib/onebee-ai-rag.py")
         subprocess.run([BASH, f"{t}/lib/onebee-ca.sh", f"{t}/secrets/ca", "kiem-thu", "127.0.0.1"],
                        capture_output=True, env=cls.env, check=True)
         open(f"{t}/ssh/quan-tri.pub", "w").write("ssh-ed25519 AAAAtest-key quan-tri@box")
+        open(f"{t}/ssh/quan-tri", "w").write("dummy-key\n")
+        os.chmod(f"{t}/ssh/quan-tri", 0o600)
         # Lệnh giả ghi lại lời gọi vào ${SIM}/*.log
         gia = lambda ten, than: (open(f"{t}/bin/{ten}", "w", encoding="utf-8").write(f"#!/usr/bin/env bash\n{than}\n"),
                                  os.chmod(f"{t}/bin/{ten}", 0o755))
@@ -136,14 +144,16 @@ class TuXa(unittest.TestCase):
 
     def setUp(self):
         # Xoá mọi trạng thái bài trước có thể làm bài sau thấy "không đổi": sim, lượt duyệt, hai tệp conf, dấu thu hồi, danh sách máy
-        for d in ("sim", "tu-xa", "data/may-da-cap", "secrets/thu-hoi", "secrets/ca-da-dong-bo", "data/tu-xa-yeu-cau", "data/tu-xa-trang-thai"):
+        for d in ("sim", "tu-xa", "run", "log", "data/may-da-cap", "data/tinh-trang-may", "secrets/thu-hoi", "secrets/ca-da-dong-bo",
+                  "data/tu-xa-yeu-cau", "data/tu-xa-trang-thai"):
             shutil.rmtree(f"{self.t}/{d}", ignore_errors=True)
         os.makedirs(f"{self.t}/sim", exist_ok=True)
-        for f in ("tuong-lua-tu-xa.conf", "samba-tu-xa.conf"):
+        os.makedirs(f"{self.t}/run", exist_ok=True)
+        for f in ("tuong-lua-tu-xa.conf", "samba-tu-xa.conf", "ssh/known_hosts"):
             duong = f"{self.t}/{f}"
             os.path.exists(duong) and os.remove(duong)
         for ten in os.listdir(f"{self.t}/secrets"):
-            if ten.startswith("may-") or ten == "https-da-bat":
+            if ten.startswith("may-") or ten in ("https-da-bat", "netbird-api", "netbird-api.moi", "tinh-trang-key"):
                 os.remove(f"{self.t}/secrets/{ten}")
 
     def tep(self, *p):
@@ -184,9 +194,13 @@ class TuXa(unittest.TestCase):
     def gia_lenh(self, ten, than):
         """Thay lệnh giả $ten bằng bản khác trong riêng bài này (trả lại bản cũ khi bài xong)."""
         duong = self.tep("bin", ten)
-        cu = open(duong, encoding="utf-8").read()
+        cu = open(duong, encoding="utf-8").read() if os.path.exists(duong) else None
         open(duong, "w", encoding="utf-8").write(f"#!/usr/bin/env bash\n{than}\n")
-        self.addCleanup(lambda: open(duong, "w", encoding="utf-8").write(cu))
+        os.chmod(duong, 0o755)
+        if cu is not None:
+            self.addCleanup(lambda p=duong, c=cu: open(p, "w", encoding="utf-8").write(c))
+        else:
+            self.addCleanup(lambda p=duong: os.path.exists(p) and os.remove(p))
 
     def log(self, ten):
         duong = self.tep("sim", f"{ten}.log")
@@ -886,7 +900,8 @@ class TuXa(unittest.TestCase):
         self.dat_luot("ngoai-04", "100.92.1.10", het_han=gio + 86400, nguoi="binh")
         self.xu_ly()
         tt = self.trang_thai()
-        self.assertEqual(set(tt), {"cap_nhat_luc", "netbird_ket_noi", "may", "yeu_cau"})
+        self.assertEqual(set(tt), {"cap_nhat_luc", "netbird_ket_noi", "netbird_api_san_sang", "may", "yeu_cau"})
+        self.assertFalse(tt["netbird_api_san_sang"])
         self.assertAlmostEqual(tt["cap_nhat_luc"], gio, delta=120)
         self.assertTrue(tt["netbird_ket_noi"])
         m = {x["ten"]: x for x in tt["may"]}
@@ -947,6 +962,243 @@ class TuXa(unittest.TestCase):
     def test_lenh_xu_ly_tu_xa_co_trong_tro_giup(self):
         r = self.chay("khong-co-lenh-nay")
         self.assertIn("xu-ly-tu-xa", r.stdout + r.stderr)
+
+    # ---- P5: Tự động hóa NetBird REST API ----
+    def bat_api_gia(self, peers=None, next_key="NB_KHOA_12345678"):
+        thu_tu_log = self.tep("sim/thu-tu.log")
+
+        class Srv(socketserver.ThreadingMixIn, http.server.HTTPServer):
+            daemon_threads = True
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, format, *args):
+                pass
+
+            def _ok(self, code, obj):
+                b = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(b)))
+                self.end_headers()
+                self.wfile.write(b)
+
+            def _auth(self):
+                if self.headers.get("Authorization") != f"Token {self.server.token}":
+                    self._ok(401, {"message": "unauthorized"})
+                    return False
+                return True
+
+            def do_GET(self):
+                if not self._auth():
+                    return
+                if self.path == "/api/groups":
+                    self._ok(200, [{"id": "grp_ct", "name": "congtac"}])
+                elif self.path == "/api/peers":
+                    self._ok(200, self.server.peers)
+                else:
+                    self._ok(404, {})
+
+            def do_POST(self):
+                if not self._auth():
+                    return
+                n = int(self.headers.get("Content-Length") or "0")
+                body = json.loads(self.rfile.read(n).decode("utf-8")) if n else {}
+                self.server.setup_reqs.append(body)
+                if self.server.fail_post:
+                    self._ok(self.server.fail_post, {"message": "setup-key loi"})
+                    return
+                self._ok(200, {"id": "sk_1", "key": self.server.next_key})
+
+            def do_DELETE(self):
+                if not self._auth():
+                    return
+                pid = self.path.rsplit("/", 1)[-1]
+                with open(thu_tu_log, "a", encoding="utf-8") as f:
+                    f.write(f"api-delete {pid}\n")
+                if self.server.fail_delete:
+                    self._ok(self.server.fail_delete, {"message": "api loi"})
+                    return
+                self.server.deleted.append(pid)
+                self.server.peers = [p for p in self.server.peers if p.get("id") != pid]
+                self.send_response(204)
+                self.end_headers()
+
+        srv = Srv(("127.0.0.1", 0), Handler)
+        srv.token = "nbp_test_token_123456"
+        srv.peers = list(peers or [])
+        srv.next_key = next_key
+        srv.setup_reqs = []
+        srv.deleted = []
+        srv.fail_post = 0
+        srv.fail_delete = 0
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.shutdown)
+        self.addCleanup(srv.server_close)
+        url = f"http://127.0.0.1:{srv.server_port}"
+        return srv, url
+
+    def cau_hinh_api_qua_lenh(self, token="nbp_test_token_123456", nhom="grp_ct", url=""):
+        return self.chay("dat-khoa-netbird", "--tu-stdin", stdin=f"{token}\n{nhom}\n{url}\n")
+
+    def test_dat_khoa_netbird_tu_stdin_kiem_tra_va_xoa(self):
+        srv, url = self.bat_api_gia()
+        r = self.cau_hinh_api_qua_lenh(token=srv.token, nhom="grp_ct", url=url)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        conf = self.tep("secrets/netbird-api")
+        self.assertTrue(os.path.exists(conf))
+        self.assertEqual(stat.S_IMODE(os.stat(conf).st_mode), 0o600)
+        self.assertNotIn(srv.token, r.stdout + r.stderr)
+        self.assertTrue(self.trang_thai()["netbird_api_san_sang"])
+
+        # Token sai không được ghi đè tệp hợp lệ đang có
+        r_sai = self.cau_hinh_api_qua_lenh(token="nbp_sai_123456789", nhom="grp_ct", url=url)
+        self.assertNotEqual(r_sai.returncode, 0)
+        self.assertFalse(os.path.exists(conf + ".moi"))
+        self.assertIn(srv.token, open(conf, encoding="utf-8").read())
+
+        # --xoa gỡ tệp và cập nhật trang-thai.json
+        r_xoa = self.chay("dat-khoa-netbird", "--xoa")
+        self.assertEqual(r_xoa.returncode, 0, r_xoa.stderr)
+        self.assertFalse(os.path.exists(conf))
+        self.assertFalse(self.trang_thai()["netbird_api_san_sang"])
+
+        # Trợ giúp có dat-khoa-netbird
+        self.assertIn("dat-khoa-netbird", self.chay("khong-co-lenh-nay").stderr + self.chay("khong-co-lenh-nay").stdout)
+
+    def test_duyet_tu_xa_qua_lan_tu_tao_va_day_setup_key_api(self):
+        srv, url = self.bat_api_gia(peers=[{"id": "p_box", "name": "box", "ip": IP_BOX_VPN}],
+                                    next_key="NB_LAN_KEY_98765432")
+        self.tao_may(nb=nb_status())
+        open(self.tep("secrets/tinh-trang-key"), "w", encoding="utf-8").write("khoa-tinh-trang-0123456789abcdef\n")
+        self.assertEqual(self.cau_hinh_api_qua_lenh(srv.token, "grp_ct", url).returncode, 0)
+
+        # Báo cáo tình trạng đã ký + SSH known_hosts + mock ssh & ansible-playbook thành công
+        spec = __import__("importlib.util").util.spec_from_file_location("mt", self.tep("lib/onebee-may-tram.py"))
+        mt = __import__("importlib.util").util.module_from_spec(spec)
+        spec.loader.exec_module(mt)
+        os.makedirs(self.tep("data/tinh-trang-may"), exist_ok=True)
+        now = time.time()
+        dl = json.dumps({"ten": "ketoan-01", "ip": "192.168.1.55", "gui_luc": now})
+        json.dump({"ten": "ketoan-01", "dinh_dang": 2, "du_lieu": dl,
+                   "ky": mt.ky_bao_cao("pw-repo-ketoan-01", dl), "nhan_luc": now},
+                  open(self.tep("data/tinh-trang-may/ketoan-01.json"), "w"))
+        open(self.tep("ssh/known_hosts"), "w").write("ketoan-01 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAItest\n")
+        self.gia_lenh("ssh", 'echo "RESTIC_PASSWORD=pw-repo-ketoan-01"')
+
+        nb_moi = json.dumps(NB_STATUS)
+        self.gia_lenh("ansible-playbook", f'''
+for a in "$@"; do
+  echo "$a" >> "${{SIM}}/ansible-args.log"
+  if [[ "$a" == onebee_cau_hinh_dir=* ]]; then
+    cp "${{a#onebee_cau_hinh_dir=}}/ketoan-01.env" "${{SIM}}/pushed.env"
+  elif [[ "$a" == onebee_tu_xa_khoa_tep=* ]]; then
+    f="${{a#onebee_tu_xa_khoa_tep=}}"
+    stat -c '%a' "$f" 2>/dev/null > "${{SIM}}/khoa-mode" || stat -f '%Lp' "$f" > "${{SIM}}/khoa-mode"
+    cat "$f" > "${{SIM}}/khoa-pushed"
+  fi
+done
+cat <<'JSON' > "${{SIM}}/nb-status.json"
+{nb_moi}
+JSON
+exit 0
+''')
+        r = self.chay("duyet-tu-xa", "ketoan-01", "--ngay", "7", "--dong-y")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(len(srv.setup_reqs), 1)
+        self.assertEqual(open(self.tep("sim/khoa-pushed"), encoding="utf-8").read().strip(), "NB_LAN_KEY_98765432")
+        self.assertEqual(open(self.tep("sim/khoa-mode"), encoding="utf-8").read().strip(), "600")
+        args_log = open(self.tep("sim/ansible-args.log"), encoding="utf-8").read()
+        self.assertEqual(args_log.count("dong-bo-may-tram.yml"), 1)   # chỉ đẩy đúng 1 lần (không lặp sau khi đã đẩy kèm key)
+        self.assertIn(f"onebee_tu_xa_box_ip={IP_BOX_VPN}", args_log)
+        env_pushed = open(self.tep("sim/pushed.env"), encoding="utf-8").read()
+        self.assertIn(f"BOX_IP_TU_XA={IP_BOX_VPN}", env_pushed)
+        self.assertRegex(env_pushed, r"(?m)^TU_XA_HET_HAN=[1-9]\d*$")
+        # Khóa tạm trong /run đã xóa, lượt duyệt & tường lửa đã mở
+        self.assertEqual(os.listdir(self.tep("run")), [])
+        self.assertTrue(os.path.exists(self.tep("tu-xa/ketoan-01")))
+        self.assertIn(IP_MAY, open(self.tep("tuong-lua-tu-xa.conf"), encoding="utf-8").read())
+
+    def test_xu_ly_duyet_ngoai_lan_tao_ma_kich_hoat_va_giu_yeu_cau_cho(self):
+        srv, url = self.bat_api_gia(peers=[{"id": "p_box", "name": "box", "ip": IP_BOX_VPN}],
+                                    next_key="NB_REMOTE_KEY_123456")
+        self.tao_may(nb=nb_status())
+        self.assertEqual(self.cau_hinh_api_qua_lenh(srv.token, "grp_ct", url).returncode, 0)
+        self.dat_yeu_cau("XIN")
+        self.xu_ly()
+        id_ = self.dat_yeu_cau("DUYET", ngay=14)
+        self.xu_ly()
+        kq = self.ket_qua(id_)
+        self.assertTrue(kq["thanh_cong"], kq)
+        self.assertEqual(kq.get("ma_kich_hoat"), "NB_REMOTE_KEY_123456")
+        self.assertEqual(kq.get("box_ip_vpn"), IP_BOX_VPN)
+        self.assertIn("ngoài văn phòng", kq["thong_bao"])
+        # Tuyệt đối không lộ key trong trang-thai.json hay mở tường lửa khi máy chưa nối, nhưng giữ yêu cầu chờ để bấm Duyệt lại
+        self.assertFalse(os.path.exists(self.tep("tu-xa/ketoan-01")))
+        self.assertEqual(self.log("tuong-lua"), [])
+        self.assertTrue(os.path.exists(self.tep("data/tu-xa-trang-thai/cho/ketoan-01.json")))
+        self.assertNotIn("NB_REMOTE_KEY_123456", open(self.tep("data/tu-xa-trang-thai/trang-thai.json"), encoding="utf-8").read())
+        self.assertEqual(os.listdir(self.tep("run")), [])
+
+        # Máy ngoài văn phòng nhập mã → xuất hiện trong NetBird → bấm Duyệt lần 2 mở tường lửa và xóa yêu cầu chờ
+        json.dump(NB_STATUS, open(self.tep("sim/nb-status.json"), "w"))
+        id2 = self.dat_yeu_cau("DUYET", ngay=14)
+        self.xu_ly()
+        kq2 = self.ket_qua(id2)
+        self.assertTrue(kq2["thanh_cong"], kq2)
+        self.assertNotIn("ma_kich_hoat", kq2)
+        self.assertTrue(os.path.exists(self.tep("tu-xa/ketoan-01")))
+        self.assertFalse(os.path.exists(self.tep("data/tu-xa-trang-thai/cho/ketoan-01.json")))
+
+    def test_thu_hoi_tu_xa_va_het_han_fail_closed_voi_netbird_api(self):
+        srv, url = self.bat_api_gia(peers=[
+            {"id": "p_box", "name": "box", "ip": IP_BOX_VPN},
+            {"id": "p_kt01", "name": "ketoan-01", "dns_label": "ketoan-01.netbird.cloud", "ip": IP_MAY},
+            {"id": "p_hh02", "name": "kho-02", "dns_label": "kho-02.netbird.cloud", "ip": "100.92.1.8"},
+        ])
+        self.tao_may()
+        self.tao_may("kho-02")
+        self.assertEqual(self.cau_hinh_api_qua_lenh(srv.token, "grp_ct", url).returncode, 0)
+        self.dat_luot("ketoan-01", IP_MAY, het_han=int(time.time()) + 3600)
+
+        r = self.chay("thu-hoi-tu-xa", "ketoan-01")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Đã xóa thiết bị ketoan-01", r.stdout)
+        self.assertEqual(srv.deleted, ["p_kt01"])
+        # Fail-closed: tuong-lua bat -> conntrack -D -> api-delete
+        tt = self.log("thu-tu")
+        i_tl = next(i for i, x in enumerate(tt) if x == "tuong-lua bat")
+        i_ct = next(i for i, x in enumerate(tt) if x == f"conntrack -D -s {IP_MAY}")
+        i_api = next(i for i, x in enumerate(tt) if x == "api-delete p_kt01")
+        self.assertLess(i_tl, i_ct)
+        self.assertLess(i_ct, i_api)
+
+        # Khi NetBird API lỗi HTTP 500: cả thu-hoi-tu-xa lẫn tu-xa-ap-dung (hết hạn) VẪN đóng tường lửa + cắt conntrack + thoát 0
+        srv.peers.append({"id": "p_kt01", "name": "ketoan-01", "dns_label": "ketoan-01.netbird.cloud", "ip": IP_MAY})
+        srv.fail_delete = 500
+        self.dat_luot("ketoan-01", IP_MAY, het_han=int(time.time()) + 3600)
+        r_loi = self.chay("thu-hoi-tu-xa", "ketoan-01")
+        self.assertEqual(r_loi.returncode, 0, r_loi.stderr)
+        self.assertIn("CẢNH BÁO:", r_loi.stderr)
+        self.assertFalse(os.path.exists(self.tep("tu-xa/ketoan-01")))
+        self.assertEqual(open(self.tep("tuong-lua-tu-xa.conf"), encoding="utf-8").read(), 'TU_XA_CHO_PHEP=""\n')
+
+        self.dat_luot("kho-02", "100.92.1.8", het_han=int(time.time()) - 10)
+        r_hh = self.chay("tu-xa-ap-dung")
+        self.assertEqual(r_hh.returncode, 0, r_hh.stderr)
+        self.assertIn("CẢNH BÁO:", r_hh.stderr)
+        self.assertFalse(os.path.exists(self.tep("tu-xa/kho-02")))
+
+    def test_in_cau_hinh_may_kem_netbird_url_tu_host(self):
+        common = self.tep("lib/common.sh")
+        cu = open(common, encoding="utf-8").read()
+        moi = cu.replace('NETBIRD_URL=""', 'NETBIRD_URL="https://netbird.htx.vn"', 1)
+        self.assertNotEqual(cu, moi)
+        open(common, "w", encoding="utf-8").write(moi)
+        self.addCleanup(lambda: open(common, "w", encoding="utf-8").write(cu))
+        self.tao_may()
+        r = self.chay("them-may", "ketoan-01")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("NETBIRD_URL=https://netbird.htx.vn", r.stdout.splitlines())
 
 
 def shlex_quote(s):

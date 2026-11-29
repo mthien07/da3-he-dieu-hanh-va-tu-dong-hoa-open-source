@@ -12,6 +12,14 @@
 TU_XA_TEP_TUONG_LUA="/etc/onebee-box/tuong-lua-tu-xa.conf"
 TU_XA_TEP_SAMBA="/etc/onebee-box/samba-tu-xa.conf"
 TU_XA_NGAY_MAC_DINH=14   # hạn lượt duyệt khi không nêu --ngay (--ngay 0 = không hạn)
+NETBIRD_API_CONF="${SECRETS}/netbird-api"
+TU_XA_RUN_DIR="${ONEBEE_TEST_RUN_DIR:-/run}"
+
+co_netbird_api() { [[ -s "${NETBIRD_API_CONF}" && -f "/usr/local/lib/onebee-box/onebee-netbird-api.py" ]]; }
+netbird_api_py() {
+  ONEBEE_NETBIRD_API_CONF="${ONEBEE_NETBIRD_API_CONF:-${NETBIRD_API_CONF}}" \
+    python3 -I /usr/local/lib/onebee-box/onebee-netbird-api.py "$@"
+}
 
 # Đọc lượt duyệt: in "<ip> <het_han> <duyet_luc> <nguoi_duyet>"; thoát 1 khi thiếu tệp hoặc sai dạng
 doc_luot_tu_xa() {
@@ -78,6 +86,7 @@ tim_ip_tu_xa() { netbird_doc tim "$1"; }
 
 cmd_duyet_tu_xa() {
   local ten="${1:-}" ip="" ngay="${TU_XA_NGAY_MAC_DINH}" dong_y=0 a kq box_ts het luc tt_may="" tra_loi ip_cu=""
+  local api_kq="" rc_api=0 khoa_tep="" ma_kh="" da_dong_bo=0 lan max_lan nghi
   shift || true
   while [[ $# -gt 0 ]]; do
     a="$1"; shift
@@ -95,17 +104,88 @@ cmd_duyet_tu_xa() {
   box_ts="$(box_ip_tu_xa)"
   [[ -n "${box_ts}" ]] || die "Box chưa nối NetBird (không có địa chỉ 100.x) — nối Box vào mạng NetBird của đơn vị rồi thử lại"
   [[ "${ngay}" =~ ^(0|[1-9][0-9]*)$ && "${ngay}" -le 365 ]] || die "--ngay phải là số từ 0 đến 365 (0 = không hạn)"
+  luc="$(date +%s)"
+  het=0
+  (( ngay == 0 )) || het=$(( luc + ngay * 86400 ))
+
   if [[ -z "${ip}" ]]; then
-    kq="$(tim_ip_tu_xa "${ten}")" \
-      || die "Không tìm thấy đúng MỘT thiết bị tên ${ten} trong mạng NetBird — tìm địa chỉ trên bảng điều khiển NetBird rồi chạy: sudo onebee-box duyet-tu-xa ${ten} --ip <IPv4>"
-    read -r ip tt_may <<<"${kq}"
+    if kq="$(tim_ip_tu_xa "${ten}")"; then
+      read -r ip tt_may <<<"${kq}"
+    elif co_netbird_api; then
+      set +e
+      api_kq="$(netbird_api_py tim-peer "${ten}" --bo-qua-ip "${box_ts}" 2>&1)"
+      rc_api=$?
+      set -e
+      case "${rc_api}" in
+        0)
+          IFS=$'\t' read -r _ ip _ <<<"${api_kq}"
+          tt_may="$(thong_tin_thiet_bi "${ip}")"
+          ;;
+        3)
+          if [[ ${dong_y} -ne 1 ]]; then
+            echo "Máy ${ten} chưa vào mạng NetBird — sẽ tạo Setup Key dùng 1 lần để kích hoạt."
+            read -rp "Gõ 'duyet' để xác nhận: " tra_loi || die "Cần xác nhận: chạy trong cửa sổ dòng lệnh, hoặc thêm --dong-y"
+            [[ "${tra_loi}" == "duyet" ]] || die "Đã hủy"
+            dong_y=1
+          fi
+          [[ -d "${TU_XA_RUN_DIR}" ]] || mkdir -p "${TU_XA_RUN_DIR}"
+          khoa_tep="$(umask 077; mktemp "${TU_XA_RUN_DIR}/onebee-nb-key.XXXXXX")"
+          TAM_DON+=("${khoa_tep}")
+          if ! kq="$(netbird_api_py tao-khoa "${ten}" --het-giay 600 --ghi-tep "${khoa_tep}" 2>&1)"; then
+            rm -f "${khoa_tep}"
+            die "Không tạo được setup key trên NetBird API: ${kq#LỖI: }"
+          fi
+          if ONEBEE_TU_XA_HET_HAN_TAM="${het}" ONEBEE_TU_XA_KHOA_TEP="${khoa_tep}" ONEBEE_TU_XA_BOX_IP="${box_ts}" \
+               "$0" dong-bo-may "${ten}" >/dev/null 2>&1; then
+            rm -f "${khoa_tep}"
+            da_dong_bo=1
+            max_lan="${ONEBEE_TU_XA_CHO_PEER_LAN:-5}"
+            nghi="${ONEBEE_TU_XA_CHO_PEER_GIAY:-3}"
+            for (( lan = 1; lan <= max_lan; lan++ )); do
+              if kq="$(tim_ip_tu_xa "${ten}")"; then
+                read -r ip tt_may <<<"${kq}"
+                break
+              fi
+              if api_kq="$(netbird_api_py tim-peer "${ten}" --bo-qua-ip "${box_ts}" 2>/dev/null)"; then
+                IFS=$'\t' read -r _ ip _ <<<"${api_kq}"
+                tt_may="$(thong_tin_thiet_bi "${ip}")"
+                break
+              fi
+              (( lan < max_lan )) && sleep "${nghi}"
+            done
+            [[ -n "${ip}" ]] || die "Đã đẩy khóa NetBird xuống máy ${ten} qua LAN nhưng chưa thấy địa chỉ IP xuất hiện trên NetBird — đợi vài giây rồi duyệt lại."
+          else
+            ma_kh="$(tr -d '\r\n' <"${khoa_tep}")"
+            rm -f "${khoa_tep}"
+            [[ "${ma_kh}" =~ ^[A-Za-z0-9._=-]{8,255}$ ]] || die "Setup key vừa tạo từ NetBird API sai dạng"
+            if [[ -n "${ONEBEE_TU_XA_MA_OUT:-}" ]]; then
+              (umask 077; printf 'MA_KICH_HOAT=%s\nBOX_IP_VPN=%s\n' "${ma_kh}" "${box_ts}" >"${ONEBEE_TU_XA_MA_OUT}")
+              logger -t onebee-tu-xa "tạo mã kích hoạt từ xa dùng 1 lần cho ${ten} (máy đang ngoài LAN)" || true
+              echo "Đã tạo mã kích hoạt từ xa dùng 1 lần (hạn 10 phút) cho máy ${ten} — máy đang ngoài văn phòng chưa tự đẩy được; gửi mã cho người dùng nhập ở Trung tâm OneBee rồi bấm Duyệt lại khi máy đã nối."
+            else
+              echo "Máy ${ten} đang ngoài LAN hoặc tắt — gửi mã kích hoạt dùng 1 lần (hạn 10 phút) này cho người tại máy:"
+              echo "  Mã kích hoạt: ${ma_kh}"
+              echo "  IP Box VPN:   ${box_ts}"
+              echo "Hoặc chạy trên máy trạm: sudo onebee-cong-tac bat --khoa ${ma_kh} --box-tu-xa ${box_ts}"
+              echo "Sau khi máy đã nối NetBird, chạy lại: sudo onebee-box duyet-tu-xa ${ten} --ngay ${ngay}"
+            fi
+            return 0
+          fi
+          ;;
+        4)
+          die "Tìm thấy nhiều thiết bị tên ${ten} trong mạng NetBird — xem bảng điều khiển NetBird rồi chạy: sudo onebee-box duyet-tu-xa ${ten} --ip <IPv4>"
+          ;;
+        *)
+          die "Không tra cứu được thiết bị ${ten} trên NetBird API: ${api_kq#LỖI: }"
+          ;;
+      esac
+    else
+      die "Không tìm thấy đúng MỘT thiết bị tên ${ten} trong mạng NetBird — tìm địa chỉ trên bảng điều khiển NetBird rồi chạy: sudo onebee-box duyet-tu-xa ${ten} --ip <IPv4>"
+    fi
   else
     tt_may="$(thong_tin_thiet_bi "${ip}")"
   fi
   kiem_ip_tu_xa "${ip}" "${ten}"
-  luc="$(date +%s)"
-  het=0
-  (( ngay == 0 )) || het=$(( luc + ngay * 86400 ))
   echo "Sắp duyệt:"
   echo "  Máy ${ten} — IP NetBird ${ip}$([[ -n "${tt_may}" ]] && printf ' (%s)' "${tt_may}")"
   if [[ ${het} -eq 0 ]]; then
@@ -131,9 +211,11 @@ EOF
   [[ -z "${ip_cu}" || "${ip_cu}" == "${ip}" ]] || cat_ket_noi_tu_xa "${ip_cu}"
   logger -t onebee-tu-xa "duyệt máy công tác ${ten} (${ip}), hạn $([[ ${het} -eq 0 ]] && echo "không hạn" || echo "${ngay} ngày")" || true
   echo "Đã duyệt máy ${ten} (${ip}) qua NetBird — cổng 443, 445, 8000."
-  if ! "$0" dong-bo-may "${ten}" >/dev/null 2>&1; then
-    echo "Máy ${ten} chưa nhận được cấu hình (không SSH được — máy đang ở ngoài LAN?). Trên máy trạm chạy:"
-    echo "  sudo onebee-cong-tac bat --box-tu-xa ${box_ts}"
+  if [[ ${da_dong_bo} -eq 0 ]]; then
+    if ! "$0" dong-bo-may "${ten}" >/dev/null 2>&1; then
+      echo "Máy ${ten} chưa nhận được cấu hình (không SSH được — máy đang ở ngoài LAN?). Trên máy trạm chạy:"
+      echo "  sudo onebee-cong-tac bat --box-tu-xa ${box_ts}"
+    fi
   fi
 }
 
@@ -151,17 +233,30 @@ cat_ket_noi_tu_xa() {
   return 0
 }
 
-# Thân thu hồi (dùng chung cho thu-hoi-tu-xa và thu-hoi-may): im lặng khi máy không có lượt
+# Thân thu hồi (dùng chung cho thu-hoi-tu-xa và thu-hoi-may): im lặng khi máy không có lượt.
+# Fail-closed: luôn đóng tường lửa + reload Samba + cắt conntrack TRƯỚC; gọi API xóa peer sau cùng (lỗi API chỉ cảnh báo).
 thu_hoi_tu_xa_thuc() {
-  local ten="$1" kq ip het luc nguoi
+  local ten="$1" kq ip het luc nguoi xoa_nb=0 box_nb=""
   kq="$(doc_luot_tu_xa "${ten}" 2>/dev/null)" || return 0
   read -r ip het luc nguoi <<<"${kq}"
   rm -f "${TU_XA_DIR}/${ten}"
   tu_xa_ap_dung >/dev/null
   cat_ket_noi_tu_xa "${ip}"
-  logger -t onebee-tu-xa "thu hồi máy công tác ${ten} (${ip})" || true
+  if co_netbird_api; then
+    box_nb="$(box_ip_tu_xa)"
+    if netbird_api_py xoa-peer "${ten}" --ip "${ip}" --bo-qua-ip "${box_nb}" >/dev/null; then
+      xoa_nb=1
+    else
+      warn "Đã đóng tường lửa và cắt kết nối của ${ten} (${ip}) nhưng chưa xóa được peer trên NetBird API — xóa tay nếu cần"
+    fi
+  fi
+  logger -t onebee-tu-xa "thu hồi máy công tác ${ten} (${ip})$([[ ${xoa_nb} -eq 1 ]] && echo ', đã xóa peer NetBird')" || true
   echo "Đã thu hồi quyền từ xa của ${ten} (${ip}): tường lửa đóng lại, kết nối đang mở bị cắt."
-  echo "Còn lại: xóa thiết bị khỏi bảng điều khiển NetBird; khi máy về LAN: sudo onebee-box dong-bo-may ${ten}"
+  if [[ ${xoa_nb} -eq 1 ]]; then
+    echo "Đã xóa thiết bị ${ten} (${ip}) khỏi NetBird. Khi máy về LAN: sudo onebee-box dong-bo-may ${ten}"
+  else
+    echo "Còn lại: xóa thiết bị khỏi bảng điều khiển NetBird; khi máy về LAN: sudo onebee-box dong-bo-may ${ten}"
+  fi
 }
 
 cmd_thu_hoi_tu_xa() {
@@ -177,8 +272,8 @@ cmd_thu_hoi_tu_xa() {
 # Áp dụng danh sách lượt duyệt: thu hồi lượt hết hạn, sinh tuong-lua-tu-xa.conf và samba-tu-xa.conf.
 # In "đã đổi" khi có thay đổi (bộ cài Ansible và bộ hẹn giờ gọi)
 tu_xa_ap_dung() {
-  local doi=0 f ten kq ip het luc nguoi bay_gio tmp ip_k ds_ip="" ds_samba=""
-  local -a ip_cat=()
+  local doi=0 f ten kq ip het luc nguoi bay_gio tmp ip_k ds_ip="" ds_samba="" i_h box_nb=""
+  local -a ip_cat=() ten_het=()
   exec 8>/run/onebee-box-tu-xa.lock
   flock 8
   bay_gio="$(date +%s)"
@@ -189,7 +284,8 @@ tu_xa_ap_dung() {
     read -r ip het luc nguoi <<<"${kq}"
     if [[ "${het}" != 0 && "${het}" -lt "${bay_gio}" ]]; then
       rm -f "${f}"
-      ip_cat+=("${ip}")   # cắt kết nối ở cuối hàm, sau khi tường lửa đã dựng lại
+      ten_het+=("${ten}")
+      ip_cat+=("${ip}")   # cắt kết nối và xóa peer ở cuối hàm, sau khi tường lửa đã dựng lại
       logger -t onebee-tu-xa "lượt duyệt của ${ten} (${ip}) hết hạn — đã thu hồi" || true
       echo "Đã thu hồi lượt hết hạn của ${ten} (${ip})"
       doi=1
@@ -220,6 +316,13 @@ tu_xa_ap_dung() {
     fi
     smbcontrol all reload-config >/dev/null 2>&1 || true
     for ip in "${ip_cat[@]}"; do cat_ket_noi_tu_xa "${ip}"; done
+    if co_netbird_api && [[ -n "${ten_het[*]:-}" ]]; then
+      box_nb="$(box_ip_tu_xa)"
+      for i_h in "${!ten_het[@]}"; do
+        netbird_api_py xoa-peer "${ten_het[${i_h}]}" --ip "${ip_cat[${i_h}]}" --bo-qua-ip "${box_nb}" >/dev/null \
+          || warn "Đã khóa lượt hết hạn của ${ten_het[${i_h}]} (${ip_cat[${i_h}]}) nhưng chưa xóa được peer trên NetBird API"
+      done
+    fi
     echo "đã đổi"
   fi
 }
@@ -381,7 +484,7 @@ def so(x):
     return x if isinstance(x, int) and not isinstance(x, bool) and x >= 0 else 0
 
 
-def xuat(ket_noi, dong_may):
+def xuat(ket_noi, dong_may, api_san_sang="0"):
     bay_gio = int(time.time())
     may = []
     for dong in dong_may.split("\n"):
@@ -407,7 +510,9 @@ def xuat(ket_noi, dong_may):
             yeu_cau.append({"may": ten[:-5], "nguoi": sach(v.get("nguoi", ""), 64), "ly_do": sach(v.get("ly_do", ""), 300), "luc": so(v.get("luc"))})
     may.sort(key=lambda m: m["ten"])
     yeu_cau.sort(key=lambda y: (-y["luc"], y["may"]))
-    ghi(TRANG_THAI, "trang-thai.json", {"cap_nhat_luc": bay_gio, "netbird_ket_noi": ket_noi == "1", "may": may, "yeu_cau": yeu_cau},
+    ghi(TRANG_THAI, "trang-thai.json",
+        {"cap_nhat_luc": bay_gio, "netbird_ket_noi": ket_noi == "1", "netbird_api_san_sang": api_san_sang == "1",
+         "may": may, "yeu_cau": yeu_cau},
         (0, 1000), 0o640)
 
 
@@ -432,6 +537,29 @@ def don(d):
             pass
 
 
+def doc_ma_kich_hoat(duong):
+    if not duong:
+        return "", ""
+    try:
+        fd = os.open(duong, os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError:
+        return "", ""
+    try:
+        nd = os.read(fd, 4096).decode("utf-8", errors="ignore")
+    finally:
+        os.close(fd)
+    kv = {}
+    for dong in nd.splitlines():
+        if "=" in dong:
+            k, v = dong.split("=", 1)
+            kv[k] = v.strip()
+    ma_kh = kv.get("MA_KICH_HOAT", "")
+    bip = kv.get("BOX_IP_VPN", "")
+    if re.fullmatch(r"[A-Za-z0-9._=-]{8,255}", ma_kh) and re.fullmatch(r"(\d{1,3}\.){3}\d{1,3}", bip):
+        return ma_kh, bip
+    return "", ""
+
+
 try:
     viec = sys.argv[1]
     if viec == "doc":
@@ -440,13 +568,19 @@ try:
         except Loi as e:
             print("LOI\t" + str(e))
     elif viec == "ket-qua":
-        ghi(sys.argv[2], sys.argv[3] + ".ket-qua.json", {"id": sys.argv[3], "thanh_cong": sys.argv[4] == "1",
-            "thong_bao": sach(sys.argv[5], 600), "luc": int(time.time())}, (1000, 1000), 0o640)
+        kq = {"id": sys.argv[3], "thanh_cong": sys.argv[4] == "1",
+              "thong_bao": sach(sys.argv[5], 600), "luc": int(time.time())}
+        if kq["thanh_cong"]:
+            ma_kh, bip = doc_ma_kich_hoat(os.environ.get("ONEBEE_TU_XA_MA_IN", ""))
+            if ma_kh:
+                kq["ma_kich_hoat"] = ma_kh
+                kq["box_ip_vpn"] = bip
+        ghi(sys.argv[2], sys.argv[3] + ".ket-qua.json", kq, (1000, 1000), 0o640)
     elif viec == "xoa-cho":
         if TEN.fullmatch(sys.argv[2]):
             xoa_cho(sys.argv[2])
     elif viec == "xuat":
-        xuat(sys.argv[2], sys.argv[3])
+        xuat(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else "0")
     elif viec == "don":
         don(sys.argv[2])
 except OSError as e:
@@ -456,10 +590,11 @@ PY
 
 # Xuất trang-thai.json: các máy công tác (từ ${TU_XA_DIR}), tình trạng trong NetBird, các yêu cầu xin đang chờ
 tu_xa_xuat_trang_thai() {
-  local f ten kq ip het luc nguoi mo_ta tt nb=0 cac_dong=""
+  local f ten kq ip het luc nguoi mo_ta tt nb=0 api_ok=0 cac_dong=""
   install -d -m 0750 -o root -g 1000 "${TU_XA_TRANG_THAI_DIR}"
   install -d -m 0700 -o root -g root "${TU_XA_CHO_DIR}"
   netbird_doc ket-noi && nb=1 || true
+  co_netbird_api && api_ok=1 || true
   for f in "${TU_XA_DIR}"/*; do
     [[ -f "${f}" ]] || continue
     ten="$(basename "${f}")"
@@ -477,7 +612,7 @@ tu_xa_xuat_trang_thai() {
     fi
     cac_dong+="$(printf '%s\t%s\t%s\t%s\t%s\t%s' "${ten}" "${ip}" "${het}" "${luc}" "${nguoi}" "${tt}")"$'\n'
   done
-  MAY_DA_CAP="$(may_da_cap)" tu_xa_yc_py xuat "${nb}" "${cac_dong}"
+  MAY_DA_CAP="$(may_da_cap)" tu_xa_yc_py xuat "${nb}" "${cac_dong}" "${api_ok}"
 }
 
 # Thực hiện hành động đã kiểm của một yêu cầu (chạy trong subshell có set -e: die chỉ dừng yêu cầu này)
@@ -486,7 +621,8 @@ tu_xa_thuc_hien() {
   case "${loai}" in
     DUYET)
       SUDO_USER="${nguoi}" cmd_duyet_tu_xa "${may}" --ngay "${ngay}" --dong-y
-      tu_xa_yc_py xoa-cho "${may}"
+      # Chỉ xóa yêu cầu chờ khi máy đã được duyệt (nếu mới tạo mã 1 lần vì máy ngoài LAN, giữ lại để bấm Duyệt lần 2 khi máy đã nối)
+      [[ -s "${ONEBEE_TU_XA_MA_OUT:-}" ]] || tu_xa_yc_py xoa-cho "${may}"
       ;;
     THU_HOI) cmd_thu_hoi_tu_xa "${may}" ;;
     *) die "Hành động ${loai} không được hỗ trợ" ;;
@@ -494,14 +630,19 @@ tu_xa_thuc_hien() {
 }
 
 xu_ly_mot_tu_xa() {
-  local id="$1" kq tt loai may ngay nguoi ra st ok=0 thong_bao
+  local id="$1" kq tt loai may ngay nguoi ra st ok=0 thong_bao ma_tep=""
   kq="$(MAY_DA_CAP="$(may_da_cap)" tu_xa_yc_py doc "${TU_XA_YEU_CAU_DIR}" "${id}")" || kq=$'LOI\tKhông đọc được yêu cầu'
   IFS=$'\t' read -r tt loai may ngay nguoi <<<"${kq}"
   case "${tt}" in
     XONG) ok=1; thong_bao="${loai}"; logger -t onebee-tu-xa "yêu cầu làm việc từ xa ${id}: ${thong_bao}" 2>/dev/null || true ;;
     LAM)
+      if [[ "${loai}" == DUYET ]]; then
+        [[ -d "${TU_XA_RUN_DIR}" ]] || mkdir -p "${TU_XA_RUN_DIR}"
+        ma_tep="$(umask 077; mktemp "${TU_XA_RUN_DIR}/onebee-nb-ma.XXXXXX")"
+        TAM_DON+=("${ma_tep}")
+      fi
       set +e
-      ra="$(set -e; tu_xa_thuc_hien "${loai}" "${may}" "${ngay}" "${nguoi}" 2>&1)"
+      ra="$(set -e; ONEBEE_TU_XA_MA_OUT="${ma_tep}" tu_xa_thuc_hien "${loai}" "${may}" "${ngay}" "${nguoi}" 2>&1)"
       st=$?
       set -e
       if [[ ${st} -eq 0 ]]; then
@@ -512,6 +653,7 @@ xu_ly_mot_tu_xa() {
           thong_bao+=" Máy chưa nhận được cấu hình từ Box (đang ở ngoài văn phòng hoặc đang tắt) — cần kích hoạt bằng mã ngay trên máy trạm."
         fi
       else
+        [[ -z "${ma_tep}" ]] || rm -f "${ma_tep}"
         thong_bao="$(sed -n 's/^LỖI: //p' <<<"${ra}" | head -n 1)"
         [[ -n "${thong_bao}" ]] || thong_bao="Box không thực hiện được — quản trị xem: sudo journalctl -u onebee-tu-xa-xu-ly"
         warn "Yêu cầu làm việc từ xa ${id} KHÔNG thực hiện: ${thong_bao}"
@@ -521,7 +663,8 @@ xu_ly_mot_tu_xa() {
   esac
   # Xuất trạng thái TRƯỚC khi ghi kết quả: trang web nhận kết quả xong là tải lại bảng, phải thấy ngay thay đổi vừa làm
   tu_xa_xuat_trang_thai || warn "Chưa xuất được trạng thái làm việc từ xa cho trang web"
-  tu_xa_yc_py ket-qua "${TU_XA_YEU_CAU_DIR}" "${id}" "${ok}" "${thong_bao}"
+  ONEBEE_TU_XA_MA_IN="${ma_tep}" tu_xa_yc_py ket-qua "${TU_XA_YEU_CAU_DIR}" "${id}" "${ok}" "${thong_bao}"
+  [[ -z "${ma_tep}" ]] || rm -f "${ma_tep}"
 }
 
 # Xử lý mọi yêu cầu chưa có kết quả, dọn tệp cũ, xuất trạng thái mới cho trang web

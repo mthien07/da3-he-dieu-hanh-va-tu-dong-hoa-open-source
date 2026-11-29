@@ -110,6 +110,7 @@ box_ip() {
 TU_XA_DIR="/etc/onebee-box/tu-xa"   # lượt duyệt từng máy — NGOÀI ${SECRETS} nên không vào bản sao lưu (sau khôi phục phải duyệt lại)
 SAMBA_HOSTS_ALLOW="{{ onebee_box_samba_hosts_allow }}"
 VPN_KY_THUAT=({{ onebee_box_vpn_ky_thuat | join(' ') }})   # địa chỉ/dải máy kỹ thuật qua NetBird
+NETBIRD_URL="{{ onebee_box_netbird_url }}"                 # trống = NetBird Cloud; có giá trị = máy chủ tự host
 # Đọc "netbird status --json" (10 giây tối đa) và trả lời một câu hỏi qua đối số — MỘT nơi duy nhất hiểu định dạng JSON của NetBird.
 # Định dạng (đã đối chiếu với NetBird 0.84.0, mẫu thật ở tests/box/fixtures/netbird-status-that.json): {"netbirdIp": "100.92.1.5/16", "management": {"connected": true},
 # "daemonStatus": "Connected", "sshServer": {"enabled": false}, "peers": {"details": [{"fqdn": "ketoan-01.netbird.cloud", "netbirdIp": "100.92.1.7", "status": "Connected",
