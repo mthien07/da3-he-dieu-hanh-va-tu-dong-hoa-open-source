@@ -61,14 +61,20 @@ K7PX2M9Q
 class ApiToiGia(BaseHTTPRequestHandler):
     """Giả Caddy + cầu nối danh tính: GET /api/toi trả danh tính theo cookie phiên; ghi lại mọi lời hỏi."""
     NGUOI = {"phien-binh": {"ten": "binh", "vai_tro": "quan_ly"}, "phien-thuy": {"ten": "thuy", "vai_tro": "ky_thuat"},
-             "phien-an": {"ten": "an", "vai_tro": "nhan_vien"}}
+             "phien-an": {"ten": "an", "vai_tro": "nhan_vien"},
+             # Dạng mã phiên Authelia 4.39 sinh thật: có cả dấu "#"
+             "Xk3#aB9q#Lm2pQ7#vW4zR8sT1uY6nC0d": {"ten": "binh", "vai_tro": "quan_ly"}}
     hoi = []
+    khi_hoi = None  # hàm gọi một lần ở lời hỏi kế tiếp (giả một yêu cầu mới tới đúng lúc root đang xử lý)
 
     def log_message(self, *a):
         pass
 
     def do_GET(self):
         type(self).hoi.append({"duong": self.path, "cookie": self.headers.get("Cookie"), "host": self.headers.get("Host")})
+        viec, type(self).khi_hoi = type(self).khi_hoi, None
+        if viec:
+            viec()
         cookie = dict(c.strip().split("=", 1) for c in (self.headers.get("Cookie") or "").split(";") if "=" in c)
         nguoi = self.NGUOI.get(cookie.get("authelia_session")) if self.path == "/api/toi" else None
         b = json.dumps(nguoi or {}).encode()
@@ -160,6 +166,7 @@ class KenhQuanTriRoot(unittest.TestCase):
             shutil.rmtree(f"{self.t}/{d}", ignore_errors=True)
             os.makedirs(f"{self.t}/{d}")
         ApiToiGia.hoi = []
+        ApiToiGia.khi_hoi = None
         yaml.safe_dump({"users": {
             "binh": {"displayname": "binh", "password": "$argon2id$bi-mat-binh", "email": "b@x", "groups": ["quan_ly"], "disabled": False},
             "an": {"displayname": "an", "password": "$argon2id$bi-mat-an", "email": "a@x", "groups": ["nhan_vien"], "disabled": True},
@@ -204,6 +211,14 @@ class KenhQuanTriRoot(unittest.TestCase):
         self.assertEqual([(h["duong"], h["cookie"]) for h in ApiToiGia.hoi], [("/api/toi", "authelia_session=phien-binh")])
         self.assertEqual(ApiToiGia.hoi[0]["host"], "box.kiem-thu.onebee.internal")
 
+    def test_yeu_cau_toi_trong_luc_root_dang_xu_ly_duoc_lam_ngay_cung_luot(self):
+        # systemd không gọi lại dịch vụ đang chạy khi thư mục đổi: root phải tự quét lại, không để yêu cầu chờ hẹn giờ 2 phút
+        id1, id2 = self.yeu_cau(), os.urandom(16).hex()
+        ApiToiGia.khi_hoi = lambda: self.yeu_cau(id_=id2)
+        self.chay()
+        self.assertTrue(self.ket_qua(id1)["thanh_cong"])
+        self.assertTrue(self.ket_qua(id2)["thanh_cong"])
+
     def test_tep_yeu_cau_co_cookie_bi_xoa_va_khong_con_tep_tam(self):
         id_ = self.yeu_cau()
         self.chay()
@@ -223,6 +238,13 @@ class KenhQuanTriRoot(unittest.TestCase):
         self.assertEqual(len(xuat["dong"]), 2)
         self.assertIsInstance(xuat["cap_nhat_luc"], int)
 
+    def test_ma_phien_dang_that_cua_authelia_duoc_nhan_nguyen_ven(self):
+        cookie = "authelia_session=Xk3#aB9q#Lm2pQ7#vW4zR8sT1uY6nC0d"
+        id_ = self.yeu_cau(cookie=cookie)
+        self.chay()
+        self.assertTrue(self.ket_qua(id_)["thanh_cong"], self.ket_qua(id_))
+        self.assertEqual([h["cookie"] for h in ApiToiGia.hoi], [cookie])
+
     def test_phien_khong_hop_le_khong_lam_gi(self):
         for nguoi, cookie, loi in (("thuy", "authelia_session=phien-binh", "không phải của người gửi"),
                                    ("an", "authelia_session=phien-an", "Chỉ quản lý hoặc kỹ thuật"),
@@ -237,7 +259,9 @@ class KenhQuanTriRoot(unittest.TestCase):
 
     def test_viec_ngoai_danh_sach_hoac_tham_so_la_bi_tu_choi_truoc_khi_hoi_phien(self):
         for them in ({"viec": "xoay-khoa"}, {"viec": "ds-nguoi; reboot"}, {"tham_so": {"ten": "an"}}, {"tham_so": ["x"]},
-                     {"nguoi": "binh;id"}, {"cookie": "khac=1"}, {"cookie": "authelia_session=a\nb"}):
+                     {"nguoi": "binh;id"}, {"cookie": "khac=1"}, {"cookie": "authelia_session=a\nb"},
+                     {"cookie": "authelia_session=a\rb"}, {"cookie": 'authelia_session="a"'}, {"cookie": "authelia_session=a b"},
+                     {"cookie": "authelia_session=a\\b"}, {"cookie": "authelia_session=a,b"}, {"cookie": "authelia_session=a; khac=1"}):
             with self.subTest(them=them):
                 id_ = self.yeu_cau(**them)
                 self.chay()

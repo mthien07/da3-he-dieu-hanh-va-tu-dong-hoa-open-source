@@ -40,7 +40,10 @@ import unicodedata
 
 HEX32 = re.compile(r"[0-9a-f]{32}")
 NGUOI = re.compile(r"[A-Za-z0-9._-]{1,64}")
-COOKIE = re.compile(r"authelia_session[A-Za-z0-9_-]*=[A-Za-z0-9._~%+/=-]{1,512}(; authelia_session[A-Za-z0-9_-]*=[A-Za-z0-9._~%+/=-]{1,512}){0,3}")
+# Giá trị cookie theo cookie-octet của RFC 6265 (mã phiên Authelia có cả "#"): không dấu cách, nháy kép, phẩy, chấm phẩy, gạch chéo
+# ngược hay ký tự điều khiển — nên không chèn thêm được cookie hay dòng tiêu đề nào khi gửi lại cho Caddy
+GIA_COOKIE = r"[\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]{1,512}"
+COOKIE = re.compile(r"authelia_session[A-Za-z0-9_-]*=" + GIA_COOKIE + r"(; authelia_session[A-Za-z0-9_-]*=" + GIA_COOKIE + r"){0,3}")
 VAI_TRO = ("quan_ly", "ky_thuat")
 TACH = "\x1f"
 GIAY_DON = 600

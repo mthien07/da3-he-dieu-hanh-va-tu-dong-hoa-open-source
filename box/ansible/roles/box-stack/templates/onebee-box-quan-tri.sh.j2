@@ -553,13 +553,22 @@ xu_ly_quan_tri() {
   install -d -m 0700 -o root -g root "${QUAN_TRI_RUN_DIR}"
   exec 6>"${QUAN_TRI_RUN_DIR}/xu-ly.lock"
   flock -w 120 6 || die "Đang có lần xử lý yêu cầu quản trị khác chạy quá 2 phút — thử lại sau"
-  for f in "${QUAN_TRI_YEU_CAU_DIR}"/*.json; do
-    [[ -f "${f}" && ! -L "${f}" ]] || { [[ ! -L "${f}" ]] || rm -f "${f}"; continue; }
-    id="$(basename "${f}" .json)"
-    [[ "${id}" =~ ^[0-9a-f]{32}$ ]] || continue
-    [[ ! -e "${QUAN_TRI_YEU_CAU_DIR}/${id}.ket-qua.json" && ! -L "${QUAN_TRI_YEU_CAU_DIR}/${id}.ket-qua.json" ]] || continue
-    xu_ly_mot_quan_tri "${id}"
+  # systemd không gọi lại dịch vụ đang chạy khi thư mục đổi → yêu cầu tới trong lúc đang xử lý phải được quét lại ngay ở đây
+  # (không thì chờ hẹn giờ 2 phút trong khi trang chỉ chờ 20 giây). Dọn + xuất nhật ký ở đầu lượt để lần quét thư mục là việc cuối
+  # cùng trước khi thoát (khe hở bỏ sót chỉ còn vài mili giây, hẹn giờ 2 phút đỡ nốt). Giới hạn số lượt để không quay mãi.
+  local da_lam
+  for _ in $(seq 50); do
+    quan_tri_py don "${QUAN_TRI_YEU_CAU_DIR}"
+    quan_tri_py xuat-nhat-ky "${QUAN_TRI_NHAT_KY}" "${QUAN_TRI_TRANG_THAI_DIR}"
+    da_lam=0
+    for f in "${QUAN_TRI_YEU_CAU_DIR}"/*.json; do
+      [[ -f "${f}" && ! -L "${f}" ]] || { [[ ! -L "${f}" ]] || rm -f "${f}"; continue; }
+      id="$(basename "${f}" .json)"
+      [[ "${id}" =~ ^[0-9a-f]{32}$ ]] || continue
+      [[ ! -e "${QUAN_TRI_YEU_CAU_DIR}/${id}.ket-qua.json" && ! -L "${QUAN_TRI_YEU_CAU_DIR}/${id}.ket-qua.json" ]] || continue
+      xu_ly_mot_quan_tri "${id}"
+      da_lam=1
+    done
+    [[ ${da_lam} == 1 ]] || break
   done
-  quan_tri_py don "${QUAN_TRI_YEU_CAU_DIR}"
-  quan_tri_py xuat-nhat-ky "${QUAN_TRI_NHAT_KY}" "${QUAN_TRI_TRANG_THAI_DIR}"
 }
