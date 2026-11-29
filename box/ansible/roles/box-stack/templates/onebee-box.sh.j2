@@ -13,6 +13,7 @@
 #   onebee-box thu-hoi-tu-xa <ten-may>  Thu hồi quyền từ xa của máy công tác (cắt cả kết nối đang mở)
 #   onebee-box tu-xa                    Bảng các lượt duyệt máy công tác đang có
 #   onebee-box tu-xa-ap-dung            Áp dụng danh sách vào tường lửa + Samba, thu hồi lượt hết hạn (bộ hẹn giờ gọi)
+#   onebee-box xu-ly-tu-xa              Thực hiện các yêu cầu xin/duyệt/từ chối/khóa làm việc từ xa gửi từ Sổ điều hành, xuất trạng thái cho trang web (dịch vụ onebee-tu-xa-xu-ly gọi)
 #   onebee-box don-tailscale            Gỡ sạch Tailscale cũ khỏi Box (từ chối khi phiên hiện tại đang đi qua Tailscale); chạy lại không lỗi
 #   onebee-box ghim-lai-may <ten-may>            Máy cài lại hệ điều hành: bỏ khóa SSH đã ghim để ghim lại
 #   onebee-box them-phong <mã> "<tên>" [gói…]   Tạo hoặc sửa phòng ban: thư mục riêng + chia sẻ Samba [pb-<mã>] chỉ máy của phòng vào được, phần mềm riêng
@@ -738,6 +739,7 @@ case "${1:-}" in
   duyet-tu-xa) shift; cmd_duyet_tu_xa "$@" ;;
   thu-hoi-tu-xa) shift; cmd_thu_hoi_tu_xa "$@" ;;
   tu-xa) shift; cmd_tu_xa "$@" ;;
+  xu-ly-tu-xa) xu_ly_tu_xa ;;   # dịch vụ onebee-tu-xa-xu-ly (systemd path + hẹn giờ 2 phút) gọi; tự giữ khóa riêng, không chờ sao lưu
   tu-xa-ap-dung) tu_xa_ap_dung ;;
   don-tailscale) cmd_don_tailscale ;;
   ghim-lai-may) shift; cmd_ghim_lai_may "$@" ;;

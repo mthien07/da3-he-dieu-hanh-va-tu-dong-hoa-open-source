@@ -48,6 +48,12 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px
 #bang-may .hang-nut select { width: auto; min-width: 150px; }
 #bang-may .hang-nut .nut { margin-top: 0; }
 #bang-may .hang-nut + .hang-nut { margin-top: 6px; }
+/* Khu làm việc từ xa (so-dieu-hanh-tu-xa.js): bảng rộng cuộn ngang, ô thao tác gọn */
+h3 { margin: 16px 0 4px; font-size: 15px; color: var(--chu); }
+.bang-tu-xa { min-width: 760px; }
+.bang-tu-xa .hang-nut select { width: auto; min-width: 100px; }
+.bang-tu-xa .hang-nut .nut { margin-top: 0; }
+.bang-tu-xa .hang-nut + .hang-nut { margin-top: 6px; }
 th, td { padding: 8px 10px; border-bottom: 1px solid var(--vien); text-align: left; vertical-align: top; }
 th { color: var(--phu); font-weight: 600; }
 .so-lon { font-size: 28px; font-weight: 700; }

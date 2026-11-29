@@ -544,18 +544,20 @@ async function xinVaoKetQua(msg) {
   if (x.trang_thai === 'LOI') return { trang_thai: 'LOI', loi: motDong(x.ketQua.loi, 300) || 'Box không cấp được máy này' };
   return { trang_thai: x.trang_thai === 'CHO_MA' ? 'CHO_DUYET' : x.trang_thai };
 }
-// Người duyệt: chỉ tin /api/toi trả về cho cookie phiên (Authelia → cầu nối), không tin Remote-User/Remote-Groups
-async function nguoiDuyetMay(msg) {
+// Danh tính: chỉ tin /api/toi trả về cho cookie phiên (Authelia → cầu nối), không tin Remote-User/Remote-Groups.
+// vaiTroChoPhep = null: mọi người đã đăng nhập; ngược lại vai trò phải nằm trong danh sách, không thì 403 với lời báo thongBaoTuChoi.
+async function nguoiDangNhap(msg, vaiTroChoPhep, thongBaoTuChoi) {
   const cookie = cookiePhien(msg);
   if (!cookie) throw new LoiHttp(401, 'Cần đăng nhập');
   const r = await goiApi('GET', '/api/toi', cookie);
   if (r.ma === 401 || r.ma === 403) throw new LoiHttp(401, 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn');
   if (r.ma !== 200 || !r.than || typeof r.than !== 'object') throw new LoiHttp(502, `API dữ liệu trả mã ${r.ma}`);
-  if (!['quan_ly', 'ky_thuat'].includes(r.than.vai_tro)) throw new LoiHttp(403, 'Chỉ quản lý hoặc kỹ thuật được duyệt máy trạm');
+  if (vaiTroChoPhep && !vaiTroChoPhep.includes(r.than.vai_tro)) throw new LoiHttp(403, thongBaoTuChoi);
   const ten = motDong(r.than.ten, 64);
   if (!ten) throw new LoiHttp(403, 'Phiên đăng nhập không có tên người dùng');
   return ten;
 }
+const nguoiDuyetMay = msg => nguoiDangNhap(msg, ['quan_ly', 'ky_thuat'], 'Chỉ quản lý hoặc kỹ thuật được duyệt máy trạm');
 // Chống CSRF: hai điểm duyệt chỉ nhận từ chính trang Sổ điều hành (cookie phiên tự đi kèm yêu cầu từ trang khác, nên cookie không đủ).
 // GHI: Content-Type JSON (biểu mẫu thường không gửi được) VÀ Origin đúng gốc Box hoặc Sec-Fetch-Site same-origin. ĐỌC: Sec-Fetch-Site
 // phải là same-origin hoặc vắng (trình duyệt cũ không gửi), cross-site/same-site bị từ chối.
@@ -608,6 +610,97 @@ async function duyetMay(msg) {
   return { ok: true, id, trang_thai: 'DANG_CAP' };
 }
 
+// ---------- Làm việc từ xa (máy công tác qua NetBird) ----------
+// Trang Sổ điều hành → đây (đã kiểm danh tính) → ghi <id>.json vào thư mục trao đổi → root (onebee-box xu-ly-tu-xa) kiểm lại bằng
+// whitelist, thực hiện rồi ghi <id>.ket-qua.json. Trạng thái máy công tác do root xuất sang thư mục chỉ đọc. Xin: mọi người đã đăng nhập;
+// xem trạng thái, duyệt, từ chối, khóa: chỉ quan_ly / ky_thuat (hai lớp ở Authelia VÀ kiểm lại ở đây qua /api/toi).
+const VAI_TRO_TU_XA = ['quan_ly', 'ky_thuat'];
+const TU_CHOI_TU_XA = 'Chỉ quản lý hoặc kỹ thuật được xem, duyệt, từ chối hay khóa làm việc từ xa';
+const NGAY_TU_XA = [7, 14, 30];
+const RE_NGUOI_TU_XA = /^[A-Za-z0-9._-]{1,64}$/;
+const TINH_TRANG_TU_XA = ['truc_tuyen', 'san_sang', 'ngoai_tuyen', 'khong_thay', 'khong_ro'];
+const TOI_DA_YEU_CAU_TU_XA_CHUA_XU_LY = 50;
+const CHO_KET_QUA_TU_XA_MS = Number(CH.tu_xa_cho_ms) > 0 ? Number(CH.tu_xa_cho_ms) : 20000;   // quá thời gian này thì trả "đang xử lý"; kết quả vẫn do root ghi tiếp
+const tepTuXa = (id, duoi) => path.join(CH.tu_xa_yeu_cau, `${id}.${duoi}`);
+const soKhongAm = v => (Number.isSafeInteger(v) && v >= 0 ? v : 0);
+
+async function nguoiTuXa(msg, chiQuanLy) {
+  const ten = await nguoiDangNhap(msg, chiQuanLy ? VAI_TRO_TU_XA : null, TU_CHOI_TU_XA);
+  if (!RE_NGUOI_TU_XA.test(ten)) throw new LoiHttp(403, 'Tên đăng nhập có ký tự lạ — báo quản trị');
+  return ten;
+}
+function mayTuXa(b) {
+  const may = typeof b.may === 'string' ? b.may : '';
+  if (!TEN_MAY.test(may)) throw new LoiHttp(400, 'Tên máy không hợp lệ (chữ thường, số, gạch ngang; tối đa 32 ký tự)');
+  if (!coTep(path.join(CH.may_da_cap, may))) throw new LoiHttp(404, `Máy "${may}" chưa được cấp trên Box — kiểm tra lại tên máy`);
+  return may;
+}
+const choMs = ms => new Promise(ok => setTimeout(ok, ms));
+// Ghi yêu cầu cho root rồi chờ kết quả (thường dưới 1 giây; duyệt có thể lâu hơn vì Box thử đẩy cấu hình xuống máy)
+async function guiYeuCauTuXa(yc) {
+  let tep;
+  try { tep = fs.readdirSync(CH.tu_xa_yeu_cau); } catch (e) { throw new LoiHttp(503, 'Thư mục yêu cầu làm việc từ xa chưa sẵn sàng — chạy lại bộ cài Box'); }
+  const chua = tep.filter(f => /^[0-9a-f]{32}\.json$/.test(f) && !tep.includes(f.replace(/\.json$/, '.ket-qua.json'))).length;
+  if (chua >= TOI_DA_YEU_CAU_TU_XA_CHUA_XU_LY) throw new LoiHttp(429, 'Box đang còn nhiều yêu cầu chưa xử lý — thử lại sau ít phút');
+  const id = crypto.randomBytes(16).toString('hex');
+  ghiTep(tepTuXa(id, 'json'), JSON.stringify({ id, ...yc, luc: Math.floor(Date.now() / 1000) }));
+  const han = Date.now() + CHO_KET_QUA_TU_XA_MS;
+  for (;;) {
+    const kq = coTep(tepTuXa(id, 'ket-qua.json')) ? docJsonTep(tepTuXa(id, 'ket-qua.json')) : null;
+    if (kq) {
+      for (const duoi of ['json', 'ket-qua.json']) { try { fs.unlinkSync(tepTuXa(id, duoi)); } catch (e) { /* root dọn sau 1 giờ */ } }
+      const thongBao = motDong(kq.thong_bao, 600);
+      if (kq.thanh_cong !== true) throw new LoiHttp(409, thongBao || 'Box không thực hiện được yêu cầu này');
+      return { ok: true, id, thong_bao: thongBao };
+    }
+    if (Date.now() >= han) {
+      return { ok: true, id, dang_xu_ly: true, thong_bao: 'Đã gửi lệnh cho Box, đang xử lý — danh sách sẽ tự cập nhật khi xong.' };
+    }
+    await choMs(250);
+  }
+}
+async function tuXaXin(msg) {
+  kiemNguonGoc(msg, true);
+  const nguoi = await nguoiTuXa(msg, false);
+  const b = than(msg);
+  const may = mayTuXa(b);
+  const lyDo = motDong(b.ly_do, 300);
+  if (lyDo.length < 3) throw new LoiHttp(400, 'Ghi lý do ngắn gọn (ít nhất 3 ký tự), ví dụ: đi công tác Hà Nội 3 ngày');
+  return guiYeuCauTuXa({ hanh_dong: 'XIN', may, ly_do: lyDo, nguoi });
+}
+async function tuXaQuyetDinh(msg) {
+  kiemNguonGoc(msg, true);
+  const nguoi = await nguoiTuXa(msg, true);
+  const b = than(msg);
+  if (!['DUYET', 'TU_CHOI', 'THU_HOI'].includes(b.quyet_dinh)) throw new LoiHttp(400, 'quyet_dinh phải là DUYET, TU_CHOI hoặc THU_HOI');
+  const yc = { hanh_dong: b.quyet_dinh, may: mayTuXa(b), nguoi };
+  if (b.quyet_dinh === 'DUYET') {
+    const ngay = typeof b.ngay === 'string' && /^\d{1,3}$/.test(b.ngay) ? Number(b.ngay) : b.ngay;   // số hoặc chuỗi số; kiểu khác bị loại
+    if (!NGAY_TU_XA.includes(ngay)) throw new LoiHttp(400, `Hạn duyệt phải là ${NGAY_TU_XA.join(', ')} ngày`);
+    yc.ngay = ngay;
+  }
+  if (b.quyet_dinh === 'TU_CHOI') yc.ly_do = motDong(b.ly_do, 300);
+  return guiYeuCauTuXa(yc);
+}
+async function tuXaTrangThai(msg) {
+  kiemNguonGoc(msg, false);
+  await nguoiTuXa(msg, true);
+  const v = docJsonTep(path.join(CH.tu_xa_trang_thai, 'trang-thai.json'));
+  const ds = k => (v && Array.isArray(v[k]) ? v[k].filter(x => x && typeof x === 'object') : []);
+  // Dựng lại từng trường từ tệp của root (không chuyển nguyên): chỉ giữ kiểu và độ dài mong đợi
+  return {
+    co_so_lieu: Boolean(v),
+    cap_nhat_luc: v ? soKhongAm(v.cap_nhat_luc) : 0,
+    netbird_ket_noi: Boolean(v && v.netbird_ket_noi === true),
+    may: ds('may').map(m => ({
+      ten: motDong(m.ten, 32), ip: motDong(m.ip, 15), het_han: soKhongAm(m.het_han), duyet_luc: soKhongAm(m.duyet_luc),
+      nguoi_duyet: motDong(m.nguoi_duyet, 64), qua_han: m.qua_han === true,
+      trang_thai: TINH_TRANG_TU_XA.includes(m.trang_thai) ? m.trang_thai : 'khong_ro',
+    })),
+    yeu_cau: ds('yeu_cau').map(y => ({ may: motDong(y.may, 32), nguoi: motDong(y.nguoi, 64), ly_do: motDong(y.ly_do, 300), luc: soKhongAm(y.luc) })),
+  };
+}
+
 // ---------- Điểm nhận ----------
 const DIEM_NHAN = {
   'suc-khoe': async () => ({ ok: true }),
@@ -649,6 +742,9 @@ const DIEM_NHAN = {
   'xin-vao-ket-qua': xinVaoKetQua,
   'may-xin-vao': mayXinVao,
   'duyet-may': duyetMay,
+  'tu-xa-trang-thai': tuXaTrangThai,
+  'tu-xa-xin': tuXaXin,
+  'tu-xa-quyet-dinh': tuXaQuyetDinh,
 };
 
 async function xuLy(ten, msg) {

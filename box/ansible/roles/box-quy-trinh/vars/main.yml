@@ -29,6 +29,9 @@ onebee_quy_trinh_diem_nhan:
   - {ten: xin-vao-ket-qua, duong_dan: /onebee-xin-vao-ket-qua, phuong_thuc: post}
   - {ten: may-xin-vao, duong_dan: /onebee-may-xin-vao, phuong_thuc: get}
   - {ten: duyet-may, duong_dan: /onebee-duyet-may, phuong_thuc: post}
+  - {ten: tu-xa-trang-thai, duong_dan: /onebee-tu-xa-trang-thai, phuong_thuc: get}
+  - {ten: tu-xa-xin, duong_dan: /onebee-tu-xa-xin, phuong_thuc: post}
+  - {ten: tu-xa-quyet-dinh, duong_dan: /onebee-tu-xa-quyet-dinh, phuong_thuc: post}
 
 # Danh mục dùng cho sổ hỗ trợ (lược đồ CSDL và ứng dụng Sổ điều hành dùng chung)
 onebee_ho_tro_loai:
