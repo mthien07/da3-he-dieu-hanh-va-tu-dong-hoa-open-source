@@ -35,12 +35,21 @@ PHIEN = {"phien-an": ("an", "nhan_vien", 1), "phien-ql": ("binh", "quan_ly", 2),
          "phien-kt2": ("kythuat", "ky_thuat", 2)}
 
 
+def cac_cong_trong(n):
+    ds = []
+    try:
+        for _ in range(n):
+            s = socket.socket()
+            s.bind(("0.0.0.0", 0))
+            ds.append(s)
+        return [s.getsockname()[1] for s in ds]
+    finally:
+        for s in ds:
+            s.close()
+
+
 def cong_trong():
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    p = s.getsockname()[1]
-    s.close()
-    return p
+    return cac_cong_trong(1)[0]
 
 
 def may_chu(xu_ly):
@@ -131,15 +140,16 @@ class CaddySso(unittest.TestCase):
         open(f"{t}/srv/index.html", "w").write("OneBee Box trang chu")
         open(f"{t}/srv/trang-thai.json", "w").write("{}")
         open(f"{t}/srv-http/index.html", "w").write("huong dan cai CA")
-        cls.cong = {k: cong_trong() for k in ("portal", "rest_server", "uptime_kuma", "http")}
         cls.sv = {"authelia": may_chu(authelia), "postgrest": may_chu(ghi_va_tra(PHIA_SAU_THAY, "postgrest")),
                   "ollama": may_chu(ghi_va_tra(OLLAMA_THAY, "ollama")), "uptime-kuma": may_chu(ghi_va_tra(KUMA_THAY, "kuma")),
                   "kho-tep": may_chu(ghi_va_tra(KHO_TEP_THAY, "kho-tep")),
                   "ai-rag": may_chu(ghi_va_tra(AI_RAG_THAY, "ai-rag")), "quy-trinh": may_chu(ghi_va_tra(QUY_TRINH_THAY, "quy-trinh")),
                   "khac": may_chu(ghi_va_tra(Ghi(), "khac"))}
+        cac_cong = cac_cong_trong(5)
+        cls.cong = dict(zip(("portal", "rest_server", "uptime_kuma", "http"), cac_cong[:4]))
         with open(f"{t}/khoa", "w") as f:
             f.write("ab" * 32 + "\n")
-        cls.cong_cau_noi = cong_trong()
+        cls.cong_cau_noi = cac_cong[4]
         cls.cau_noi = subprocess.Popen([sys.executable, "-I", CAU_NOI], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                        env={"PATH": os.environ.get("PATH", ""), "CAU_NOI_CONG": str(cls.cong_cau_noi),
                                             "CAU_NOI_DIA_CHI": "127.0.0.1", "CAU_NOI_JWT_SECRET_FILE": f"{t}/khoa",
@@ -153,6 +163,9 @@ class CaddySso(unittest.TestCase):
             cls.caddy.wait(10)
         cls.cau_noi.terminate()
         cls.cau_noi.wait(10)
+        for sv in cls.sv.values():
+            sv.shutdown()
+            sv.server_close()
         cls.tmp.cleanup()
 
     @classmethod
