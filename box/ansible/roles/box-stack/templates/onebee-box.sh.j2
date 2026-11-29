@@ -739,7 +739,7 @@ cmd_danh_sach_nguoi() {
 
 # Mã xác minh (8 ký tự) Authelia ghi vào tệp thông báo khi người dùng ghi danh hai lớp — quản trị đọc rồi đưa trực tiếp cho đúng người đó.
 # Tệp chỉ giữ thông báo mới nhất. Mã hết hạn sau vài phút; không ghi mã vào nhật ký.
-# In một dòng "<mã>\t<người nhận>\t<lúc, giờ UTC>" của thông báo mới nhất; die khi chưa có mã
+# In một dòng "<mã>\t<người nhận>\t<lúc, theo giờ Box như Authelia ghi>" của thông báo mới nhất; die khi chưa có mã
 doc_ma_xac_nhan() {
   [[ -s "${THONG_BAO_TEP}" ]] || die "Chưa có mã xác minh nào (người dùng chưa bấm ghi danh hai lớp trên trang đăng nhập)"
   python3 -I - "${THONG_BAO_TEP}" <<'PY'
@@ -754,7 +754,7 @@ for i, d in enumerate(dong):
         ma = next((x.strip() for x in dong[i + 1:] if x.strip() and not set(x.strip()) <= {"-"}), "")
         break
 if not re.fullmatch(r"[A-Za-z0-9]{6,16}", ma):
-    sys.exit("LỖI: tệp thông báo không có mã xác minh")
+    sys.exit("LỖI: chưa có mã xác minh mới — người dùng bấm ghi danh hai lớp (hoặc gửi lại mã) trên trang đăng nhập trước, rồi xem lại")
 nhan = re.sub(r"[\t\r\n]", " ", lay("Recipient: ").strip("{}"))[:200]
 print(ma + "\t" + nhan + "\t" + re.sub(r"[\t\r\n]", " ", lay("Date: ")[:19]))
 PY
@@ -765,7 +765,7 @@ cmd_ma_xac_nhan() {
   dong="$(doc_ma_xac_nhan)" || exit 1
   IFS=$'\t' read -r ma nhan luc <<<"${dong}"
   echo "Người nhận: ${nhan}"
-  echo "Lúc (giờ UTC): ${luc}"
+  echo "Lúc: ${luc}"
   echo "Mã xác minh: ${ma}"
 }
 

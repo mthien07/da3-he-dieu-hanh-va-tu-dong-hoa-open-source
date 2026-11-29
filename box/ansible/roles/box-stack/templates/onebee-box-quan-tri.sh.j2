@@ -98,7 +98,7 @@ qt_ma_xac_nhan() {
   dong="$(doc_ma_xac_nhan)" || exit 1
   IFS=$'\t' read -r ma nhan luc <<<"${dong}"
   printf '%s' "${ma}" >"${QT_BI_MAT}"
-  python3 -I -c 'import json, sys; print(json.dumps({"nguoi_nhan": sys.argv[1], "luc_utc": sys.argv[2]}, ensure_ascii=False))' \
+  python3 -I -c 'import json, sys; print(json.dumps({"nguoi_nhan": sys.argv[1], "luc": sys.argv[2]}, ensure_ascii=False))' \
     "${nhan}" "${luc}" >"${QT_DU_LIEU}"
   bao "Đã lấy mã xác minh mới nhất. Mã chỉ dùng được vài phút — đọc cho đúng người đang ghi danh."
 }

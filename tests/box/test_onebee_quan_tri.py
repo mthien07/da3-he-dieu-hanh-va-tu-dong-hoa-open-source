@@ -378,6 +378,15 @@ class KenhQuanTriRoot(unittest.TestCase):
         kq = self.ket_qua(id_)
         self.assertFalse(kq["thanh_cong"])
         self.assertIn("Chưa có mã", kq["thong_bao"])
+        # Thông báo mới nhất không phải mã (vd. Authelia báo vừa thêm OTP) → câu dễ hiểu, không nói tới "tệp"
+        open(f"{self.t}/data/authelia/thong-bao.txt", "w", encoding="utf-8").write(
+            "Date: 2026-11-30 00:18:48 +0700 +07\nRecipient: { thuy thuy@x }\nSubject: Second Factor Added\n\nA one-time password was added.\n")
+        id_ = self.yeu_cau("ma-xac-nhan")
+        self.chay()
+        kq = self.ket_qua(id_)
+        self.assertFalse(kq["thanh_cong"])
+        self.assertIn("chưa có mã xác minh mới", kq["thong_bao"])
+        self.assertNotIn("tệp", kq["thong_bao"])
         open(f"{self.t}/data/authelia/thong-bao.txt", "w", encoding="utf-8").write(THONG_BAO)
         id_ = self.yeu_cau("ma-xac-nhan")
         self.chay()
