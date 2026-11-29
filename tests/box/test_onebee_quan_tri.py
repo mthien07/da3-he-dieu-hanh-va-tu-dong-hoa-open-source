@@ -695,6 +695,11 @@ class TrangTinh(unittest.TestCase):
         self.html = open(f"{STACK}/templates/so-dieu-hanh-quan-tri.html.j2", encoding="utf-8").read()
         self.js = open(f"{STACK}/files/so-dieu-hanh-quan-tri.js", encoding="utf-8").read()
 
+    def test_lien_ket_doi_mat_khau_mo_dung_trang_co_nut_doi(self):
+        # Authelia 4.39: nút đổi mật khẩu ở /dangnhap/settings/security; /dangnhap/settings chỉ là trang chào trống
+        self.assertIn('href="/dangnhap/settings/security">Đổi mật khẩu</a>', self.html)
+        self.assertNotIn('href="/dangnhap/settings"', self.html)
+
     def test_dich_vu_khong_bi_gioi_han_so_lan_khoi_dong(self):
         # Mỗi việc làm thư mục đổi nhiều lần (tạo, root xóa, ghi kết quả, Node-RED xóa) → .path gọi dịch vụ liên tục. Giới hạn
         # mặc định 5 lần/10 giây của systemd làm .path rơi vào "failed" vĩnh viễn và trang chỉ còn chạy theo hẹn giờ 2 phút.
