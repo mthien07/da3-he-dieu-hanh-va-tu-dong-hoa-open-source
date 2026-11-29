@@ -12,6 +12,9 @@
 # quyết định. Nên kết nối MỚI từ wt0 bị lọc ở mangle/PREROUTING (chạy trước mọi chuỗi filter) — đúng bất kể ai khởi động trước.
 # Mọi cổng không khai báo (kể cả NetBird SSH 22022) bị DROP ở đó với máy công tác và thiết bị chưa duyệt. Chưa thử trên máy thật.
 # Bản cũ dùng Tailscale: chuỗi mangle ONEBEE-TAILSCALE (và bản tạm -MOI) được gỡ mỗi lần bat/tat.
+# Nâng cấp từ bản cũ mà tailscaled còn chạy (chưa chạy "onebee-box don-tailscale"): tailscale0 còn tồn tại thì được lọc bằng CÙNG chuỗi
+# như wt0 (cùng danh sách máy kỹ thuật/máy công tác, còn lại DROP) — kỹ thuật đang SSH qua Tailscale giữ được phiên, máy khác trong
+# tailnet cũ không vào được Box. Hết tailscale0 (đã gỡ Tailscale) thì bat tự bỏ các dòng đó.
 # IPv6: SSH/Samba ngoài mạng nội bộ bị REJECT (không DROP) để Windows lùi về IPv4 ngay, không treo chờ hết giờ.
 # Cách dùng: onebee-tuong-lua [bat|tat|xem|kiem-mang]   (bat: dựng lại toàn bộ, chạy nhiều lần không sao, không có lúc nào hở — xem doi_bo)
 set -euo pipefail
@@ -33,6 +36,8 @@ CONF_TU_XA="${ONEBEE_TU_XA_CONF:-/etc/onebee-box/tuong-lua-tu-xa.conf}"
 C_DOCKER=ONEBEE-LAN-DOCKER
 C_BOX=ONEBEE-LAN-BOX
 C_VPN=ONEBEE-VPN        # bảng mangle
+SYS_NET="${ONEBEE_SYS_NET:-/sys/class/net}"
+GD_VPN=(wt0)            # cổng mạng được lọc theo danh sách VPN; bat thêm tailscale0 khi nó còn tồn tại
 C_TAILSCALE_CU=ONEBEE-TAILSCALE   # chuỗi mangle của bản dùng Tailscale — chỉ còn để gỡ
 
 cong_mang() { ip -4 route show default | awk '{print $5; exit}'; }
@@ -89,7 +94,7 @@ tat() {
 # $1 = iptables|ip6tables, $3 = cổng mạng chính, $4 = mạng LAN cho phép (cách nhau dấu phẩy),
 # $5 = địa chỉ cho phép qua wt0 (cùng họ địa chỉ), $6 = IP máy công tác (IPv4, chỉ dùng khi $1 = iptables)
 dung_filter() {
-  local ipt="$1" h="$2" ifc="$3" mang="$4" vpn="$5" tu="${6:-}" c net ip cong
+  local ipt="$1" h="$2" ifc="$3" mang="$4" vpn="$5" tu="${6:-}" c net ip cong gd
   for c in "${C_DOCKER}${h}" "${C_BOX}${h}"; do
     "${ipt}" -N "${c}"
     # Giao diện nội bộ: loopback và mạng Docker (container gọi ra ngoài/gọi nhau) không bị lọc
@@ -97,18 +102,22 @@ dung_filter() {
     "${ipt}" -A "${c}" -i 'docker+' -j RETURN
     "${ipt}" -A "${c}" -i 'br-+' -j RETURN
     for net in ${mang//,/ }; do "${ipt}" -A "${c}" -i "${ifc}" -s "${net}" -j RETURN; done
-    for net in ${vpn//,/ }; do "${ipt}" -A "${c}" -i wt0 -s "${net}" -j RETURN; done
+    for gd in "${GD_VPN[@]}"; do
+      for net in ${vpn//,/ }; do "${ipt}" -A "${c}" -i "${gd}" -s "${net}" -j RETURN; done
+    done
     # Máy công tác (chỉ IPv4): đúng cổng khai báo, đặt SAU dòng máy kỹ thuật để IP nằm trong cả hai danh sách thì quyền máy kỹ thuật thắng
     if [[ "${ipt}" == iptables && -n "${tu}" ]]; then
       for ip in ${tu//,/ }; do
-        if [[ "${c}" == "${C_DOCKER}${h}" ]]; then
-          # Sau DNAT cổng đích đã đổi: khớp theo cổng gốc (giả định U2 — trượt thì thay vòng lặp này bằng một dòng "-p tcp -j RETURN")
-          for cong in ${CONG_TU_XA//,/ }; do
-            "${ipt}" -A "${c}" -i wt0 -s "${ip}" -p tcp -m conntrack --ctorigdstport "${cong}" -j RETURN
-          done
-        else
-          "${ipt}" -A "${c}" -i wt0 -s "${ip}" -p tcp -m multiport --dports "${CONG_TU_XA}" -j RETURN
-        fi
+        for gd in "${GD_VPN[@]}"; do
+          if [[ "${c}" == "${C_DOCKER}${h}" ]]; then
+            # Sau DNAT cổng đích đã đổi: khớp theo cổng gốc (giả định U2 — trượt thì thay vòng lặp này bằng một dòng "-p tcp -j RETURN")
+            for cong in ${CONG_TU_XA//,/ }; do
+              "${ipt}" -A "${c}" -i "${gd}" -s "${ip}" -p tcp -m conntrack --ctorigdstport "${cong}" -j RETURN
+            done
+          else
+            "${ipt}" -A "${c}" -i "${gd}" -s "${ip}" -p tcp -m multiport --dports "${CONG_TU_XA}" -j RETURN
+          fi
+        done
       done
     fi
     if [[ "${ipt}" == ip6tables && "${c}" == "${C_BOX}${h}" ]]; then
@@ -128,7 +137,7 @@ dung_filter() {
 # Dựng chuỗi mangle hậu tố $2 và chèn bước nhảy lên đầu PREROUTING. $3 = địa chỉ NetBird máy kỹ thuật, $4 = IP máy công tác.
 # Kết nối mới qua wt0: chỉ địa chỉ khai báo (máy kỹ thuật, mọi cổng) và máy công tác (đúng cổng) — chặn trước cả bộ lọc của NetBird
 dung_mangle() {
-  local ipt="$1" h="$2" vpn="$3" tu="${4:-}" net ip
+  local ipt="$1" h="$2" vpn="$3" tu="${4:-}" net ip gd
   "${ipt}" -t mangle -N "${C_VPN}${h}"
   for net in ${vpn//,/ }; do "${ipt}" -t mangle -A "${C_VPN}${h}" -s "${net}" -j RETURN; done
   # Máy công tác: lớp quyết định, cổng còn là cổng trước DNAT (đặt sau dòng máy kỹ thuật, trước DROP cuối)
@@ -138,7 +147,9 @@ dung_mangle() {
     done
   fi
   "${ipt}" -t mangle -A "${C_VPN}${h}" -j DROP
-  "${ipt}" -t mangle -I PREROUTING 1 -i wt0 -m conntrack --ctstate NEW -j "${C_VPN}${h}"
+  for gd in "${GD_VPN[@]}"; do
+    "${ipt}" -t mangle -I PREROUTING 1 -i "${gd}" -m conntrack --ctstate NEW -j "${C_VPN}${h}"
+  done
 }
 
 # Thay bộ chuỗi đang chạy bằng bộ mới mà không lúc nào thiếu lọc ($1 = filter|mangle, $2 = iptables|ip6tables, còn lại = tham số dựng):
@@ -193,6 +204,7 @@ bat() {
   xac_dinh_mang || exit 1
   ifc="${IFC}"; mang="${MANG}"
   tu_xa="$(loc_ip_tu_xa)"
+  if [[ -e "${SYS_NET}/tailscale0" ]]; then GD_VPN=(wt0 tailscale0); else GD_VPN=(wt0); fi
   # IPv6: các cổng Docker chỉ mở IPv4 (docker-compose.yml) → chỉ cần giữ SSH/Samba trong mạng nội bộ (ngoài mạng nội bộ: REJECT)
   co_ho ip6tables && mang6="fe80::/10,fc00::/7"
   # filter (cả hai họ) dựng TRƯỚC mangle: mangle lỗi (set -e dừng ở đây) thì LAN vẫn được lọc, không mở toang
@@ -205,7 +217,7 @@ bat() {
     co_ho "${ipt}" || continue
     go_mangle_tailscale_cu "${ipt}"
   done
-  echo "Tường lửa OneBee: mọi cổng mạng trừ lo/docker/br; ${ifc}: chỉ ${mang} (IPv6: ${mang6:-tắt}); wt0: ${VPN_CHO_PHEP:-chặn hết}; máy công tác: ${tu_xa:-không có}"
+  echo "Tường lửa OneBee: mọi cổng mạng trừ lo/docker/br; ${ifc}: chỉ ${mang} (IPv6: ${mang6:-tắt}); ${GD_VPN[*]}: ${VPN_CHO_PHEP:-chặn hết}; máy công tác: ${tu_xa:-không có}"
 }
 
 # Box đổi mạng khi đang chạy (đổi router, DHCP sang dải khác, chuyển VM sang mạng khác) mà không khởi động lại: quy tắc vẫn giữ
@@ -222,7 +234,7 @@ kiem_mang() {
   dang_ap="$(iptables -S "${C_BOX}" | awk '$NF == "RETURN" {
       i = ""; s = ""
       for (k = 3; k < NF; k++) { if ($k == "-i") i = $(k + 1); if ($k == "-s") s = $(k + 1) }
-      if (i != "" && i != "wt0" && s != "") { sub(/\/32$/, "", s); print i, s }
+      if (i != "" && i != "wt0" && i != "tailscale0" && s != "") { sub(/\/32$/, "", s); print i, s }
     }' | sort -u)"
   can_co="$(for net in ${MANG//,/ }; do echo "${IFC} ${net%/32}"; done | sort -u)"
   [[ "${dang_ap}" == "${can_co}" ]] && return 0

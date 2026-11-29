@@ -88,7 +88,7 @@ kiem_mang() {
   # Tailscale của bản cũ còn trên Box: không gỡ tự động (kỹ thuật có thể đang SSH qua nó) — gỡ bằng lệnh riêng
   if command -v tailscale >/dev/null || command -v tailscaled >/dev/null; then
     ghi_kq mang tailscale_cu canh_bao "Tailscale cũ còn trên Box" \
-      "Box đã chuyển sang NetBird nhưng vẫn còn Tailscale — không cần nữa, và tường lửa OneBee không còn lọc riêng đường vào qua nó" \
+      "Box đã chuyển sang NetBird nhưng vẫn còn Tailscale — không cần nữa; tường lửa OneBee tạm lọc đường vào qua nó (cùng danh sách như NetBird) cho tới khi gỡ" \
       "Nối lại bằng LAN hoặc NetBird rồi gỡ: sudo onebee-box don-tailscale"
   fi
   # ---- Lượt duyệt máy đi công tác (ADR 0008, chi tiết ở tu-xa.sh) ----
@@ -123,7 +123,7 @@ kiem_mang() {
     if netbird_ssh_bat; then
       ghi_kq mang tu_xa_ssh canh_bao "NetBird SSH đang bật" \
         "Box đang nhận SSH của NetBird (cổng 22022) trong khi còn máy công tác — tường lửa chặn cổng này với máy công tác, nhưng không nên để mở" \
-        "Tắt trên Box: sudo netbird down && sudo netbird up --allow-server-ssh=false"
+        "Chạy lại NetBird không kèm cờ --allow-server-ssh: sudo netbird down && sudo netbird up (kiểm lại bằng sudo onebee-box chan-doan)"
     fi
   fi
 }

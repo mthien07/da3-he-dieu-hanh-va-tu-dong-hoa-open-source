@@ -694,7 +694,8 @@ phien_qua_tailscale() {
   ip -4 -o addr show dev tailscale0 2>/dev/null | awk -v d="${dich}" '{split($4, a, "/"); if (a[1] == d) tim = 1} END {exit !tim}'
 }
 
-# Gỡ sạch Tailscale của bản cũ: đăng xuất tailnet, dừng và tắt tailscaled, gỡ gói + kho APT + khóa kho, dựng lại tường lửa (gỡ chuỗi cũ).
+# Gỡ sạch Tailscale của bản cũ: đăng xuất tailnet, dừng và tắt tailscaled, gỡ gói + kho APT + khóa kho, dựng lại tường lửa
+# (tailscale0 đã biến mất nên tường lửa bỏ các dòng lọc tailscale0 mà nó giữ tới lúc này, và gỡ chuỗi cũ).
 # Không bao giờ chạy tự động trong bộ cài (kỹ thuật có thể đang SSH qua Tailscale để nâng cấp Box). Chạy lại lần hai không lỗi.
 cmd_don_tailscale() {
   phien_qua_tailscale && die "Phiên hiện tại đang đi qua tailscale0 — gỡ Tailscale sẽ cắt phiên này. Nối lại bằng LAN hoặc NetBird rồi chạy lại: sudo onebee-box don-tailscale"
