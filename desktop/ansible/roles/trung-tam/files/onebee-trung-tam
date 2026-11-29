@@ -1,28 +1,38 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
-"""onebee-trung-tam — cửa sổ "Trung tâm OneBee": lối vào các việc chính, bảng phím tắt, tự kiểm tra máy và trang "Cần giúp đỡ".
+"""onebee-trung-tam — cửa sổ "Trung tâm OneBee": lối vào các việc chính, làm việc từ xa, bảng phím tắt, tự kiểm tra máy và trang "Cần giúp đỡ".
 
 Cách dùng:
   onebee-trung-tam                  Mở cửa sổ ở trang Bắt đầu
-  onebee-trung-tam --trang phim-tat Mở thẳng một trang (bat-dau, phim-tat, kiem-tra, tro-giup)
+  onebee-trung-tam --trang phim-tat Mở thẳng một trang (bat-dau, tu-xa, phim-tat, kiem-tra, tro-giup)
   onebee-trung-tam --lan-dau        Chỉ mở nếu người này chưa từng đóng cửa sổ (dùng khi tự mở lúc đăng nhập)
   onebee-trung-tam --tu-kiem        Dựng đủ cửa sổ và mọi trang rồi thoát, in TU-KIEM-DAT (không mở chương trình nào)
 Dấu "đã xem": ~/.config/onebee/trung-tam-da-xem (theo XDG_CONFIG_HOME nếu có), tạo khi đóng cửa sổ trừ khi người dùng
 chọn "Hiện cửa sổ này ở lần đăng nhập sau".
 Dữ liệu: /usr/share/onebee/cam-nang.json (biến ONEBEE_CAM_NANG), /usr/share/onebee/don-vi.json (biến ONEBEE_DON_VI).
 Thiếu hoặc hỏng dữ liệu thì cửa sổ vẫn mở. Chạy bằng quyền người dùng thường.
+Trang "Làm việc từ xa" đọc /var/lib/onebee/tu-xa-trang-thai.json (biến ONEBEE_TU_XA_TRANG_THAI; do onebee-chon-duong-box ghi), thiếu thì
+hỏi `onebee-chon-duong-box --xem`; nút "Xin làm việc từ xa" mở Sổ điều hành (HO_TRO_URL trong /etc/onebee-ho-tro.conf, biến ONEBEE_HO_TRO_CONF);
+nút "Kích hoạt bằng mã" chạy `pkexec /usr/local/bin/onebee-cong-tac bat --khoa-tep <tệp tạm> --box-tu-xa <IP>` (mã chỉ nằm trong tệp tạm 0600).
 """
 import argparse
 import json
+import ipaddress
+import math
 import os
+import re
 import shutil
+import socket
 import subprocess
 import sys
+import tempfile
 import threading
+import time
+from urllib.parse import quote, urlencode
 
 # Bảng khai báo các trang theo thứ tự hiện trên thanh chuyển trang. Thêm trang: thêm một dòng ở đây và một hàm dựng trang.
-TRANG = [("bat-dau", "Bắt đầu"), ("phim-tat", "Phím tắt"), ("kiem-tra", "Kiểm tra máy"), ("tro-giup", "Cần giúp đỡ")]
+TRANG = [("bat-dau", "Bắt đầu"), ("tu-xa", "Làm việc từ xa"), ("phim-tat", "Phím tắt"), ("kiem-tra", "Kiểm tra máy"), ("tro-giup", "Cần giúp đỡ")]
 
 NHOM_PHIM_TAT = [
     ("go-tieng-viet", "Gõ tiếng Việt"),
@@ -37,13 +47,25 @@ DON_VI_MAC_DINH = "/usr/share/onebee/don-vi.json"
 TEN_TEP_DAU = "trung-tam-da-xem"
 TEP_CHIA_SE = "/usr/share/applications/onebee-chia-se-noi-bo.desktop"
 TEP_BAO_HO_TRO = "/usr/share/applications/onebee-bao-ho-tro.desktop"
+TEP_TRANG_THAI_TU_XA = "/var/lib/onebee/tu-xa-trang-thai.json"   # do onebee-chon-duong-box ghi (root), ai cũng đọc được
+TEP_HO_TRO_MAC_DINH = "/etc/onebee-ho-tro.conf"   # HO_TRO_URL= là địa chỉ Sổ điều hành trên tên Box
+TEP_MAY_TRAM_MAC_DINH = "/etc/onebee/may-tram.env"   # thường chỉ root đọc được; không đọc được thì dùng tên máy (hostname)
+LENH_CONG_TAC = "/usr/local/bin/onebee-cong-tac"
+THU_MUC_PHONG_BAN = "/mnt/phongban"
+GIO_XEM_DUONG = 10   # giây chờ tối đa cho onebee-chon-duong-box --xem
+DAI_VPN = ipaddress.IPv4Network("100.64.0.0/10")
+RX_TEN_MAY = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+RX_MA_KHOA = re.compile(r"^[A-Za-z0-9._=-]{8,255}$")   # cùng dạng onebee-cong-tac bat --khoa chấp nhận
+DUONG_TU_XA = ("lan", "vpn", "chua_noi")
+DUONG_THEO_XEM = {"mạng văn phòng": "lan", "từ xa qua VPN": "vpn", "chưa nối Box": "chua_noi"}   # đầu ra của onebee-chon-duong-box --xem
+GIAY_MOT_NGAY = 86400
 MA_SAI_THAM_SO = 64   # EX_USAGE
 GIO_CHAN_DOAN = 90   # giây chờ tối đa cho onebee-chan-doan --json
 TOM_TAT_TOI_DA = 600   # ký tự tối đa của phần mô tả gửi kèm yêu cầu hỗ trợ
 TRANG_THAI_CHAN_DOAN = ("ok", "canh_bao", "loi")
 BIEU_TUONG_TRANG_THAI = {"ok": "emblem-ok-symbolic", "canh_bao": "dialog-warning-symbolic", "loi": "dialog-error-symbolic"}
 
-# Sáu ô của trang Bắt đầu. "can_lenh"/"can_tep": điều kiện có sẵn; thiếu thì ô vẫn hiện, bấm vào báo "ly_do_thieu".
+# Bảy ô của trang Bắt đầu. "can_lenh"/"can_tep": điều kiện có sẵn; thiếu thì ô vẫn hiện, bấm vào báo "ly_do_thieu".
 # "lenh" là danh sách tham số cố định (không qua shell); "~" được thay bằng thư mục cá nhân. "trang": chuyển trang thay vì chạy lệnh.
 O_BAT_DAU = [
     {"ma": "soan-van-ban", "ten": "Soạn văn bản", "mo_ta": "Như Word — lưu sẵn đuôi .docx",
@@ -60,6 +82,8 @@ O_BAT_DAU = [
     {"ma": "tro-ly-ai", "ten": "Trợ lý AI", "mo_ta": "Soạn công văn, tóm tắt văn bản — AI có thể sai, hãy đọc lại",
      "bieu_tuong": "onebee-logo", "lenh": ["onebee-mo-tro-ly-ai"], "can_lenh": "onebee-mo-tro-ly-ai",
      "ly_do_thieu": "Máy này chưa cài Trợ lý AI OneBee. Hãy báo kỹ thuật OneBee."},
+    {"ma": "lam-viec-tu-xa", "ten": "Làm việc từ xa", "mo_ta": "Xem trạng thái, xin làm việc ngoài văn phòng",
+     "bieu_tuong": "network-vpn", "trang": "tu-xa"},
     {"ma": "can-giup-do", "ten": "Cần giúp đỡ", "mo_ta": "Báo kỹ thuật, cho xem màn hình",
      "bieu_tuong": "help-browser", "trang": "tro-giup"},
 ]
@@ -157,6 +181,176 @@ def kiem_tra_may():
     return doc_ket_qua_chan_doan(ket_qua.stdout)
 
 
+# ---- Làm việc từ xa: phần logic thuần (không cần GTK, kiểm thử được) ----
+
+def doc_khoa_cau_hinh(duong_dan, khoa):
+    """Giá trị của dòng KHOA=giá-trị đầu tiên trong tệp cấu hình; thiếu tệp, không đọc được hoặc không có khóa → None."""
+    try:
+        with open(duong_dan, encoding="utf-8") as f:
+            dong = f.read().splitlines()
+    except (OSError, ValueError):
+        return None
+    for d in dong:
+        if d.startswith(khoa + "="):
+            return d.split("=", 1)[1].strip().strip('"')
+    return None
+
+
+def xem_duong_du_phong():
+    """Chạy `onebee-chon-duong-box --xem` (không cần quyền quản trị) → dòng kết quả, hoặc None khi không chạy được."""
+    try:
+        kq = subprocess.run(["onebee-chon-duong-box", "--xem"], capture_output=True, text=True, timeout=GIO_XEM_DUONG, check=False)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    return kq.stdout.strip() if kq.returncode == 0 else None
+
+
+def doc_trang_thai_tu_xa(duong_dan, xem_duong):
+    """Trạng thái làm việc từ xa: {"duong": "lan"|"vpn"|"chua_noi"|"khong_ro", "het_han": epoch hoặc 0, "netbird_ip": chuỗi}.
+    Đọc tệp trạng thái; thiếu, hỏng hay khác kiểu thì hỏi xem_duong() (đầu ra của `onebee-chon-duong-box --xem`);
+    không hỏi được nữa thì "khong_ro". Không bao giờ ném lỗi."""
+    du_lieu = doc_json(duong_dan)
+    if isinstance(du_lieu, dict) and du_lieu.get("duong") in DUONG_TU_XA:
+        het_han = du_lieu.get("het_han")
+        ip = du_lieu.get("netbird_ip")
+        return {"duong": du_lieu["duong"],
+                "het_han": het_han if isinstance(het_han, int) and not isinstance(het_han, bool) and het_han > 0 else 0,
+                "netbird_ip": ip if isinstance(ip, str) else ""}
+    try:
+        duong = DUONG_THEO_XEM.get(xem_duong() or "")
+    except Exception:   # xem_duong do bên ngoài đưa vào; hỏng kiểu gì cũng không được làm sập cửa sổ
+        duong = None
+    return {"duong": duong or "khong_ro", "het_han": 0, "netbird_ip": ""}
+
+
+def nhan_trang_thai(trang_thai, co_cau_hinh_box, bay_gio):
+    """Đèn trạng thái tiếng Việt cho trang Làm việc từ xa → {"trang_thai": "ok"|"canh_bao"|"loi", "tieu_de", "mo_ta"}.
+    co_cau_hinh_box: máy đã được nối với OneBee Box (có cấu hình) hay chưa; bay_gio: epoch hiện tại."""
+    duong = trang_thai["duong"]
+    if duong == "lan":
+        return {"trang_thai": "ok", "tieu_de": "Đang kết nối tại văn phòng",
+                "mo_ta": "Máy đang nối OneBee Box qua mạng văn phòng. Sắp mang máy ra ngoài làm việc? "
+                         "Hãy bấm \"Xin làm việc từ xa\" trước khi đi."}
+    if duong == "vpn":
+        het_han = trang_thai["het_han"]
+        if het_han <= 0:
+            return {"trang_thai": "ok", "tieu_de": "Đang làm việc từ xa",
+                    "mo_ta": "Máy đang nối OneBee Box qua đường làm việc từ xa an toàn. Làm xong, bấm "
+                             "\"Xin làm việc từ xa\" nếu cần gia hạn."}
+        con_lai = het_han - bay_gio
+        if con_lai <= 0:
+            return {"trang_thai": "loi", "tieu_de": "Lượt làm việc từ xa đã hết hạn",
+                    "mo_ta": "Hãy bấm \"Xin làm việc từ xa\" để quản lý duyệt lại, hoặc về văn phòng làm việc."}
+        thoi_gian = "còn dưới 1 ngày" if con_lai <= GIAY_MOT_NGAY else f"còn {math.ceil(con_lai / GIAY_MOT_NGAY)} ngày"
+        return {"trang_thai": "ok", "tieu_de": f"Đang làm việc từ xa — {thoi_gian}",
+                "mo_ta": "Hết hạn thì máy tự ngắt đường từ xa. Cần thêm thời gian, bấm \"Xin làm việc từ xa\" để quản lý gia hạn."}
+    if duong == "chua_noi" and co_cau_hinh_box:
+        return {"trang_thai": "canh_bao", "tieu_de": "Chưa bật làm việc từ xa",
+                "mo_ta": "Máy chưa nối được OneBee Box. Đang ở văn phòng thì kiểm tra dây mạng hoặc Wi-Fi. "
+                         "Đang ở ngoài thì bấm \"Xin làm việc từ xa\"."}
+    return {"trang_thai": "loi", "tieu_de": "Chưa nối được OneBee Box",
+            "mo_ta": "Máy này chưa được nối với OneBee Box hoặc chưa đọc được trạng thái. Hãy báo kỹ thuật OneBee."}
+
+
+def doc_dia_chi_so_dieu_hanh(duong_dan):
+    """Địa chỉ Sổ điều hành (HO_TRO_URL) hoặc None nếu thiếu, hỏng hay không phải http(s) liền một khối."""
+    url = doc_khoa_cau_hinh(duong_dan, "HO_TRO_URL")
+    if url and url.startswith(("http://", "https://")) and len(url.split("://", 1)[1]) > 0 \
+            and not any(c.isspace() or ord(c) < 32 for c in url):
+        return url
+    return None
+
+
+def ten_may_tu_xa(duong_may_tram, ten_host):
+    """Tên máy dùng khi xin làm việc từ xa: MAY_TRAM nếu đọc được và đúng dạng, không thì tên máy (hostname). Sai dạng hết → None."""
+    for ung_vien in (doc_khoa_cau_hinh(duong_may_tram, "MAY_TRAM"), (ten_host or "").split(".")[0].lower()):
+        if ung_vien and RX_TEN_MAY.match(ung_vien):
+            return ung_vien
+    return None
+
+
+def dung_dia_chi_xin_tu_xa(goc, may):
+    """Địa chỉ Sổ điều hành kèm ?khu=tu-xa&may=<tên máy>; giá trị được mã hóa phần trăm, không đi qua shell."""
+    return goc + ("&" if "?" in goc else "?") + urlencode([("khu", "tu-xa"), ("may", may)], quote_via=quote)
+
+
+def chuan_bi_xin_tu_xa(duong_ho_tro, duong_may_tram, ten_host):
+    """→ (địa chỉ cần mở, "") hoặc (None, lời báo lỗi dễ hiểu)."""
+    goc = doc_dia_chi_so_dieu_hanh(duong_ho_tro)
+    if goc is None:
+        return None, "Máy này chưa nối OneBee Box nên chưa mở được Sổ điều hành để xin làm việc từ xa. Hãy báo kỹ thuật OneBee."
+    may = ten_may_tu_xa(duong_may_tram, ten_host)
+    if may is None:
+        return None, "Chưa xác định được tên máy này nên chưa gửi được yêu cầu. Hãy báo kỹ thuật OneBee."
+    return dung_dia_chi_xin_tu_xa(goc, may), ""
+
+
+def cac_nut_mo_nhanh(co_lenh, la_thu_muc, goc_so_dieu_hanh):
+    """Ba nút mở nhanh của trang Làm việc từ xa. Mỗi nút: ma, ten, lenh (danh sách tham số), co_san, ly_do."""
+    return [
+        {"ma": "thu-muc-phong-ban", "ten": "Thư mục phòng ban", "lenh": ["xdg-open", THU_MUC_PHONG_BAN],
+         "co_san": la_thu_muc(THU_MUC_PHONG_BAN),
+         "ly_do": "Máy này chưa được gắn thư mục phòng ban. Hãy báo kỹ thuật OneBee."},
+        {"ma": "so-dieu-hanh", "ten": "Sổ điều hành", "lenh": ["xdg-open", goc_so_dieu_hanh or ""],
+         "co_san": goc_so_dieu_hanh is not None,
+         "ly_do": "Máy này chưa nối OneBee Box nên chưa mở được Sổ điều hành. Hãy báo kỹ thuật OneBee."},
+        {"ma": "tro-ly-ai", "ten": "Trợ lý AI", "lenh": ["onebee-mo-tro-ly-ai"], "co_san": co_lenh("onebee-mo-tro-ly-ai"),
+         "ly_do": "Máy này chưa cài Trợ lý AI OneBee. Hãy báo kỹ thuật OneBee."},
+    ]
+
+
+def kiem_dau_vao_kich_hoat(ma, ip):
+    """Làm sạch và kiểm mã kích hoạt (setup key) cùng IP VPN của Box → (ma, ip, lời_báo_lỗi); lỗi thì lời báo khác rỗng."""
+    ma, ip = (ma or "").strip(), (ip or "").strip()
+    if not RX_MA_KHOA.match(ma):
+        return ma, ip, "Mã kích hoạt chưa đúng. Hãy nhập đúng mã quản lý đã gửi (chỉ gồm chữ, số và dấu - . _ =)."
+    try:
+        dung_ip = bool(re.fullmatch(r"[0-9]{1,3}(\.[0-9]{1,3}){3}", ip)) and ipaddress.IPv4Address(ip) in DAI_VPN
+    except ValueError:
+        dung_ip = False
+    if not dung_ip:
+        return ma, ip, "Địa chỉ OneBee Box từ xa chưa đúng. Hãy nhập đúng địa chỉ quản lý đã gửi (dạng 100.x.x.x)."
+    return ma, ip, ""
+
+
+def kich_hoat_bang_ma(ma, ip, thu_muc_tam, chay=subprocess.run):
+    """Bật làm việc từ xa bằng mã: ghi mã vào tệp tạm 0600 trong thư mục riêng của người dùng, gọi
+    `pkexec onebee-cong-tac bat --khoa-tep <tệp> --box-tu-xa <ip>` (danh sách tham số, không shell; mã KHÔNG nằm trong tham số)
+    rồi luôn xóa tệp tạm, kể cả khi bị hủy hoặc lỗi. Trả (thành_công, lời_báo_tiếng_Việt)."""
+    ma, ip, loi = kiem_dau_vao_kich_hoat(ma, ip)
+    if loi:
+        return False, loi
+    if not thu_muc_tam or not os.path.isabs(thu_muc_tam) or not os.path.isdir(thu_muc_tam):
+        return False, "Không tạo được tệp tạm trong phiên làm việc này. Hãy đăng nhập lại hoặc báo kỹ thuật OneBee."
+    tep = None
+    try:
+        fd, tep = tempfile.mkstemp(prefix="onebee-setup-key.", dir=thu_muc_tam)   # mkstemp tạo với quyền 0600
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(ma + "\n")
+        kq = chay(["pkexec", LENH_CONG_TAC, "bat", "--khoa-tep", tep, "--box-tu-xa", ip],
+                  stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+    except FileNotFoundError:
+        return False, "Máy này chưa có công cụ xin quyền quản trị (pkexec). Hãy báo kỹ thuật OneBee."
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False, "Chưa kích hoạt được làm việc từ xa. Hãy thử lại hoặc báo kỹ thuật OneBee."
+    finally:
+        if tep:
+            try:
+                os.unlink(tep)   # onebee-cong-tac đã xóa khi chạy xong; còn lại khi bị hủy hoặc lỗi trước đó
+            except OSError:
+                pass
+    if kq.returncode == 0:
+        return True, "Đã kích hoạt làm việc từ xa. Trạng thái trên trang này sẽ cập nhật sau ít giây."
+    if kq.returncode == 126:
+        return False, "Đã hủy, chưa kích hoạt làm việc từ xa."
+    if kq.returncode == 127:
+        return False, ("Chưa xác nhận được quyền quản trị máy (sai mật khẩu, hoặc tài khoản này không phải quản trị). "
+                       "Hãy nhờ kỹ thuật OneBee kích hoạt giúp.")
+    dong_loi = [d[len("LỖI:"):].strip() for d in (kq.stderr or "").splitlines() if d.startswith("LỖI:")]
+    chi_tiet = dong_loi[-1].replace(ma, "***")[:200] if dong_loi else ""
+    return False, "Chưa kích hoạt được làm việc từ xa." + (f" {chi_tiet}" if chi_tiet else " Hãy kiểm tra mã và địa chỉ rồi thử lại.")
+
+
 def thu_muc_cau_hinh():
     """Thư mục cấu hình của người dùng: XDG_CONFIG_HOME (chỉ nhận đường dẫn tuyệt đối, theo chuẩn XDG) hoặc ~/.config."""
     xdg = os.environ.get("XDG_CONFIG_HOME", "")
@@ -181,7 +375,7 @@ def danh_dau_da_xem(thu_muc):
 
 
 def cac_o_bat_dau(co_lenh, co_tep):
-    """Sáu ô của trang Bắt đầu theo thứ tự O_BAT_DAU. co_lenh(tên lệnh) và co_tep(đường dẫn) trả True/False.
+    """Bảy ô của trang Bắt đầu theo thứ tự O_BAT_DAU. co_lenh(tên lệnh) và co_tep(đường dẫn) trả True/False.
     Mỗi ô: ma, ten, mo_ta, bieu_tuong, lenh (danh sách tham số hoặc None), trang (mã trang hoặc None), co_san, ly_do."""
     nha = os.path.expanduser("~")
     ket_qua = []
@@ -336,6 +530,142 @@ def chay_giao_dien(tham_so):
         cuon.set_vexpand(True)
         cuon.add(luoi_o)
         khung.pack_start(cuon, True, True, 0)
+        return khung
+
+    def dung_trang_tu_xa():
+        tep_trang_thai = os.environ.get("ONEBEE_TU_XA_TRANG_THAI") or TEP_TRANG_THAI_TU_XA
+        tep_ho_tro = os.environ.get("ONEBEE_HO_TRO_CONF") or TEP_HO_TRO_MAC_DINH
+        tep_may_tram = os.environ.get("ONEBEE_CONF") or TEP_MAY_TRAM_MAC_DINH
+        khung = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        khung.set_border_width(8)
+
+        hang_den = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        den = Gtk.Image.new_from_icon_name(BIEU_TUONG_TRANG_THAI["canh_bao"], Gtk.IconSize.DIALOG)
+        hang_den.pack_start(den, False, False, 0)
+        chu_den = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        nhan_tieu_de = Gtk.Label()
+        nhan_tieu_de.set_xalign(0)
+        nhan_tieu_de.set_line_wrap(True)
+        chu_den.pack_start(nhan_tieu_de, False, False, 0)
+        nhan_mo_ta = Gtk.Label()
+        nhan_mo_ta.set_xalign(0)
+        nhan_mo_ta.set_line_wrap(True)
+        chu_den.pack_start(nhan_mo_ta, False, False, 0)
+        hang_den.pack_start(chu_den, True, True, 0)
+        khung.pack_start(hang_den, False, False, 0)
+
+        def lam_moi():
+            trang_thai = doc_trang_thai_tu_xa(tep_trang_thai, xem_duong_du_phong)
+            nhan = nhan_trang_thai(trang_thai, os.path.isfile(TEP_CHIA_SE), time.time())
+            den.set_from_icon_name(BIEU_TUONG_TRANG_THAI[nhan["trang_thai"]], Gtk.IconSize.DIALOG)
+            nhan_tieu_de.set_markup("<big><b>" + GLib.markup_escape_text(nhan["tieu_de"]) + "</b></big>")
+            nhan_mo_ta.set_text(nhan["mo_ta"])
+            return True   # True: GLib.timeout_add_seconds gọi lại sau mỗi chu kỳ
+
+        hang_nut = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        nut_xin = Gtk.Button.new_with_label("Xin làm việc từ xa")
+        nut_xin.set_tooltip_text("Mở Sổ điều hành để gửi yêu cầu cho quản lý duyệt")
+        nut_kich_hoat = Gtk.Button.new_with_label("Kích hoạt bằng mã")
+        nut_kich_hoat.set_tooltip_text("Chỉ dùng khi đã ra ngoài văn phòng và quản lý đã gửi mã cho anh/chị")
+        hang_nut.pack_start(nut_xin, False, False, 0)
+        hang_nut.pack_start(nut_kich_hoat, False, False, 0)
+        khung.pack_start(hang_nut, False, False, 0)
+
+        nhan_ket_qua = Gtk.Label()
+        nhan_ket_qua.set_xalign(0)
+        nhan_ket_qua.set_line_wrap(True)
+        khung.pack_start(nhan_ket_qua, False, False, 0)
+
+        def bam_xin(_nut):
+            dia_chi, loi = chuan_bi_xin_tu_xa(tep_ho_tro, tep_may_tram, socket.gethostname())
+            if dia_chi is None:
+                bao_loi(loi)
+                return
+            chay_lenh(["xdg-open", dia_chi], "Sổ điều hành")
+            nhan_ket_qua.set_text("Đã mở Sổ điều hành. Đăng nhập rồi gửi yêu cầu cho quản lý duyệt.")
+
+        def hoi_ma_kich_hoat():
+            hop = Gtk.Dialog(title="Kích hoạt làm việc từ xa bằng mã", transient_for=cua_so, flags=0)
+            hop.add_button("Hủy", Gtk.ResponseType.CANCEL)
+            hop.add_button("Kích hoạt", Gtk.ResponseType.OK)
+            noi = hop.get_content_area()
+            noi.set_spacing(8)
+            noi.set_border_width(12)
+            huong_dan = Gtk.Label(label="Nhập mã và địa chỉ OneBee Box từ xa do quản lý gửi cho anh/chị. "
+                                        "Máy sẽ hỏi mật khẩu quản trị máy một lần.")
+            huong_dan.set_xalign(0)
+            huong_dan.set_line_wrap(True)
+            huong_dan.set_max_width_chars(48)
+            noi.pack_start(huong_dan, False, False, 0)
+            o_ma = Gtk.Entry()
+            o_ma.set_placeholder_text("Mã kích hoạt")
+            o_ma.set_visibility(False)
+            o_ma.set_activates_default(True)
+            o_ip = Gtk.Entry()
+            o_ip.set_placeholder_text("Địa chỉ OneBee Box từ xa (dạng 100.x.x.x)")
+            o_ip.set_activates_default(True)
+            noi.pack_start(o_ma, False, False, 0)
+            noi.pack_start(o_ip, False, False, 0)
+            hop.set_default_response(Gtk.ResponseType.OK)
+            hop.show_all()
+            ket_qua = None
+            while True:
+                if hop.run() != Gtk.ResponseType.OK:
+                    break
+                ma, ip, loi = kiem_dau_vao_kich_hoat(o_ma.get_text(), o_ip.get_text())
+                if loi:
+                    bao_loi(loi)
+                    continue
+                ket_qua = (ma, ip)
+                break
+            hop.destroy()
+            return ket_qua
+
+        def bam_kich_hoat(_nut):
+            dau_vao = hoi_ma_kich_hoat()
+            if dau_vao is None:
+                return
+            nut_kich_hoat.set_sensitive(False)
+            nhan_ket_qua.set_text("Đang kích hoạt, vui lòng chờ...")
+
+            def xong(thong_bao):
+                nut_kich_hoat.set_sensitive(True)
+                nhan_ket_qua.set_text("")
+                lam_moi()
+                bao_loi(thong_bao)
+                return False   # False: GLib.idle_add chỉ gọi một lần
+
+            def chay_nen():
+                _thanh_cong, thong_bao = kich_hoat_bang_ma(dau_vao[0], dau_vao[1], os.environ.get("XDG_RUNTIME_DIR"))
+                GLib.idle_add(xong, thong_bao)
+
+            threading.Thread(target=chay_nen, daemon=True).start()
+
+        nut_xin.connect("clicked", bam_xin)
+        nut_kich_hoat.connect("clicked", bam_kich_hoat)
+
+        tieu_de_nhanh = Gtk.Label()
+        tieu_de_nhanh.set_markup("<b>Mở nhanh</b>")
+        tieu_de_nhanh.set_xalign(0)
+        khung.pack_start(tieu_de_nhanh, False, False, 0)
+        hang_nhanh = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+
+        def bam_nhanh(_nut, thong_tin):
+            if not thong_tin["co_san"]:
+                bao_loi(thong_tin["ly_do"])
+            else:
+                chay_lenh(thong_tin["lenh"], thong_tin["ten"])
+
+        for nut_nhanh in cac_nut_mo_nhanh(lambda k: shutil.which(k) is not None, os.path.isdir,
+                                          doc_dia_chi_so_dieu_hanh(tep_ho_tro)):
+            nut = Gtk.Button.new_with_label(nut_nhanh["ten"])
+            nut.connect("clicked", bam_nhanh, nut_nhanh)
+            hang_nhanh.pack_start(nut, False, False, 0)
+        khung.pack_start(hang_nhanh, False, False, 0)
+
+        lam_moi()
+        if tham_so.che_do != "tu-kiem":
+            GLib.timeout_add_seconds(15, lam_moi)   # trạng thái đổi khi đi ra/vào văn phòng hoặc quản lý duyệt
         return khung
 
     def dung_trang_phim_tat():
@@ -516,6 +846,7 @@ def chay_giao_dien(tham_so):
 
     bo_dung_trang = {
         "bat-dau": dung_trang_bat_dau,
+        "tu-xa": dung_trang_tu_xa,
         "phim-tat": dung_trang_phim_tat,
         "kiem-tra": dung_trang_kiem_tra,
         "tro-giup": dung_trang_tro_giup,

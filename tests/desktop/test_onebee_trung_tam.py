@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
 """Kiểm thử phần logic của Trung tâm OneBee (onebee-trung-tam): đọc cẩm nang phím tắt, đọc thông tin đơn vị, dấu "đã xem"
-của lần đăng nhập đầu, 6 ô của trang Bắt đầu, tham số dòng lệnh, đọc kết quả tự kiểm tra máy. Phần logic không cần GTK nên test chạy được cả trên máy
+của lần đăng nhập đầu, 7 ô của trang Bắt đầu, tham số dòng lệnh, đọc kết quả tự kiểm tra máy, trạng thái và nút của trang Làm việc từ xa. Phần logic không cần GTK nên test chạy được cả trên máy
 không có màn hình (macOS, CI lint); giao diện thật được kiểm trong container Linux Mint.
 Chạy: python3 -m unittest tests/desktop/test_onebee_trung_tam.py"""
 import importlib.machinery
@@ -49,7 +49,7 @@ class TrungTamOneBee(unittest.TestCase):
         with mock.patch.dict(sys.modules, {"gi": None}):
             m = nap_trung_tam()
             self.assertIsNone(sys.modules["gi"], "nạp module không được import gi")
-        self.assertEqual([ma for ma, _ in m.TRANG], ["bat-dau", "phim-tat", "kiem-tra", "tro-giup"])
+        self.assertEqual([ma for ma, _ in m.TRANG], ["bat-dau", "tu-xa", "phim-tat", "kiem-tra", "tro-giup"])
 
     def test_nhom_phim_tat_dung_thu_tu_va_du_muc(self):
         cam_nang = self.tt.doc_cam_nang(CAM_NANG)
@@ -92,7 +92,7 @@ class TrungTamOneBee(unittest.TestCase):
 
         o = self.tt.cac_o_bat_dau(lambda lenh: True, co_tep)
         self.assertEqual([x["ma"] for x in o],
-                         ["soan-van-ban", "bang-tinh", "thu-muc-cua-toi", "thu-muc-chung", "tro-ly-ai", "can-giup-do"])
+                         ["soan-van-ban", "bang-tinh", "thu-muc-cua-toi", "thu-muc-chung", "tro-ly-ai", "lam-viec-tu-xa", "can-giup-do"])
         self.assertIn(TEP_CHIA_SE, tep_da_hoi)
         theo_ma = {x["ma"]: x for x in o}
         self.assertFalse(theo_ma["thu-muc-chung"]["co_san"])
@@ -107,13 +107,15 @@ class TrungTamOneBee(unittest.TestCase):
         self.assertEqual(theo_ma["tro-ly-ai"]["lenh"], ["onebee-mo-tro-ly-ai"])
         self.assertEqual(theo_ma["thu-muc-cua-toi"]["lenh"][0], "xdg-open")
         self.assertEqual(theo_ma["can-giup-do"]["trang"], "tro-giup")
+        self.assertEqual(theo_ma["lam-viec-tu-xa"]["trang"], "tu-xa")
+        self.assertIn("tu-xa", [ma for ma, _ in self.tt.TRANG], "ô lối tắt phải trỏ tới một trang có thật")
 
         # Thiếu lệnh: ô cần lệnh đó không có sẵn và nêu lý do; ô "luôn có" vẫn có sẵn
         thieu = {x["ma"]: x for x in self.tt.cac_o_bat_dau(lambda lenh: False, lambda duong_dan: True)}
         for ma in ("soan-van-ban", "bang-tinh", "tro-ly-ai"):
             self.assertFalse(thieu[ma]["co_san"], ma)
             self.assertTrue(thieu[ma]["ly_do"], ma)
-        for ma in ("thu-muc-cua-toi", "thu-muc-chung", "can-giup-do"):
+        for ma in ("thu-muc-cua-toi", "thu-muc-chung", "lam-viec-tu-xa", "can-giup-do"):
             self.assertTrue(thieu[ma]["co_san"], ma)
 
     def test_doc_don_vi(self):
@@ -137,6 +139,7 @@ class TrungTamOneBee(unittest.TestCase):
                 self.tt.doc_tham_so(["--trang", "khong-co-trang-nay"])
         self.assertEqual(loi.exception.code, 64)
         self.assertEqual(self.tt.doc_tham_so(["--trang", "kiem-tra"]).trang, "kiem-tra")
+        self.assertEqual(self.tt.doc_tham_so(["--trang", "tu-xa"]).trang, "tu-xa")
 
     def test_doc_ket_qua_chan_doan(self):
         mau = json.dumps({
@@ -185,6 +188,227 @@ class TrungTamOneBee(unittest.TestCase):
             ket_luan, muc = self.tt.kiem_tra_may()
         self.assertEqual((ket_luan, len(muc)), ("ok", 1))
         self.assertEqual(chay.call_args.args[0], ["onebee-chan-doan", "--json"])
+
+    # ---- Trang Làm việc từ xa ----
+
+    def ghi_trang_thai(self, noi_dung):
+        return self.ghi("tu-xa-trang-thai.json", noi_dung if isinstance(noi_dung, str) else json.dumps(noi_dung))
+
+    def test_doc_trang_thai_tu_tep(self):
+        tep = self.ghi_trang_thai({"duong": "vpn", "het_han": 1796000000, "netbird_ip": "100.64.0.7", "cap_nhat_luc": 1795900000})
+        khong_hoi = mock.Mock(side_effect=AssertionError("có tệp hợp lệ thì không được hỏi lệnh"))
+        self.assertEqual(self.tt.doc_trang_thai_tu_xa(tep, khong_hoi),
+                         {"duong": "vpn", "het_han": 1796000000, "netbird_ip": "100.64.0.7"})
+        for duong in ("lan", "chua_noi"):
+            tep = self.ghi_trang_thai({"duong": duong, "het_han": 0, "netbird_ip": "", "cap_nhat_luc": 1})
+            self.assertEqual(self.tt.doc_trang_thai_tu_xa(tep, khong_hoi)["duong"], duong)
+
+    def test_trang_thai_thieu_hoac_hong_thi_hoi_du_phong_khong_van_loi(self):
+        co_dinh = {"mạng văn phòng": "lan", "từ xa qua VPN": "vpn", "chưa nối Box": "chua_noi"}
+        thieu = os.path.join(self.tam.name, "khong-co.json")
+        for tieu_de, tep in (("thiếu tệp", thieu), ("JSON hỏng", self.ghi_trang_thai("rác {")),
+                             ("không phải dict", self.ghi_trang_thai("[1, 2]")),
+                             ("đường lạ", self.ghi_trang_thai({"duong": "bay-len-troi"})),
+                             ("đường sai kiểu", self.ghi_trang_thai({"duong": ["lan"]})),
+                             ("rỗng", self.ghi_trang_thai(""))):
+            for xem, duong in co_dinh.items():
+                tt = self.tt.doc_trang_thai_tu_xa(tep, lambda xem=xem: xem)
+                self.assertEqual(tt, {"duong": duong, "het_han": 0, "netbird_ip": ""}, f"{tieu_de} / {xem}")
+        # Hỏi dự phòng cũng thất bại (không có lệnh, đầu ra lạ, hỏng hẳn) → không rõ, không ném lỗi
+        for xem in (lambda: None, lambda: "gì đó lạ", lambda: "", mock.Mock(side_effect=OSError("hỏng"))):
+            self.assertEqual(self.tt.doc_trang_thai_tu_xa(thieu, xem)["duong"], "khong_ro")
+
+    def test_truong_het_han_va_ip_sai_kieu_thi_dung_gia_tri_an_toan(self):
+        for het_han in ("sớm", -5, 0, 1.5, True, None, [3]):
+            tep = self.ghi_trang_thai({"duong": "vpn", "het_han": het_han, "netbird_ip": 12345})
+            tt = self.tt.doc_trang_thai_tu_xa(tep, lambda: None)
+            self.assertEqual((tt["duong"], tt["het_han"], tt["netbird_ip"]), ("vpn", 0, ""), repr(het_han))
+
+    def test_xem_duong_du_phong_chay_lenh_va_chiu_loi(self):
+        with mock.patch.object(self.tt.subprocess, "run", return_value=mock.Mock(stdout="mạng văn phòng\n", returncode=0)) as chay:
+            self.assertEqual(self.tt.xem_duong_du_phong(), "mạng văn phòng")
+        self.assertEqual(chay.call_args.args[0], ["onebee-chon-duong-box", "--xem"])
+        self.assertIsNotNone(chay.call_args.kwargs.get("timeout"))
+        with mock.patch.object(self.tt.subprocess, "run", return_value=mock.Mock(stdout="x", returncode=64)):
+            self.assertIsNone(self.tt.xem_duong_du_phong())
+        for loi in (FileNotFoundError("onebee-chon-duong-box"), self.tt.subprocess.TimeoutExpired("x", 10), UnicodeDecodeError("utf-8", b"", 0, 1, "x")):
+            with mock.patch.object(self.tt.subprocess, "run", side_effect=loi):
+                self.assertIsNone(self.tt.xem_duong_du_phong())
+
+    def test_nhan_trang_thai_tung_truong_hop(self):
+        bay_gio = 1795000000
+        nhan = self.tt.nhan_trang_thai
+        lan = nhan({"duong": "lan", "het_han": 0, "netbird_ip": ""}, True, bay_gio)
+        self.assertEqual((lan["trang_thai"], lan["tieu_de"]), ("ok", "Đang kết nối tại văn phòng"))
+        tu_xa = nhan({"duong": "vpn", "het_han": bay_gio + 5 * 86400, "netbird_ip": ""}, True, bay_gio)
+        self.assertEqual((tu_xa["trang_thai"], tu_xa["tieu_de"]), ("ok", "Đang làm việc từ xa — còn 5 ngày"))
+        # làm tròn lên: còn 4 ngày 1 giờ vẫn báo 5 ngày; dưới 1 ngày báo riêng
+        self.assertEqual(nhan({"duong": "vpn", "het_han": bay_gio + 4 * 86400 + 3600, "netbird_ip": ""}, True, bay_gio)["tieu_de"],
+                         "Đang làm việc từ xa — còn 5 ngày")
+        self.assertEqual(nhan({"duong": "vpn", "het_han": bay_gio + 86400, "netbird_ip": ""}, True, bay_gio)["tieu_de"],
+                         "Đang làm việc từ xa — còn dưới 1 ngày")
+        self.assertEqual(nhan({"duong": "vpn", "het_han": bay_gio + 60, "netbird_ip": ""}, True, bay_gio)["tieu_de"],
+                         "Đang làm việc từ xa — còn dưới 1 ngày")
+        khong_han = nhan({"duong": "vpn", "het_han": 0, "netbird_ip": ""}, True, bay_gio)
+        self.assertEqual((khong_han["trang_thai"], khong_han["tieu_de"]), ("ok", "Đang làm việc từ xa"))
+        qua_han = nhan({"duong": "vpn", "het_han": bay_gio - 1, "netbird_ip": ""}, True, bay_gio)
+        self.assertEqual((qua_han["trang_thai"], qua_han["tieu_de"]), ("loi", "Lượt làm việc từ xa đã hết hạn"))
+        chua_bat = nhan({"duong": "chua_noi", "het_han": 0, "netbird_ip": ""}, True, bay_gio)
+        self.assertEqual((chua_bat["trang_thai"], chua_bat["tieu_de"]), ("canh_bao", "Chưa bật làm việc từ xa"))
+        for duong, co_box in (("chua_noi", False), ("khong_ro", True), ("khong_ro", False)):
+            chua_noi = nhan({"duong": duong, "het_han": 0, "netbird_ip": ""}, co_box, bay_gio)
+            self.assertEqual((chua_noi["trang_thai"], chua_noi["tieu_de"]), ("loi", "Chưa nối được OneBee Box"), (duong, co_box))
+        for kq in (lan, tu_xa, khong_han, qua_han, chua_bat, chua_noi):
+            self.assertTrue(kq["mo_ta"])
+            self.assertNotIn("sudo", kq["mo_ta"] + kq["tieu_de"])   # người dùng cuối không phải thấy lệnh Terminal
+
+    def test_url_xin_tu_xa_dung_ma_hoa_va_khong_lo_goc_la(self):
+        conf = self.ghi("ho-tro.conf", "# Quản lý bởi OneBee OS\nHO_TRO_URL=https://box.kiem-thu.onebee.internal/so-dieu-hanh/\n")
+        may_tram = self.ghi("may-tram.env", "MAY_TRAM=ketoan-01\nBOX_IP=192.168.1.10\n")
+        url, loi = self.tt.chuan_bi_xin_tu_xa(conf, may_tram, "ten-host")
+        self.assertEqual((url, loi), ("https://box.kiem-thu.onebee.internal/so-dieu-hanh/?khu=tu-xa&may=ketoan-01", ""))
+        # Không đọc được may-tram.env (thường chỉ root đọc): dùng hostname, bỏ phần miền, đổi sang chữ thường
+        url, _ = self.tt.chuan_bi_xin_tu_xa(conf, os.path.join(self.tam.name, "khong-co.env"), "KeToan-02.lan")
+        self.assertTrue(url.endswith("?khu=tu-xa&may=ketoan-02"), url)
+        # Gốc đã có query thì nối bằng &
+        self.assertEqual(self.tt.dung_dia_chi_xin_tu_xa("https://b/so-dieu-hanh/?a=1", "may-1"), "https://b/so-dieu-hanh/?a=1&khu=tu-xa&may=may-1")
+
+    def test_ten_may_la_bi_tu_choi(self):
+        thieu = os.path.join(self.tam.name, "khong-co.env")
+        for la in ("may la", "may;rm -rf /", "máy-việt", "-bat-dau-bang-gach", "a" * 33, "", "may&khu=khac", "may%20x", "../etc"):
+            self.assertIsNone(self.tt.ten_may_tu_xa(thieu, la), la)
+        # MAY_TRAM sai dạng thì rơi về hostname hợp lệ; cả hai sai thì None
+        sai = self.ghi("sai.env", "MAY_TRAM=Sai Dang!\n")
+        self.assertEqual(self.tt.ten_may_tu_xa(sai, "ketoan-03"), "ketoan-03")
+        self.assertIsNone(self.tt.ten_may_tu_xa(sai, "may la"))
+        conf = self.ghi("ho-tro.conf", "HO_TRO_URL=https://box.x.onebee.internal/so-dieu-hanh/\n")
+        url, loi = self.tt.chuan_bi_xin_tu_xa(conf, sai, "may la;reboot")
+        self.assertIsNone(url)
+        self.assertIn("tên máy", loi)
+
+    def test_chua_co_ho_tro_url_thi_bao_loi_de_hieu(self):
+        may_tram = self.ghi("may-tram.env", "MAY_TRAM=ketoan-01\n")
+        for noi_dung in (None, "", "# chỉ chú thích\n", "HO_TRO_URL=\n", "HO_TRO_URL=ftp://box/x\n", "HO_TRO_URL=https://box/a b\n",
+                         "HO_TRO_URL=javascript:alert(1)\n", "HO_TRO_URL=https://\n"):
+            conf = os.path.join(self.tam.name, "khong-co.conf") if noi_dung is None else self.ghi("ho-tro.conf", noi_dung)
+            url, loi = self.tt.chuan_bi_xin_tu_xa(conf, may_tram, "ketoan-01")
+            self.assertIsNone(url, repr(noi_dung))
+            self.assertIn("chưa nối OneBee Box", loi)
+            self.assertIn("báo kỹ thuật OneBee", loi)
+
+    def test_cac_nut_mo_nhanh(self):
+        goc = "https://box.kiem-thu.onebee.internal/so-dieu-hanh/"
+        nut = {n["ma"]: n for n in self.tt.cac_nut_mo_nhanh(lambda lenh: True, lambda duong_dan: True, goc)}
+        self.assertEqual(list(nut), ["thu-muc-phong-ban", "so-dieu-hanh", "tro-ly-ai"])
+        self.assertEqual(nut["thu-muc-phong-ban"]["lenh"], ["xdg-open", "/mnt/phongban"])
+        self.assertEqual(nut["so-dieu-hanh"]["lenh"], ["xdg-open", goc])
+        self.assertEqual(nut["tro-ly-ai"]["lenh"], ["onebee-mo-tro-ly-ai"])
+        self.assertTrue(all(n["co_san"] for n in nut.values()))
+        thieu = {n["ma"]: n for n in self.tt.cac_nut_mo_nhanh(lambda lenh: False, lambda duong_dan: False, None)}
+        for ma, n in thieu.items():
+            self.assertFalse(n["co_san"], ma)
+            self.assertIn("báo kỹ thuật OneBee", n["ly_do"])
+
+    # ---- Nút Kích hoạt bằng mã ----
+
+    MA = "NB-KHOA-A2C8E62B-38F5-4553"
+
+    def chay_kich_hoat(self, ma, ip, tien_trinh):
+        """Chạy kich_hoat_bang_ma với pkexec giả; tien_trinh(argv, noi_dung_tep, quyen_tep) → CompletedProcess hoặc ném lỗi."""
+        da_goi = {}
+
+        def pkexec_gia(argv, **kwargs):
+            da_goi["argv"], da_goi["kwargs"] = argv, kwargs
+            tep = argv[argv.index("--khoa-tep") + 1]
+            with open(tep, encoding="utf-8") as f:
+                da_goi["noi_dung"] = f.read()
+            da_goi["quyen"] = os.stat(tep).st_mode & 0o777
+            da_goi["tep"] = tep
+            return tien_trinh(argv)
+
+        ket_qua = self.tt.kich_hoat_bang_ma(ma, ip, self.tam.name, chay=pkexec_gia)
+        return ket_qua, da_goi
+
+    def test_kich_hoat_khong_dua_ma_vao_argv_va_tep_tam_rieng_tu(self):
+        (ok, tb), goi = self.chay_kich_hoat(self.MA, "100.64.0.1", lambda argv: mock.Mock(returncode=0, stdout="", stderr=""))
+        self.assertTrue(ok, tb)
+        self.assertEqual(goi["argv"][:4], ["pkexec", "/usr/local/bin/onebee-cong-tac", "bat", "--khoa-tep"])
+        self.assertEqual(goi["argv"][5:], ["--box-tu-xa", "100.64.0.1"])
+        self.assertTrue(goi["argv"][4].startswith(self.tam.name + os.sep))
+        self.assertNotIn(self.MA, " ".join(goi["argv"]))
+        self.assertNotIn(self.MA, tb)
+        self.assertEqual(goi["noi_dung"].strip(), self.MA)
+        self.assertEqual(goi["quyen"], 0o600)
+        self.assertNotIn("shell", goi["kwargs"])
+        self.assertFalse(os.path.exists(goi["tep"]), "tệp tạm phải bị xóa sau khi xong")
+        self.assertEqual(os.listdir(self.tam.name), [])
+
+    def test_kich_hoat_xoa_tep_tam_khi_huy_loi_hoac_ngoai_le(self):
+        ma_thoat_va_cum_tu = {
+            126: "Đã hủy",
+            127: "quyền quản trị",
+        }
+        for ma_thoat, cum_tu in ma_thoat_va_cum_tu.items():
+            (ok, tb), goi = self.chay_kich_hoat(self.MA, "100.64.0.1", lambda argv, m=ma_thoat: mock.Mock(returncode=m, stdout="", stderr=""))
+            self.assertFalse(ok)
+            self.assertIn(cum_tu, tb)
+            self.assertFalse(os.path.exists(goi["tep"]), ma_thoat)
+        # cong-tac lỗi: hiện dòng LỖI: bằng tiếng Việt, che mã nếu lỡ lọt vào, vẫn xóa tệp
+        stderr = f"Đang cài...\nLỖI: Không nối được NetBird (mã 1) — setup key {self.MA} hết hạn\n"
+        (ok, tb), goi = self.chay_kich_hoat(self.MA, "100.64.0.1", lambda argv: mock.Mock(returncode=1, stdout="", stderr=stderr))
+        self.assertFalse(ok)
+        self.assertIn("Không nối được NetBird", tb)
+        self.assertNotIn(self.MA, tb)
+        self.assertFalse(os.path.exists(goi["tep"]))
+        # ném lỗi giữa chừng: tệp vẫn bị xóa
+        for loi in (OSError("hỏng"), self.tt.subprocess.SubprocessError("hỏng")):
+            def nem(argv, loi=loi):
+                raise loi
+            (ok, tb), goi = self.chay_kich_hoat(self.MA, "100.64.0.1", nem)
+            self.assertFalse(ok)
+            self.assertFalse(os.path.exists(goi["tep"]))
+        self.assertEqual(os.listdir(self.tam.name), [])
+
+    def test_kich_hoat_khi_thieu_pkexec_hoac_cong_tac_da_xoa_tep(self):
+        def khong_co(argv):
+            raise FileNotFoundError("pkexec")
+        (ok, tb), goi = self.chay_kich_hoat(self.MA, "100.64.0.1", khong_co)
+        self.assertFalse(ok)
+        self.assertIn("pkexec", tb)
+        self.assertFalse(os.path.exists(goi["tep"]))
+        # onebee-cong-tac xóa tệp trước khi ta dọn: dọn lần hai không được làm hỏng kết quả thành công
+        def root_xoa_truoc(argv):
+            os.unlink(argv[argv.index("--khoa-tep") + 1])
+            return mock.Mock(returncode=0, stdout="", stderr="")
+        (ok, _), _ = self.chay_kich_hoat(self.MA, "100.64.0.1", root_xoa_truoc)
+        self.assertTrue(ok)
+
+    def test_kich_hoat_tu_choi_dau_vao_sai_truoc_khi_ghi_tep_hay_goi_pkexec(self):
+        da_goi = mock.Mock()
+        for ma, ip in (("ngắn", "100.64.0.1"), ("", "100.64.0.1"), ("có khoảng trắng 12345678", "100.64.0.1"),
+                       (self.MA + ";rm", "100.64.0.1"), (self.MA, ""), (self.MA, "192.168.1.10"), (self.MA, "100.128.0.1"),
+                       (self.MA, "100.64.0.256"), (self.MA, "100.64.0.1; reboot"), (self.MA, "box.onebee.internal"), (None, None)):
+            ok, tb = self.tt.kich_hoat_bang_ma(ma, ip, self.tam.name, chay=da_goi)
+            self.assertFalse(ok, (ma, ip))
+            self.assertTrue(tb)
+        da_goi.assert_not_called()
+        self.assertEqual(os.listdir(self.tam.name), [])
+        # Dấu cách thừa quanh mã/IP (dán từ tin nhắn) được bỏ
+        self.assertEqual(self.tt.kiem_dau_vao_kich_hoat(f"  {self.MA}\n", " 100.127.255.254 "), (self.MA, "100.127.255.254", ""))
+
+    def test_kich_hoat_khong_co_thu_muc_rieng_cua_nguoi_dung_thi_bao_loi_chu_khong_dung_tmp(self):
+        da_goi = mock.Mock()
+        for thu_muc in (None, "", "tuong-doi", os.path.join(self.tam.name, "khong-co")):
+            ok, tb = self.tt.kich_hoat_bang_ma(self.MA, "100.64.0.1", thu_muc, chay=da_goi)
+            self.assertFalse(ok, thu_muc)
+            self.assertIn("tệp tạm", tb)
+        da_goi.assert_not_called()
+
+    def test_trung_tam_khong_goi_sudo_hay_shell(self):
+        with open(TRUNG_TAM, encoding="utf-8") as f:
+            ma_nguon = f.read()
+        for cam in ("shell=True", "os.system", '"sudo"'):
+            self.assertNotIn(cam, ma_nguon, cam)
 
 
 if __name__ == "__main__":

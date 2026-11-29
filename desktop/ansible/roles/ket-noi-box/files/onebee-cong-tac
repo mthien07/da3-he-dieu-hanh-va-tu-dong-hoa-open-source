@@ -8,6 +8,8 @@
 #   onebee-cong-tac xem
 # Setup key là khóa dùng một lần: luôn đi qua tệp (--setup-key-file) để không lọt vào tham số của tiến trình netbird,
 # và tệp bị xóa ngay sau khi 'netbird up' xong (kể cả khi lỗi). Máy chủ điều phối tự dựng: NETBIRD_URL=https://… trong may-tram.env.
+# Tệp trạng thái /var/lib/onebee/tu-xa-trang-thai.json (cho Trung tâm OneBee) do onebee-chon-duong-box ghi; bat và tat gọi nó
+# sau khi NetBird đã đổi trạng thái nên tệp luôn phản ánh kết quả của lệnh vừa chạy.
 set -euo pipefail
 
 CONF="${ONEBEE_CONF:-/etc/onebee/may-tram.env}"
