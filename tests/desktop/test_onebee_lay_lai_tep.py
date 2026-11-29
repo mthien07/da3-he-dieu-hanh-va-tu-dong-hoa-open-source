@@ -32,9 +32,12 @@ case "$1" in
     a='{"id":"aaaaaaaa11111111","time":"2026-11-28T05:00:00.123456789Z"}'; b='{"id":"bbbbbbbb22222222","time":"2026-11-29T05:00:00Z"}'
     case "$3" in aaaa*) echo "[$a]" ;; bbbb*) echo "[$b]" ;; *) echo "[$a,$b]" ;; esac ;;
   ls)
-    nha="$4"
+    # Như restic thật: không có --recursive thì chỉ liệt kê mục nằm ngay trong thư mục đã chỉ
+    nha="${*: -1}"; de_quy=0
+    for a in "$@"; do [[ "$a" == --recursive ]] && de_quy=1; done
     echo '{"struct_type":"snapshot","id":"x"}'
     for p in "Tai lieu" "Tai lieu/bao-cao.docx" "Tai lieu/Bao Cao Quy.xlsx" ".cache/rac" ".local/share/Trash/files/x"; do
+      [[ ${de_quy} == 1 || "$p" != */* ]] || continue
       t=file; [[ "$p" == "Tai lieu" ]] && t=dir
       printf '{"name":"%s","type":"%s","path":"%s/%s","size":10,"mtime":"2026-11-27T10:00:00Z"}\n' "${p##*/}" "$t" "$nha" "$p"
     done

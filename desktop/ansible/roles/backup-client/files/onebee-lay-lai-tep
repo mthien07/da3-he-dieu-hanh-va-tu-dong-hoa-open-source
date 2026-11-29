@@ -136,7 +136,7 @@ def kiem_ban(ma):
 def cmd_tim(env, nha, ma, chuoi):
     kiem_ban(ma)
     chuoi = (chuoi or "").strip().lower()[:100]
-    r = restic(env, "ls", "--json", ma, nha)
+    r = restic(env, "ls", "--json", "--recursive", ma, nha)
     if r.returncode != 0:
         raise loi_restic(r)
     ra, tien_to = [], nha + "/"
