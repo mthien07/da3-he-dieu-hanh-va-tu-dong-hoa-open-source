@@ -6,7 +6,7 @@
 var MAU_TOM_TAT = "Tóm tắt số liệu tuần này bằng tiếng Việt, ngắn gọn, chỉ dùng đúng các con số trong JSON; không bịa thêm số liệu ngoài JSON. Trả lời bằng tiếng Việt.\n";
 var DUOI_TEP = [".pdf", ".png", ".jpg", ".jpeg", ".txt", ".docx", ".xlsx", ".odt", ".ods"];
 var TOI_DA_TEP = 10 * 1024 * 1024;
-var TEN_KHU = ["khu-h", "khu-p", "khu-d", "khu-i", "khu-k", "khu-t", "khu-m"];
+var TEN_KHU = ["khu-h", "khu-p", "khu-d", "khu-i", "khu-k", "khu-t", "khu-m", "khu-x"];
 var VAI_TRO_KHO = ["thu_kho", "ke_toan", "quan_ly"];   // kế toán chỉ xem tồn và sổ kho, không nhập kho
 var VAI_TRO_KE_TOAN = ["ke_toan", "quan_ly"];
 var VAI_TRO_MAY = ["quan_ly", "ky_thuat"];   // duyệt máy trạm xin vào; Node-RED tự hỏi lại /api/toi, không tin trang này
@@ -205,6 +205,7 @@ function chonKhu(ma) {
   }
   batTaiMay(ma === "khu-m");
   if (ma === "khu-m") taiMay(true).catch(function (e) { hienThongBao("m-loi", e.message, true); });
+  if (typeof khiChonKhuTuXa === "function") khiChonKhuTuXa(ma);   /* so-dieu-hanh-tu-xa.js */
 }
 
 function dem(duong) {
@@ -593,6 +594,7 @@ function capNhatThanhTien() {
 function dienSanTuDiaChi() {
   if (typeof window === "undefined" || !window.location || typeof URLSearchParams === "undefined") return false;
   var q = new URLSearchParams(window.location.search);
+  if (chu(q.get("khu"))) return false;   /* ?khu=tu-xa&may=… thuộc khu làm việc từ xa, không điền biểu mẫu hỗ trợ */
   var may = chu(q.get("may")), loai = chu(q.get("loai")), moTa = chu(q.get("mo_ta"));
   if (may) document.getElementById("ht-may").value = may;
   if (loai) {
@@ -854,7 +856,7 @@ function khoiDong() {
       if (HOSO.vai_tro === "quan_ly") return taiBangDieuHanh();
       return null;
     })
-    .then(function () { if (moKhuP) chonKhu("khu-p"); })
+    .then(function () { if (typeof khoiDongTuXa === "function" && khoiDongTuXa()) return; if (moKhuP) chonKhu("khu-p"); })
     .catch(function (e) { hienThongBao("thong-bao-chung", e.message, true); });
 }
 

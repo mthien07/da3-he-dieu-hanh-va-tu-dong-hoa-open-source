@@ -113,6 +113,7 @@ class TuXa(unittest.TestCase):
             return (s.replace("#!/usr/bin/env bash\n", f'#!/usr/bin/env bash\nexport PATH="{t}/bin:$PATH"\n', 1)
                      .replace("/usr/local/lib/onebee-box", f"{t}/lib")
                      .replace("/var/log/onebee-box", f"{t}/log")
+                     .replace("/run/onebee-box-tu-xa-xu-ly.lock", f"{t}/lock-tu-xa-xu-ly")
                      .replace("/run/onebee-box-tu-xa.lock", f"{t}/lock-tu-xa")
                      .replace("/run/onebee-box.lock", f"{t}/lock")
                      .replace("/etc/onebee-box/tu-xa", f"{t}/tu-xa")
@@ -135,7 +136,7 @@ class TuXa(unittest.TestCase):
 
     def setUp(self):
         # Xoá mọi trạng thái bài trước có thể làm bài sau thấy "không đổi": sim, lượt duyệt, hai tệp conf, dấu thu hồi, danh sách máy
-        for d in ("sim", "tu-xa", "data/may-da-cap", "secrets/thu-hoi", "secrets/ca-da-dong-bo"):
+        for d in ("sim", "tu-xa", "data/may-da-cap", "secrets/thu-hoi", "secrets/ca-da-dong-bo", "data/tu-xa-yeu-cau", "data/tu-xa-trang-thai"):
             shutil.rmtree(f"{self.t}/{d}", ignore_errors=True)
         os.makedirs(f"{self.t}/sim", exist_ok=True)
         for f in ("tuong-lua-tu-xa.conf", "samba-tu-xa.conf"):
@@ -401,6 +402,29 @@ class TuXa(unittest.TestCase):
         self.assertNotIn("BOX_IP_TU_XA", r.stdout)
         self.assertIn(f"@box.kiem-thu.onebee.internal:8000/ketoan-01/", r.stdout)
 
+    def test_in_cau_hinh_may_kem_han_luot_cong_tac(self):
+        self.tao_may()
+        r = self.chay("them-may", "ketoan-01")
+        self.assertNotIn("TU_XA_HET_HAN", r.stdout)                     # chưa có lượt: không in
+        het = int(time.time()) + 5 * 86400
+        self.dat_luot(het_han=het)
+        r = self.chay("them-may", "ketoan-01")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        dong = r.stdout.splitlines()
+        self.assertIn(f"TU_XA_HET_HAN={het}", dong)
+        self.assertLess(dong.index(f"BOX_IP_TU_XA={IP_BOX_VPN}"), dong.index(f"TU_XA_HET_HAN={het}"))
+        self.dat_luot(het_han=0)                                         # --ngay 0: không hạn
+        r = self.chay("them-may", "ketoan-01")
+        self.assertIn("TU_XA_HET_HAN=0", r.stdout.splitlines())
+        self.dat_luot(het_han=int(time.time()) - 10)                     # hết hạn: coi như không có lượt
+        r = self.chay("them-may", "ketoan-01")
+        self.assertNotIn("TU_XA_HET_HAN", r.stdout)
+        self.assertNotIn("BOX_IP_TU_XA", r.stdout)
+        # đọc lại bằng dong-bo-may dùng cùng hàm in: không có dòng nào chứa mã lạ
+        self.dat_luot(het_han=het)
+        r = self.chay("them-may", "ketoan-01")
+        self.assertEqual([x for x in r.stdout.splitlines() if x.startswith("TU_XA_HET_HAN=")], [f"TU_XA_HET_HAN={het}"])
+
     # ---- Đọc "netbird status --json" ----
     def box_ip_in_ra(self, nb):
         """Chạy duyệt với trạng thái NetBird cho trước; trả (kết quả, IP Box lấy được từ dòng hướng dẫn máy trạm)."""
@@ -649,6 +673,280 @@ class TuXa(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("ketoan-01", r.stdout)
         self.assertIn(IP_MAY, r.stdout)
+
+    # ---- xu-ly-tu-xa: yêu cầu làm việc từ xa từ Sổ điều hành ----
+    def dat_yeu_cau(self, hanh_dong="DUYET", id_=None, may="ketoan-01", ghi_de=None, **them):
+        """Ghi <id>.json như động cơ quy trình (không thêm gì nếu ghi_de là chuỗi: nội dung thô)."""
+        id_ = id_ or os.urandom(16).hex()
+        thu_muc = self.tep("data/tu-xa-yeu-cau")
+        os.makedirs(thu_muc, exist_ok=True)
+        yc = {"id": id_, "hanh_dong": hanh_dong, "may": may, "nguoi": "binh", "luc": int(time.time())}
+        if hanh_dong == "DUYET":
+            yc["ngay"] = 14
+        if hanh_dong == "XIN":
+            yc["ly_do"] = "Đi công tác Hà Nội"
+        yc.update(them)
+        with open(os.path.join(thu_muc, f"{id_}.json"), "w", encoding="utf-8") as f:
+            f.write(ghi_de if isinstance(ghi_de, str) else json.dumps(yc, ensure_ascii=False))
+        return id_
+
+    def luot_con_lai(self):
+        return sorted(os.listdir(self.tep("tu-xa"))) if os.path.isdir(self.tep("tu-xa")) else []
+
+    def ket_qua(self, id_):
+        duong = self.tep("data/tu-xa-yeu-cau", f"{id_}.ket-qua.json")
+        return json.load(open(duong, encoding="utf-8")) if os.path.exists(duong) else None
+
+    def trang_thai(self):
+        return json.load(open(self.tep("data/tu-xa-trang-thai/trang-thai.json"), encoding="utf-8"))
+
+    def xu_ly(self):
+        r = self.chay("xu-ly-tu-xa")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r
+
+    def test_xu_ly_duyet_goi_dung_logic_duyet_tu_xa(self):
+        self.tao_may()
+        id_ = self.dat_yeu_cau("DUYET", ngay=7, nguoi="binh")
+        self.xu_ly()
+        kq = self.ket_qua(id_)
+        self.assertTrue(kq["thanh_cong"], kq)
+        self.assertEqual(kq["id"], id_)
+        self.assertTrue(kq["thong_bao"].startswith("Đã duyệt máy ketoan-01"), kq)
+        self.assertIn("kích hoạt bằng mã", kq["thong_bao"])      # máy chưa nhận được cấu hình (SSH không tới) → báo cách xử lý, không in lệnh sudo
+        self.assertNotIn("sudo", kq["thong_bao"])
+        dong = dict(x.split("=", 1) for x in open(self.tep("tu-xa/ketoan-01"), encoding="utf-8").read().splitlines())
+        self.assertEqual((dong["IP"], dong["NGUOI_DUYET"]), (IP_MAY, "binh"))
+        self.assertAlmostEqual(int(dong["HET_HAN"]), time.time() + 7 * 86400, delta=120)
+        self.assertEqual(open(self.tep("tuong-lua-tu-xa.conf"), encoding="utf-8").read(), f'TU_XA_CHO_PHEP="{IP_MAY}"\n')
+        self.assertEqual(self.log("tuong-lua"), ["bat"])
+        # trạng thái xuất TRƯỚC kết quả: trang web nhận kết quả rồi tải lại bảng là thấy ngay máy vừa duyệt
+        self.assertEqual([x["ten"] for x in self.trang_thai()["may"]], ["ketoan-01"])
+        self.assertLessEqual(os.stat(self.tep("data/tu-xa-trang-thai/trang-thai.json")).st_mtime_ns,
+                             os.stat(self.tep("data/tu-xa-yeu-cau", f"{id_}.ket-qua.json")).st_mtime_ns)
+
+    def test_xu_ly_gia_han_la_duyet_lai_voi_so_ngay_moi(self):
+        self.tao_may()
+        self.dat_luot(het_han=int(time.time()) + 3600)
+        id_ = self.dat_yeu_cau("DUYET", ngay=30)
+        self.xu_ly()
+        self.assertTrue(self.ket_qua(id_)["thanh_cong"])
+        het = int(dict(x.split("=", 1) for x in open(self.tep("tu-xa/ketoan-01"), encoding="utf-8").read().splitlines())["HET_HAN"])
+        self.assertAlmostEqual(het, time.time() + 30 * 86400, delta=120)
+
+    def test_xu_ly_thu_hoi_dong_tuong_lua_truoc_roi_cat_ket_noi(self):
+        self.tao_may()
+        self.dat_luot(het_han=int(time.time()) + 3600)
+        id_ = self.dat_yeu_cau("THU_HOI")
+        self.xu_ly()
+        kq = self.ket_qua(id_)
+        self.assertTrue(kq["thanh_cong"], kq)
+        self.assertTrue(kq["thong_bao"].startswith("Đã thu hồi quyền từ xa của ketoan-01"), kq)
+        self.assertFalse(os.path.exists(self.tep("tu-xa/ketoan-01")))
+        self.assertEqual(self.log("conntrack"), [f"-D -s {IP_MAY}"])
+        self.assertTrue(self.dung_truoc_cat())                     # fail-closed: tường lửa dựng lại TRƯỚC khi cắt kết nối
+        self.assertEqual(self.trang_thai()["may"], [])
+
+    def test_xu_ly_thu_hoi_may_khong_co_luot_khong_loi(self):
+        self.tao_may()
+        id_ = self.dat_yeu_cau("THU_HOI")
+        self.xu_ly()
+        kq = self.ket_qua(id_)
+        self.assertTrue(kq["thanh_cong"], kq)
+        self.assertIn("không có lượt duyệt", kq["thong_bao"])
+
+    def test_xu_ly_xin_ghi_nhan_roi_duyet_hoac_tu_choi_xoa_yeu_cau_cho(self):
+        self.tao_may()
+        self.tao_may("kho-02")
+        a = self.dat_yeu_cau("XIN", nguoi="an", ly_do="  Đi công tác\n Hà Nội  ")
+        b = self.dat_yeu_cau("XIN", may="kho-02", nguoi="thanh", ly_do="Làm ở nhà")
+        self.xu_ly()
+        for i in (a, b):
+            kq = self.ket_qua(i)
+            self.assertTrue(kq["thanh_cong"], kq)
+            self.assertIn("chờ quản lý duyệt", kq["thong_bao"])
+        cho = json.load(open(self.tep("data/tu-xa-trang-thai/cho/ketoan-01.json"), encoding="utf-8"))
+        self.assertEqual((cho["may"], cho["nguoi"], cho["ly_do"]), ("ketoan-01", "an", "Đi công tác Hà Nội"))
+        tt = self.trang_thai()
+        self.assertEqual([(y["may"], y["nguoi"], y["ly_do"]) for y in sorted(tt["yeu_cau"], key=lambda y: y["may"])],
+                         [("ketoan-01", "an", "Đi công tác Hà Nội"), ("kho-02", "thanh", "Làm ở nhà")])
+        self.assertEqual(self.log("tuong-lua"), [])                # xin chưa mở gì
+        self.assertFalse(os.path.exists(self.tep("tu-xa/ketoan-01")))
+        # duyệt xong thì yêu cầu chờ của máy đó biến mất; từ chối cũng vậy
+        self.dat_yeu_cau("DUYET", ngay=14)
+        c = self.dat_yeu_cau("TU_CHOI", may="kho-02", ly_do="Chưa có lệnh công tác")
+        self.xu_ly()
+        self.assertTrue(self.ket_qua(c)["thanh_cong"])
+        self.assertFalse(os.path.exists(self.tep("data/tu-xa-trang-thai/cho/ketoan-01.json")))
+        self.assertFalse(os.path.exists(self.tep("data/tu-xa-trang-thai/cho/kho-02.json")))
+        tt = self.trang_thai()
+        self.assertEqual((tt["yeu_cau"], [m["ten"] for m in tt["may"]]), ([], ["ketoan-01"]))
+
+    def test_xu_ly_tu_choi_khi_khong_co_yeu_cau_cho_bao_loi(self):
+        self.tao_may()
+        id_ = self.dat_yeu_cau("TU_CHOI")
+        self.xu_ly()
+        kq = self.ket_qua(id_)
+        self.assertFalse(kq["thanh_cong"])
+        self.assertIn("không có yêu cầu đang chờ", kq["thong_bao"])
+
+    def test_xu_ly_tep_sai_khong_thuc_thi_gi_ca(self):
+        """Tên máy lạ, hành động lạ, số ngày ngoài 1..365, JSON hỏng, ký tự shell: kết quả lỗi, không lượt, không tường lửa, không chạy lệnh."""
+        self.tao_may()
+        dau = self.tep("pwned")
+        loi = {}
+        loi["may_la"] = self.dat_yeu_cau("DUYET", may="may-chua-cap")
+        loi["may_shell"] = self.dat_yeu_cau("DUYET", may="ketoan-01; touch " + dau)
+        loi["may_lenh"] = self.dat_yeu_cau("THU_HOI", may="$(touch " + dau + ")")
+        loi["may_backtick"] = self.dat_yeu_cau("DUYET", may="`touch " + dau + "`")
+        loi["may_hoa"] = self.dat_yeu_cau("DUYET", may="Ketoan-01")
+        loi["may_xuong_dong"] = self.dat_yeu_cau("DUYET", may="ketoan-01\nketoan-01")
+        loi["may_ds"] = self.dat_yeu_cau("DUYET", may=["ketoan-01"])
+        loi["hd_la"] = self.dat_yeu_cau("XOA")
+        loi["hd_thuong"] = self.dat_yeu_cau("duyet")
+        loi["hd_shell"] = self.dat_yeu_cau("DUYET; touch " + dau)
+        loi["hd_ds"] = self.dat_yeu_cau(["DUYET"])
+        loi["hd_thieu"] = self.dat_yeu_cau(None)
+        for ten, ngay in (("ngay_0", 0), ("ngay_366", 366), ("ngay_am", -1), ("ngay_chuoi", "14"), ("ngay_thuc", 14.5),
+                          ("ngay_bool", True), ("ngay_shell", "14; touch " + dau), ("ngay_null", None), ("ngay_ds", [14])):
+            loi[ten] = self.dat_yeu_cau("DUYET", ngay=ngay)
+        loi["nguoi_shell"] = self.dat_yeu_cau("DUYET", nguoi="binh; touch " + dau)
+        loi["nguoi_lenh"] = self.dat_yeu_cau("DUYET", nguoi="$(touch " + dau + ")")
+        loi["nguoi_thieu"] = self.dat_yeu_cau("DUYET", nguoi=None)
+        loi["nguoi_dai"] = self.dat_yeu_cau("DUYET", nguoi="a" * 65)
+        loi["xin_khong_ly_do"] = self.dat_yeu_cau("XIN", ly_do="  \n ")
+        loi["xin_ly_do_ds"] = self.dat_yeu_cau("XIN", ly_do=["x"])
+        loi["json_hong"] = self.dat_yeu_cau(ghi_de="{hỏng")
+        loi["json_ds"] = self.dat_yeu_cau(ghi_de='["DUYET"]')
+        loi["json_rong"] = self.dat_yeu_cau(ghi_de="")
+        loi["json_lon"] = self.dat_yeu_cau(ghi_de=json.dumps({"x": "y" * 5000}))
+        loi["json_long_sau"] = self.dat_yeu_cau(ghi_de="[" * 100000)
+        loi["khac_id"] = self.dat_yeu_cau("DUYET", id_="a" * 32, **{"id": "b" * 32})
+        self.xu_ly()
+        for ten, id_ in loi.items():
+            kq = self.ket_qua(id_)
+            self.assertIsNotNone(kq, ten)
+            self.assertFalse(kq["thanh_cong"], ten)
+            self.assertTrue(kq["thong_bao"], ten)
+            self.assertNotIn("touch", kq["thong_bao"], ten)              # không lặp lại chuỗi người dùng gửi lên
+        self.assertFalse(os.path.exists(dau))
+        self.assertEqual(self.luot_con_lai(), [])
+        self.assertEqual(self.log("tuong-lua"), [])
+        self.assertEqual(self.log("conntrack"), [])
+        self.assertEqual(os.listdir(self.tep("data/tu-xa-trang-thai/cho")), [])
+
+    def test_xu_ly_bo_qua_tep_la_va_lien_ket_mem(self):
+        self.tao_may()
+        thu_muc = self.tep("data/tu-xa-yeu-cau")
+        os.makedirs(thu_muc, exist_ok=True)
+        open(os.path.join(thu_muc, "khong-phai-id.json"), "w").write("{}")
+        open(os.path.join(thu_muc, "A" * 32 + ".json"), "w").write("{}")
+        id_ = "c" * 32
+        os.symlink("/etc/passwd", os.path.join(thu_muc, f"{id_}.json"))
+        self.xu_ly()
+        self.assertEqual(sorted(x for x in os.listdir(thu_muc) if x.endswith(".ket-qua.json")), [])
+        self.assertEqual(self.luot_con_lai(), [])
+
+    def test_xu_ly_loi_tu_lenh_duyet_thanh_ket_qua_loi_va_yeu_cau_khac_van_chay(self):
+        self.tao_may("may-trong", nb=nb_status())                        # NetBird không có thiết bị tên may-trong
+        self.tao_may()
+        json.dump(NB_STATUS, open(self.tep("sim/nb-status.json"), "w"))
+        loi = self.dat_yeu_cau("DUYET", may="may-trong")
+        tot = self.dat_yeu_cau("DUYET", may="ketoan-01")
+        self.xu_ly()
+        kq = self.ket_qua(loi)
+        self.assertFalse(kq["thanh_cong"])
+        self.assertIn("Không tìm thấy đúng MỘT thiết bị tên may-trong", kq["thong_bao"])
+        self.assertNotIn("LỖI", kq["thong_bao"])
+        self.assertTrue(self.ket_qua(tot)["thanh_cong"])
+        self.assertEqual(self.luot_con_lai(), ["ketoan-01"])
+
+    def test_xu_ly_chay_lai_khong_xu_ly_lai_yeu_cau_da_co_ket_qua(self):
+        self.tao_may()
+        id_ = self.dat_yeu_cau("DUYET")
+        self.xu_ly()
+        luc = os.stat(self.tep("data/tu-xa-yeu-cau", f"{id_}.ket-qua.json")).st_mtime_ns
+        self.dat_luot("ketoan-01", IP_MAY, het_han=1)   # nếu bị xử lý lại thì lượt này bị ghi đè
+        self.xu_ly()
+        self.assertEqual(os.stat(self.tep("data/tu-xa-yeu-cau", f"{id_}.ket-qua.json")).st_mtime_ns, luc)
+        self.assertIn("HET_HAN=1\n", open(self.tep("tu-xa/ketoan-01"), encoding="utf-8").read())
+
+    def test_trang_thai_xuat_cho_web(self):
+        self.tao_may()
+        self.tao_may("kho-02")
+        self.tao_may("ban-hang-03")
+        self.tao_may("ngoai-04")
+        self.tao_may("ngu-05")
+        json.dump(nb_status(may_nb("ketoan-01"), may_nb("kho-02", "100.92.1.8", status="Idle"),
+                            may_nb("ngoai-04", "100.92.1.10", status="Disconnected")), open(self.tep("sim/nb-status.json"), "w"))
+        gio = int(time.time())
+        self.dat_luot("ketoan-01", IP_MAY, het_han=gio + 5 * 86400, nguoi="binh")
+        self.dat_luot("kho-02", "100.92.1.8", het_han=0, nguoi="thuy")
+        self.dat_luot("ban-hang-03", "100.92.1.9", het_han=gio - 60, nguoi="binh")      # hết hạn nhưng chưa tới lượt thu hồi
+        self.dat_luot("ngoai-04", "100.92.1.10", het_han=gio + 86400, nguoi="binh")
+        self.xu_ly()
+        tt = self.trang_thai()
+        self.assertEqual(set(tt), {"cap_nhat_luc", "netbird_ket_noi", "may", "yeu_cau"})
+        self.assertAlmostEqual(tt["cap_nhat_luc"], gio, delta=120)
+        self.assertTrue(tt["netbird_ket_noi"])
+        m = {x["ten"]: x for x in tt["may"]}
+        self.assertEqual(set(m), {"ketoan-01", "kho-02", "ban-hang-03", "ngoai-04"})
+        self.assertEqual((m["ketoan-01"]["ip"], m["ketoan-01"]["trang_thai"], m["ketoan-01"]["nguoi_duyet"]), (IP_MAY, "truc_tuyen", "binh"))
+        self.assertEqual(m["ketoan-01"]["het_han"], gio + 5 * 86400)
+        self.assertFalse(m["ketoan-01"]["qua_han"])
+        self.assertEqual((m["kho-02"]["trang_thai"], m["kho-02"]["het_han"], m["kho-02"]["qua_han"]), ("san_sang", 0, False))
+        self.assertEqual((m["ban-hang-03"]["trang_thai"], m["ban-hang-03"]["qua_han"]), ("khong_thay", True))
+        self.assertEqual(m["ngoai-04"]["trang_thai"], "ngoai_tuyen")
+        self.assertEqual([x["ten"] for x in tt["may"]], sorted(m))
+        # không chứa bí mật: chỉ tên máy, IP NetBird, hạn, người duyệt, tình trạng
+        self.assertEqual(set(tt["may"][0]), {"ten", "ip", "het_han", "duyet_luc", "nguoi_duyet", "trang_thai", "qua_han"})
+        self.assertEqual(os.stat(self.tep("data/tu-xa-trang-thai/trang-thai.json")).st_mode & 0o777, 0o640)
+
+    def test_trang_thai_khi_netbird_khong_chay_khong_doan(self):
+        self.tao_may()
+        os.remove(self.tep("sim/nb-status.json"))
+        self.dat_luot(het_han=int(time.time()) + 86400)
+        self.xu_ly()
+        tt = self.trang_thai()
+        self.assertFalse(tt["netbird_ket_noi"])
+        self.assertEqual(tt["may"][0]["trang_thai"], "khong_ro")
+
+    def test_trang_thai_chi_giu_yeu_cau_cua_may_con_duoc_cap(self):
+        self.tao_may()
+        self.dat_yeu_cau("XIN")
+        self.xu_ly()
+        self.assertEqual(len(self.trang_thai()["yeu_cau"]), 1)
+        os.makedirs(self.tep("secrets/thu-hoi"), exist_ok=True)
+        open(self.tep("secrets/thu-hoi/ketoan-01"), "w").close()      # máy bị thu hồi khỏi Box
+        self.xu_ly()
+        self.assertEqual(self.trang_thai()["yeu_cau"], [])
+
+    def test_don_tep_trao_doi_qua_1_gio_va_yeu_cau_cho_qua_14_ngay(self):
+        self.tao_may()
+        cu = self.dat_yeu_cau("DUYET")
+        self.xu_ly()
+        moi = self.dat_yeu_cau("THU_HOI")
+        thu_muc = self.tep("data/tu-xa-yeu-cau")
+        gia = time.time() - 7200
+        for duoi in ("json", "ket-qua.json"):
+            os.utime(os.path.join(thu_muc, f"{cu}.{duoi}"), (gia, gia))
+        open(os.path.join(thu_muc, f"{'d' * 32}.json.1.ab.tam"), "w").write("{")
+        os.utime(os.path.join(thu_muc, f"{'d' * 32}.json.1.ab.tam"), (gia, gia))
+        self.dat_yeu_cau("XIN")
+        self.xu_ly()
+        self.assertFalse(os.path.exists(os.path.join(thu_muc, f"{cu}.json")))
+        self.assertFalse(os.path.exists(os.path.join(thu_muc, f"{cu}.ket-qua.json")))
+        self.assertFalse(os.path.exists(os.path.join(thu_muc, f"{'d' * 32}.json.1.ab.tam")))
+        self.assertTrue(os.path.exists(os.path.join(thu_muc, f"{moi}.ket-qua.json")))   # mới xử lý: giữ cho động cơ quy trình đọc
+        cho = self.tep("data/tu-xa-trang-thai/cho/ketoan-01.json")
+        cu_14 = time.time() - 15 * 86400
+        os.utime(cho, (cu_14, cu_14))
+        self.xu_ly()
+        self.assertFalse(os.path.exists(cho))
+
+    def test_lenh_xu_ly_tu_xa_co_trong_tro_giup(self):
+        r = self.chay("khong-co-lenh-nay")
+        self.assertIn("xu-ly-tu-xa", r.stdout + r.stderr)
 
 
 def shlex_quote(s):

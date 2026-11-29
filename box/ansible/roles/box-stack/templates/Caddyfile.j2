@@ -221,6 +221,19 @@ https://{{ ten_box }}:443 {
 			reverse_proxy quy-trinh:1880
 		}
 	}
+	# Xin làm việc từ xa: MỌI người đã đăng nhập (nhân viên một lớp, nhóm khác hai lớp — luật Authelia ^/tu-xa/webhook/onebee-tu-xa-xin).
+	# Chỉ đúng một điểm nhận, thân tối đa 16 KB; duyệt, từ chối, khóa và xem trạng thái vẫn ở /quy-trinh/webhook/ (quản lý/kỹ thuật, hai lớp).
+	@tu_xa_xin path /tu-xa/webhook/onebee-tu-xa-xin
+	handle @tu_xa_xin {
+		route {
+			import onebee_sso
+			request_body {
+				max_size 16KB
+			}
+			uri strip_prefix /tu-xa
+			reverse_proxy quy-trinh:1880
+		}
+	}
 	# Trình soạn luồng: giữ nguyên đường dẫn vì Node-RED phục vụ trình soạn dưới httpAdminRoot /quy-trinh;
 	# Node-RED tự kiểm mật khẩu riêng của trình soạn (lớp hai độc lập với đăng nhập một lần).
 	handle /quy-trinh/* {
@@ -239,7 +252,7 @@ https://{{ ten_box }}:443 {
 		header Content-Type "text/plain; charset=utf-8"
 		respond "Đăng nhập một lần đang tạm tắt để sửa — ứng dụng tạm khóa, thử lại sau" 503
 	}
-	@tuyen_loi path /api/* /files/* /ai/* /quy-trinh/*
+	@tuyen_loi path /api/* /files/* /ai/* /quy-trinh/* /tu-xa/*
 	handle @tuyen_loi {
 		header Content-Type "text/plain; charset=utf-8"
 		respond "Đăng nhập một lần đang tạm tắt để sửa — dữ liệu tạm khóa, thử lại sau" 503

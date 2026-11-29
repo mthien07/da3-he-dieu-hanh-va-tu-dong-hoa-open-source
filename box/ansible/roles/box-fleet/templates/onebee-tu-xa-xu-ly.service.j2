@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
+# Quản lý bởi OneBee OS
+[Unit]
+Description=OneBee Box — thực hiện yêu cầu làm việc từ xa gửi từ Sổ điều hành (duyệt, từ chối, khóa) và xuất trạng thái máy công tác
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/onebee-box xu-ly-tu-xa

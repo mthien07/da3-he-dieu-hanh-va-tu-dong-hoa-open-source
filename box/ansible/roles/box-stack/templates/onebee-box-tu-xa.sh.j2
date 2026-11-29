@@ -249,3 +249,297 @@ cmd_tu_xa() {
   fi
   printf '%s\n' "${dong[@]}"
 }
+
+# ---- Yêu cầu làm việc từ xa từ Sổ điều hành (lệnh xu-ly-tu-xa, dịch vụ onebee-tu-xa-xu-ly gọi) ----
+# Trang Sổ điều hành → động cơ quy trình (đã kiểm danh tính qua Authelia) ghi <id>.json vào ${TU_XA_YEU_CAU_DIR}; root đọc, kiểm,
+# thực hiện rồi ghi <id>.ket-qua.json. Nội dung tệp KHÔNG được tin: chỉ đọc bằng python (json), không source, mọi trường qua regex
+# whitelist, tên máy phải là máy đã cấp; tệp sai dạng → kết quả lỗi, không chạy gì.
+# Root xuất ${TU_XA_TRANG_THAI_DIR}/trang-thai.json (máy công tác, máy đang xin) cho trang web đọc; thư mục này động cơ quy trình chỉ đọc.
+TU_XA_YEU_CAU_DIR="${DATA}/tu-xa-yeu-cau"
+TU_XA_TRANG_THAI_DIR="${DATA}/tu-xa-trang-thai"
+TU_XA_CHO_DIR="${TU_XA_TRANG_THAI_DIR}/cho"   # yêu cầu xin đang chờ duyệt, mỗi máy một tệp <tên-máy>.json; chỉ root đọc ghi
+
+# Việc phụ trợ bằng python (đọc JSON an toàn, ghi tệp nguyên tử). Danh sách máy đã cấp truyền qua biến MAY_DA_CAP (mỗi dòng một tên).
+#   doc <thư-mục> <id>             in "LOI<tab>thông báo" | "XONG<tab>thông báo" (XIN, TU_CHOI đã ghi/xóa yêu cầu chờ)
+#                                  | "LAM<tab>DUYET|THU_HOI<tab>máy<tab>ngày|-<tab>người" (shell thực hiện tiếp)
+#   ket-qua <thư-mục> <id> 1|0 <thông báo>   ghi <id>.ket-qua.json cho động cơ quy trình (thuộc uid 1000)
+#   xoa-cho <máy>                  xóa yêu cầu chờ của máy
+#   xuat <1|0> <các-dòng>          1 = NetBird đang nối; mỗi dòng: tên, IP, hết hạn, duyệt lúc, người duyệt, tình trạng — cách nhau tab; ghi trang-thai.json
+#   don                            dọn tệp trao đổi quá 1 giờ, yêu cầu chờ quá 14 ngày
+tu_xa_yc_py() {
+  TU_XA_CHO_DIR="${TU_XA_CHO_DIR}" TU_XA_TRANG_THAI_DIR="${TU_XA_TRANG_THAI_DIR}" python3 -I - "$@" <<'PY'
+import json, os, re, stat, sys, time, unicodedata
+TEN = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
+NGUOI = re.compile(r"[A-Za-z0-9._-]{1,64}")
+HEX32 = re.compile(r"[0-9a-f]{32}")
+DA_CAP = set(x for x in os.environ.get("MAY_DA_CAP", "").split("\n") if x)
+CHO = os.environ["TU_XA_CHO_DIR"]
+TRANG_THAI = os.environ["TU_XA_TRANG_THAI_DIR"]
+TINH_TRANG = {"truc_tuyen", "san_sang", "ngoai_tuyen", "khong_thay", "khong_ro"}
+GIO_DON, NGAY_CHO = 3600, 14 * 86400
+
+
+class Loi(Exception):
+    pass
+
+
+def sach(x, n):
+    # Chữ người dùng gửi lên: bỏ ký tự điều khiển, cắt ngắn
+    s = "".join(c for c in str(x) if not unicodedata.category(c).startswith("C")).strip()
+    return s[:n]
+
+
+def doc(d, ten, gioi_han):
+    # Không theo liên kết mềm, không treo ở FIFO, chỉ tệp thường, giới hạn cỡ
+    try:
+        fd = os.open(os.path.join(d, ten), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        raise Loi("Không đọc được tệp yêu cầu")
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > gioi_han:
+            raise Loi("Tệp yêu cầu sai dạng")
+        du_lieu = os.read(fd, gioi_han + 1)
+    finally:
+        os.close(fd)
+    try:
+        v = json.loads(du_lieu.decode("utf-8"))
+    except (ValueError, RecursionError):
+        raise Loi("Tệp yêu cầu sai dạng (không phải JSON)")
+    if not isinstance(v, dict):
+        raise Loi("Tệp yêu cầu sai dạng")
+    return v
+
+
+def ghi(d, ten, obj, chu, mode):
+    # Tệp tạm tạo mới (O_EXCL, không theo liên kết mềm) rồi đổi tên: người đọc không thấy tệp ghi dở
+    dich = os.path.join(d, ten)
+    tam = dich + ".tam"
+    try:
+        os.unlink(tam)
+    except FileNotFoundError:
+        pass
+    fd = os.open(tam, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        if os.geteuid() == 0:
+            os.fchown(fd, chu[0], chu[1])
+        os.fchmod(fd, mode)
+        b = (json.dumps(obj, ensure_ascii=False) + "\n").encode("utf-8")
+        while b:
+            b = b[os.write(fd, b):]
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.rename(tam, dich)
+
+
+def xu_ly(d, id_):
+    if not HEX32.fullmatch(id_):
+        raise Loi("Mã yêu cầu phải là 32 ký tự hex")
+    v = doc(d, id_ + ".json", 4096)
+    if v.get("id") != id_:
+        raise Loi("Mã yêu cầu trong tệp không khớp tên tệp")
+    hd = v.get("hanh_dong")
+    if not isinstance(hd, str) or hd not in ("XIN", "DUYET", "TU_CHOI", "THU_HOI"):
+        raise Loi("Hành động không hợp lệ (chỉ XIN, DUYET, TU_CHOI, THU_HOI)")
+    may = v.get("may")
+    if not isinstance(may, str) or not TEN.fullmatch(may):
+        raise Loi("Tên máy không hợp lệ")
+    if may not in DA_CAP:
+        raise Loi("Máy " + may + " chưa được cấp trên Box")
+    nguoi = v.get("nguoi")
+    if not isinstance(nguoi, str) or not NGUOI.fullmatch(nguoi):
+        raise Loi("Thiếu hoặc sai tên người gửi yêu cầu")
+    if hd == "DUYET":
+        ngay = v.get("ngay")
+        if isinstance(ngay, bool) or not isinstance(ngay, int) or not 1 <= ngay <= 365:
+            raise Loi("Số ngày duyệt phải từ 1 đến 365")
+        return ("LAM", hd, may, str(ngay), nguoi)
+    if hd == "THU_HOI":
+        return ("LAM", hd, may, "-", nguoi)
+    if hd == "TU_CHOI":
+        if not xoa_cho(may):
+            raise Loi("Máy " + may + " không có yêu cầu đang chờ duyệt")
+        return ("XONG", "Đã từ chối yêu cầu làm việc từ xa của máy " + may + ".")
+    ly_do = v.get("ly_do")
+    ly_do = sach(ly_do, 300) if isinstance(ly_do, str) else ""
+    if not ly_do:
+        raise Loi("Thiếu lý do xin làm việc từ xa")
+    ghi(CHO, may + ".json", {"may": may, "nguoi": nguoi, "ly_do": ly_do, "luc": int(time.time())}, (0, 1000), 0o640)
+    return ("XONG", "Đã ghi nhận yêu cầu làm việc từ xa của máy " + may + " — chờ quản lý duyệt.")
+
+
+def xoa_cho(may):
+    try:
+        os.unlink(os.path.join(CHO, may + ".json"))
+        return True
+    except FileNotFoundError:
+        return False
+
+
+def so(x):
+    return x if isinstance(x, int) and not isinstance(x, bool) and x >= 0 else 0
+
+
+def xuat(ket_noi, dong_may):
+    bay_gio = int(time.time())
+    may = []
+    for dong in dong_may.split("\n"):
+        t = dong.split("\t")
+        if len(t) != 6 or not TEN.fullmatch(t[0]) or not t[2].isdigit() or not t[3].isdigit() or t[5] not in TINH_TRANG:
+            continue
+        het = int(t[2])
+        may.append({"ten": t[0], "ip": t[1], "het_han": het, "duyet_luc": int(t[3]), "nguoi_duyet": t[4],
+                    "trang_thai": t[5], "qua_han": het != 0 and het < bay_gio})
+    yeu_cau = []
+    try:
+        ds = os.listdir(CHO)
+    except OSError:
+        ds = []
+    for ten in ds:
+        if not ten.endswith(".json") or ten[:-5] not in DA_CAP:
+            continue
+        try:
+            v = doc(CHO, ten, 4096)
+        except Loi:
+            continue
+        if v.get("may") == ten[:-5]:
+            yeu_cau.append({"may": ten[:-5], "nguoi": sach(v.get("nguoi", ""), 64), "ly_do": sach(v.get("ly_do", ""), 300), "luc": so(v.get("luc"))})
+    may.sort(key=lambda m: m["ten"])
+    yeu_cau.sort(key=lambda y: (-y["luc"], y["may"]))
+    ghi(TRANG_THAI, "trang-thai.json", {"cap_nhat_luc": bay_gio, "netbird_ket_noi": ket_noi == "1", "may": may, "yeu_cau": yeu_cau},
+        (0, 1000), 0o640)
+
+
+def don(d):
+    bay_gio = time.time()
+    for ten in os.listdir(d):
+        if re.fullmatch(r"[0-9a-f]{32}\.(json|ket-qua\.json|json\..+\.tam)", ten):
+            try:
+                if bay_gio - os.lstat(os.path.join(d, ten)).st_mtime > GIO_DON:
+                    os.unlink(os.path.join(d, ten))
+            except OSError:
+                pass
+    try:
+        ds = os.listdir(CHO)
+    except OSError:
+        return
+    for ten in ds:
+        try:
+            if bay_gio - os.lstat(os.path.join(CHO, ten)).st_mtime > NGAY_CHO:
+                os.unlink(os.path.join(CHO, ten))
+        except OSError:
+            pass
+
+
+try:
+    viec = sys.argv[1]
+    if viec == "doc":
+        try:
+            print("\t".join(xu_ly(sys.argv[2], sys.argv[3])))
+        except Loi as e:
+            print("LOI\t" + str(e))
+    elif viec == "ket-qua":
+        ghi(sys.argv[2], sys.argv[3] + ".ket-qua.json", {"id": sys.argv[3], "thanh_cong": sys.argv[4] == "1",
+            "thong_bao": sach(sys.argv[5], 600), "luc": int(time.time())}, (1000, 1000), 0o640)
+    elif viec == "xoa-cho":
+        if TEN.fullmatch(sys.argv[2]):
+            xoa_cho(sys.argv[2])
+    elif viec == "xuat":
+        xuat(sys.argv[2], sys.argv[3])
+    elif viec == "don":
+        don(sys.argv[2])
+except OSError as e:
+    sys.exit("LỖI: " + str(e))
+PY
+}
+
+# Xuất trang-thai.json: các máy công tác (từ ${TU_XA_DIR}), tình trạng trong NetBird, các yêu cầu xin đang chờ
+tu_xa_xuat_trang_thai() {
+  local f ten kq ip het luc nguoi mo_ta tt nb=0 cac_dong=""
+  install -d -m 0750 -o root -g 1000 "${TU_XA_TRANG_THAI_DIR}"
+  install -d -m 0700 -o root -g root "${TU_XA_CHO_DIR}"
+  netbird_doc ket-noi && nb=1 || true
+  for f in "${TU_XA_DIR}"/*; do
+    [[ -f "${f}" ]] || continue
+    ten="$(basename "${f}")"
+    kq="$(doc_luot_tu_xa "${ten}" 2>/dev/null)" || continue
+    read -r ip het luc nguoi <<<"${kq}"
+    tt=khong_ro
+    if [[ ${nb} -eq 1 ]]; then
+      mo_ta="$(thong_tin_thiet_bi "${ip}")"
+      case "${mo_ta}" in
+        "đang trực tuyến"*) tt=truc_tuyen ;;
+        "sẵn sàng"*) tt=san_sang ;;
+        "") tt=khong_thay ;;
+        *) tt=ngoai_tuyen ;;
+      esac
+    fi
+    cac_dong+="$(printf '%s\t%s\t%s\t%s\t%s\t%s' "${ten}" "${ip}" "${het}" "${luc}" "${nguoi}" "${tt}")"$'\n'
+  done
+  MAY_DA_CAP="$(may_da_cap)" tu_xa_yc_py xuat "${nb}" "${cac_dong}"
+}
+
+# Thực hiện hành động đã kiểm của một yêu cầu (chạy trong subshell có set -e: die chỉ dừng yêu cầu này)
+tu_xa_thuc_hien() {
+  local loai="$1" may="$2" ngay="$3" nguoi="$4"
+  case "${loai}" in
+    DUYET)
+      SUDO_USER="${nguoi}" cmd_duyet_tu_xa "${may}" --ngay "${ngay}" --dong-y
+      tu_xa_yc_py xoa-cho "${may}"
+      ;;
+    THU_HOI) cmd_thu_hoi_tu_xa "${may}" ;;
+    *) die "Hành động ${loai} không được hỗ trợ" ;;
+  esac
+}
+
+xu_ly_mot_tu_xa() {
+  local id="$1" kq tt loai may ngay nguoi ra st ok=0 thong_bao
+  kq="$(MAY_DA_CAP="$(may_da_cap)" tu_xa_yc_py doc "${TU_XA_YEU_CAU_DIR}" "${id}")" || kq=$'LOI\tKhông đọc được yêu cầu'
+  IFS=$'\t' read -r tt loai may ngay nguoi <<<"${kq}"
+  case "${tt}" in
+    XONG) ok=1; thong_bao="${loai}"; logger -t onebee-tu-xa "yêu cầu làm việc từ xa ${id}: ${thong_bao}" 2>/dev/null || true ;;
+    LAM)
+      set +e
+      ra="$(set -e; tu_xa_thuc_hien "${loai}" "${may}" "${ngay}" "${nguoi}" 2>&1)"
+      st=$?
+      set -e
+      if [[ ${st} -eq 0 ]]; then
+        ok=1
+        thong_bao="$(grep -m1 -E '^(Đã|Máy) ' <<<"${ra}" || true)"
+        [[ -n "${thong_bao}" ]] || thong_bao="Đã thực hiện."
+        if [[ "${ra}" == *"chưa nhận được cấu hình"* ]]; then
+          thong_bao+=" Máy chưa nhận được cấu hình từ Box (đang ở ngoài văn phòng hoặc đang tắt) — cần kích hoạt bằng mã ngay trên máy trạm."
+        fi
+      else
+        thong_bao="$(sed -n 's/^LỖI: //p' <<<"${ra}" | head -n 1)"
+        [[ -n "${thong_bao}" ]] || thong_bao="Box không thực hiện được — quản trị xem: sudo journalctl -u onebee-tu-xa-xu-ly"
+        warn "Yêu cầu làm việc từ xa ${id} KHÔNG thực hiện: ${thong_bao}"
+      fi
+      ;;
+    *) thong_bao="${loai:-Yêu cầu không hợp lệ}"; warn "Yêu cầu làm việc từ xa ${id} bị từ chối: ${thong_bao}" ;;
+  esac
+  # Xuất trạng thái TRƯỚC khi ghi kết quả: trang web nhận kết quả xong là tải lại bảng, phải thấy ngay thay đổi vừa làm
+  tu_xa_xuat_trang_thai || warn "Chưa xuất được trạng thái làm việc từ xa cho trang web"
+  tu_xa_yc_py ket-qua "${TU_XA_YEU_CAU_DIR}" "${id}" "${ok}" "${thong_bao}"
+}
+
+# Xử lý mọi yêu cầu chưa có kết quả, dọn tệp cũ, xuất trạng thái mới cho trang web
+xu_ly_tu_xa() {
+  local f id da_xu_ly=0
+  install -d -m 0700 -o 1000 -g 1000 "${TU_XA_YEU_CAU_DIR}"
+  install -d -m 0750 -o root -g 1000 "${TU_XA_TRANG_THAI_DIR}"
+  install -d -m 0700 -o root -g root "${TU_XA_CHO_DIR}"
+  exec 7>/run/onebee-box-tu-xa-xu-ly.lock
+  flock -w 120 7 || die "Đang có lần xử lý yêu cầu làm việc từ xa khác chạy quá 2 phút — thử lại sau"
+  for f in "${TU_XA_YEU_CAU_DIR}"/*.json; do
+    [[ -f "${f}" && ! -L "${f}" ]] || continue
+    id="$(basename "${f}" .json)"
+    [[ "${id}" =~ ^[0-9a-f]{32}$ ]] || continue
+    [[ ! -e "${TU_XA_YEU_CAU_DIR}/${id}.ket-qua.json" && ! -L "${TU_XA_YEU_CAU_DIR}/${id}.ket-qua.json" ]] || continue
+    xu_ly_mot_tu_xa "${id}"
+    da_xu_ly=1
+  done
+  tu_xa_yc_py don "${TU_XA_YEU_CAU_DIR}"
+  [[ ${da_xu_ly} -eq 1 ]] || tu_xa_xuat_trang_thai   # đã xuất sau từng yêu cầu thì không xuất lại
+}

@@ -26,6 +26,7 @@ TRANG = os.path.join(STACK, "templates/so-dieu-hanh.html.j2")
 CSS = os.path.join(STACK, "files/so-dieu-hanh.css")
 JS = os.path.join(STACK, "files/so-dieu-hanh.js")
 JS_KHO = os.path.join(STACK, "files/so-dieu-hanh-kho.js")
+JS_TU_XA = os.path.join(STACK, "files/so-dieu-hanh-tu-xa.js")
 MUC_MENU = os.path.join(ROOT, "desktop/ansible/roles/quan-ly-tap-trung/tasks/muc-menu.yml")
 NODE = shutil.which("node")
 
@@ -69,12 +70,13 @@ class TrangTinh(unittest.TestCase):
     def setUpClass(cls):
         cls.html, cls.css, cls.js = render(TRANG), doc(CSS), doc(JS)
         cls.js_kho = doc(JS_KHO)
+        cls.js_tu_xa = doc(JS_TU_XA)
         cls.tat_ca = {"so-dieu-hanh.html": cls.html, "so-dieu-hanh.css": cls.css, "so-dieu-hanh.js": cls.js,
-                      "so-dieu-hanh-kho.js": cls.js_kho}
+                      "so-dieu-hanh-kho.js": cls.js_kho, "so-dieu-hanh-tu-xa.js": cls.js_tu_xa}
 
     def test_moi_tep_duoi_40kb(self):
         tong = sum(len(t.encode("utf-8")) for t in self.tat_ca.values())
-        self.assertLess(tong, 80 * 1024, f"cả trang (HTML + CSS + JS) {tong} byte")
+        self.assertLess(tong, 100 * 1024, f"cả trang (HTML + CSS + JS) {tong} byte")
         for ten, noi_dung in self.tat_ca.items():
             self.assertLess(len(noi_dung.encode("utf-8")), 40 * 1024, f"{ten} {len(noi_dung.encode('utf-8'))} byte")
 
@@ -95,8 +97,9 @@ class TrangTinh(unittest.TestCase):
         h = self.html
         self.assertIn('<script src="/so-dieu-hanh/so-dieu-hanh.js"></script>', h)
         self.assertIn('<script src="/so-dieu-hanh/so-dieu-hanh-kho.js"></script>', h)
+        self.assertIn('<script src="/so-dieu-hanh/so-dieu-hanh-tu-xa.js"></script>', h)
         self.assertIn('<link rel="stylesheet" href="/so-dieu-hanh/so-dieu-hanh.css">', h)
-        self.assertEqual(len(re.findall(r"<script\b", h)), 2)
+        self.assertEqual(len(re.findall(r"<script\b", h)), 3)
         self.assertIsNone(re.search(r"<script(?![^>]*\bsrc=)[^>]*>", h), "script nhúng")
         self.assertNotRegex(h, r"<style\b")
         self.assertNotRegex(h, r"""\sstyle\s*=""")
@@ -128,6 +131,25 @@ class TrangTinh(unittest.TestCase):
             self.assertNotIn(cam, self.js)
         self.assertIn("CHU_KY_TAI_MAY_MS = 10000", self.js)
 
+    def test_khu_lam_viec_tu_xa_cho_moi_nguoi_va_bang_quan_ly_trong_khu_m(self):
+        h = self.html
+        # Nhân viên thường không thấy khu [M]: có khu riêng, không ẩn, chỉ có form xin cho máy của mình
+        self.assertRegex(h, r'<button [^>]*data-khu="khu-x"[^>]*id="nut-khu-x"[^>]*>Làm việc từ xa</button>')
+        self.assertNotRegex(h, r'data-khu="khu-x"[^>]*hidden')
+        khu_x = h[h.index('<section id="khu-x"'):h.index("</section>", h.index('<section id="khu-x"'))]
+        for id_ in ("form-tu-xa", "tx-may", "tx-ly-do", "tx-gui", "tx-xin-kq"):
+            self.assertIn(f'id="{id_}"', khu_x)
+        self.assertNotIn("tx-quan-ly", khu_x)
+        # Bảng quản lý nằm trong khu [M] (chỉ quản lý/kỹ thuật thấy), kèm chỗ trống cho Mã kích hoạt từ xa
+        khu_m = h[h.index('<section id="khu-m"'):h.index("</section>", h.index('<section id="khu-m"'))]
+        for id_ in ("tx-quan-ly", "tx-bang-may", "tx-bang-xin", "tx-ma-kich-hoat", "tx-kq", "tx-loi"):
+            self.assertIn(f'id="{id_}"', khu_m)
+        for cot in ("IP NetBird", "Tình trạng", "Hạn", "Người duyệt", "Người xin", "Lý do"):
+            self.assertIn(f"<th>{cot}</th>", khu_m)
+        self.assertRegex(khu_m, r'id="tx-ma-kich-hoat"[^>]*>Mã kích hoạt từ xa: sẽ hiện ở đây khi Box được cấu hình NetBird API')
+        self.assertNotRegex(khu_m, r'id="tx-ma-kich-hoat"[^>]*>[^<]*\b\d{6}\b')   # không bịa mã
+        self.assertIn('"khu-x"', self.js)
+
     def test_tieu_de_ten_don_vi_thoat_html_va_mo_hinh_ai(self):
         h = render(TRANG, onebee_box_ten_don_vi='<script>alert("x")</script>')
         self.assertNotIn('<script>alert("x")', h)
@@ -137,14 +159,17 @@ class TrangTinh(unittest.TestCase):
         self.assertIn("<title>Sổ điều hành", render(TRANG, onebee_box_ten_don_vi=""))
 
     def test_chi_goi_dung_cac_duong_dan_da_giao_kem(self):
-        js = self.js + "\n" + self.js_kho
-        duong = set(re.findall(r"""["'](/(?:api|files|ai|quy-trinh)/[A-Za-z0-9_/.\-]*)""", js))
+        js = self.js + "\n" + self.js_kho + "\n" + self.js_tu_xa
+        duong = set(re.findall(r"""["'](/(?:api|files|ai|quy-trinh|tu-xa)/[A-Za-z0-9_/.\-]*)""", js))
         da_giao = {"/api/toi", "/api/don_hang", "/api/yeu_cau_ho_tro", "/api/khao_sat", "/api/khao_sat_tong_hop", "/api/tinh_trang_may",
                    "/api/tep_dinh_kem", "/files/", "/ai/hoi", "/ai/tom-tat", "/quy-trinh/webhook/onebee-phe-duyet",
-                   "/quy-trinh/webhook/onebee-may-xin-vao", "/quy-trinh/webhook/onebee-duyet-may", "/api/mat_hang", "/api/ton_kho", "/api/so_kho", "/api/so_nhat_ky", "/api/bang_can_doi", "/api/rpc/them_nhap_kho"}
+                   "/quy-trinh/webhook/onebee-may-xin-vao", "/quy-trinh/webhook/onebee-duyet-may", "/api/mat_hang", "/api/ton_kho", "/api/so_kho", "/api/so_nhat_ky", "/api/bang_can_doi", "/api/rpc/them_nhap_kho",
+                   "/quy-trinh/webhook/onebee-tu-xa-trang-thai", "/quy-trinh/webhook/onebee-tu-xa-quyet-dinh",
+                   "/tu-xa/webhook/onebee-tu-xa-xin"}
         self.assertEqual(duong, da_giao)
         self.assertNotIn("/ai/api/chat", js)   # dịch vụ Trợ lý chỉ mở /ai/hoi và /ai/tom-tat (Giai đoạn 3)
-        self.assertNotIn("/webhook/", re.sub(r"/quy-trinh/webhook/", "", js))   # không gọi webhook không qua /quy-trinh/
+        # không gọi webhook không qua /quy-trinh/ (duyệt, khóa, xem) hoặc /tu-xa/ (một điểm xin duy nhất)
+        self.assertNotIn("/webhook/", re.sub(r"/(quy-trinh|tu-xa)/webhook/", "", js))
         self.assertNotIn(":5678", js)
         self.assertNotIn(":3000", js)
 
@@ -430,6 +455,237 @@ const kq = {};
         self.assertEqual(self.kq["nhan"], ["Lỗi: x", "Chờ duyệt", "Không rõ"])
 
 
+@unittest.skipUnless(NODE, "cần node")
+class KhuLamViecTuXa(unittest.TestCase):
+    """Chạy so-dieu-hanh.js + so-dieu-hanh-tu-xa.js THẬT bằng DOM giả: bảng máy công tác và máy đang xin, Duyệt / Gia hạn / Từ chối /
+    Khóa (xác nhận ngay trong trang), form xin của nhân viên, tham số ?khu=tu-xa&may=…"""
+    HARNESS = r"""
+const vm = require('vm'), fs = require('fs');
+function El(tag) {
+  const e = { tag, children: [], attrs: {}, ls: {}, hidden: false, className: '', value: '', _t: '', disabled: false };
+  e.appendChild = c => { e.children.push(c); return c; };
+  e.removeChild = c => { e.children.splice(e.children.indexOf(c), 1); };
+  Object.defineProperty(e, 'firstChild', { get: () => e.children[0] || null });
+  e.setAttribute = (k, v) => { e.attrs[k] = v; };
+  e.addEventListener = (k, f) => { e.ls[k] = f; };
+  e.contains = n => n === e || e.children.some(c => c.contains(n));
+  Object.defineProperty(e, 'textContent', { get: () => e._t + e.children.map(c => c.textContent).join('|'), set: v => { e._t = String(v); e.children = []; } });
+  return e;
+}
+const ids = {};
+['tx-quan-ly', 'tx-bang-may', 'tx-bang-xin', 'tx-chua-co-so-lieu', 'tx-netbird-ngat', 'tx-cap-nhat', 'tx-kq', 'tx-loi', 'tx-may', 'tx-ly-do',
+ 'tx-gui', 'tx-xin-kq', 'form-tu-xa', 'ht-may', 'khu-x', 'khu-m', 'khu-h'].forEach(i => { ids[i] = El('x'); });
+const nut = {};
+const goi = [];
+let tra = null, dl = null, ok = true, search = '';   // tra: lời đáp POST; dl: tệp trạng thái; ok = false: Box trả 409 cho POST
+const ctx = vm.createContext({
+  document: { getElementById: i => ids[i] || null, createElement: El, addEventListener() {}, hidden: false, activeElement: null,
+              querySelector: q => { const m = /data-khu="([^"]+)"/.exec(q); return m ? (nut[m[1]] || (nut[m[1]] = El('button'))) : null; },
+              querySelectorAll: () => [] },
+  window: { get location() { return { search, protocol: 'https:', hostname: 'box' }; } }, URLSearchParams, console, setTimeout, setInterval, clearInterval,
+  fetch: (url, o) => { goi.push({ url, method: o.method, body: o.body ? JSON.parse(o.body) : null });
+    const doc = o.method === 'POST'; const t = doc ? tra : dl;
+    return Promise.resolve({ ok: doc ? ok : true, status: doc && !ok ? 409 : 200, text: () => Promise.resolve(JSON.stringify(t)) }); },
+});
+for (const f of process.argv.slice(1)) vm.runInContext(fs.readFileSync(f, 'utf8'), ctx);
+const chay = b => vm.runInContext(b, ctx);
+const doi = () => new Promise(r => setTimeout(r, 30));
+const may = () => ids['tx-bang-may'].children.map(tr => tr.children.map(td => td.textContent));
+const xin = () => ids['tx-bang-xin'].children.map(tr => tr.children.map(td => td.textContent));
+const giay = () => Math.floor(Date.now() / 1000);
+const M = (ten, them) => Object.assign({ ten, ip: '100.92.1.7', het_han: giay() + 13 * 86400 + 3600, duyet_luc: giay(), nguoi_duyet: 'binh', qua_han: false, trang_thai: 'truc_tuyen' }, them);
+const DL = (m, y, them) => Object.assign({ co_so_lieu: true, cap_nhat_luc: giay(), netbird_ket_noi: true, may: m, yeu_cau: y }, them);
+const post = () => goi.filter(g => g.method === 'POST');
+const kq = {};
+(async () => {
+  kq.conLai = chay("[conLaiTuXa(0, Date.now()), conLaiTuXa(1, Date.now()), conLaiTuXa(Date.now() / 1000 + 43200, Date.now()), " +
+    "conLaiTuXa(Date.now() / 1000 + 13.2 * 86400, Date.now()), conLaiTuXa(-5, Date.now()), conLaiTuXa('x', Date.now())]");
+  kq.tenHopLe = chay("['ketoan-01', 'a', 'Ab', 'a b', '-a', 'a;b', '', null, 'x'.repeat(33), 'x'.repeat(32)].map(tenMayHopLe)");
+  kq.nhan = chay("['truc_tuyen', 'san_sang', 'ngoai_tuyen', 'khong_thay', 'khong_ro', 'la'].map(nhanTinhTrangTuXa)");
+  // người thường chọn khu Máy trạm: không tải gì
+  chay("HOSO.vai_tro = 'nhan_vien'; khiChonKhuTuXa('khu-m')"); await doi();
+  kq.nhanVienGoi = goi.length;
+  // quản lý
+  dl = DL([M('ketoan-01'), M('kho-02', { trang_thai: 'ngoai_tuyen', het_han: 0, ip: '100.92.1.8' }), M('qua-han', { het_han: giay() - 5, qua_han: true, trang_thai: 'khong_thay' })],
+           [{ may: 'ban-hang-03', nguoi: 'an', ly_do: 'Đi công tác Hà Nội', luc: 1700000000 }]);
+  chay("HOSO.vai_tro = 'quan_ly'; khiChonKhuTuXa('khu-m')"); await doi();
+  chay("khiChonKhuTuXa('khu-h')");   // rời khu: dừng đồng hồ
+  kq.url = goi[0].url;
+  kq.may = may().map(r => r.slice(0, 5));
+  kq.thaoTacMay = may()[0][5];
+  kq.xin = xin().map(r => [r[0], r[1], r[2], r[3].length > 1, r[4]]);
+  kq.capNhat = ids['tx-cap-nhat'].textContent.startsWith('Trạng thái Box xuất lúc');
+  kq.canhBao = [ids['tx-chua-co-so-lieu'].hidden, ids['tx-netbird-ngat'].hidden];
+  // Gia hạn: mặc định 14, đổi sang 30 thì gửi 30
+  const hang0 = () => ids['tx-bang-may'].children[0].children[5].children[0];
+  const chon = hang0().children[0];
+  kq.chonNgay = [chon.children.map(o => o.value), chon.value];
+  tra = { ok: true, id: 'x', thong_bao: 'Đã duyệt máy ketoan-01 qua NetBird.' };
+  hang0().children[1].ls.click(); await doi();
+  const chon30 = hang0().children[0]; chon30.value = '30'; chon30.ls.change();
+  hang0().children[1].ls.click(); await doi();
+  kq.giaHan = post().map(p => ({ url: p.url, body: p.body }));
+  kq.thongBaoGiaHan = [ids['tx-kq'].textContent, ids['tx-kq'].className];
+  // Khóa: bấm lần đầu chỉ hỏi lại, không gửi gì; Giữ lại → quay về; Khóa ngay → gửi THU_HOI
+  dl = DL([M('ketoan-01')], []);
+  await chay("taiTuXa(true)");
+  const truoc = post().length;
+  hang0().children[2].ls.click();
+  kq.hoiKhoa = { gui: post().length - truoc, chu: ids['tx-bang-may'].children[0].children[5].textContent };
+  hang0().children[2].ls.click();   // nút "Giữ lại"
+  kq.giuLai = ids['tx-bang-may'].children[0].children[5].textContent;
+  hang0().children[2].ls.click();   // lại hỏi
+  tra = { ok: true, id: 'y', thong_bao: 'Đã thu hồi quyền từ xa của ketoan-01' };
+  hang0().children[1].ls.click(); await doi();   // nút "Khóa ngay"
+  kq.khoa = post().slice(truoc).map(p => p.body);
+  kq.sauKhoa = ids['tx-bang-may'].children[0].children[5].textContent;
+  // Duyệt / Từ chối máy đang xin
+  dl = DL([], [{ may: 'ban-hang-03', nguoi: 'an', ly_do: 'Đi công tác', luc: 1700000000 }]);
+  await chay("taiTuXa(true)");
+  const tx = () => ids['tx-bang-xin'].children[0].children[4];
+  const n0 = post().length;
+  tra = { ok: true, id: 'z', thong_bao: 'ok' };
+  tx().children[0].children[1].ls.click(); await doi();                   // Duyệt (14 ngày)
+  dl = DL([], [{ may: 'ban-hang-03', nguoi: 'an', ly_do: 'Đi công tác', luc: 1700000000 }]);
+  await chay("taiTuXa(true)");
+  const oLy = tx().children[1].children[0]; oLy.value = '  Chưa có lệnh công tác  '; oLy.ls.input();
+  tra = { ok: true, id: 'z', thong_bao: 'ok' };
+  tx().children[1].children[1].ls.click(); await doi();                   // Từ chối
+  kq.xinQuyetDinh = post().slice(n0).map(p => p.body);
+  // Box từ chối (409): lời báo của Box hiện màu lỗi; bảng vẫn tải lại
+  ok = false; tra = { ok: false, loi: 'Không tìm thấy đúng MỘT thiết bị tên ketoan-01 trong mạng NetBird' };
+  tx().children[0].children[1].ls.click(); await doi();
+  ok = true;
+  kq.loiBox = [ids['tx-kq'].textContent, ids['tx-kq'].className];
+  // tự tải lại bị bỏ qua khi đang gõ trong khu này
+  dl = DL([], []);
+  const nGet = goi.length;
+  ctx.document.activeElement = ids['tx-quan-ly']; ids['tx-quan-ly'].children.push(El('input')); ctx.document.activeElement = ids['tx-quan-ly'].children[0];
+  await chay("taiTuXa(false)");
+  kq.boQuaKhiGo = goi.length === nGet;
+  ctx.document.activeElement = null;
+  // chưa có dữ liệu / NetBird chưa nối
+  dl = { co_so_lieu: false, cap_nhat_luc: 0, netbird_ket_noi: false, may: [], yeu_cau: [] };
+  await chay("taiTuXa(true)");
+  kq.chuaCoSoLieu = [ids['tx-chua-co-so-lieu'].hidden, ids['tx-netbird-ngat'].hidden, may(), xin()];
+  dl = DL([], [], { netbird_ket_noi: false });
+  await chay("taiTuXa(true)");
+  kq.netbirdNgat = [ids['tx-chua-co-so-lieu'].hidden, ids['tx-netbird-ngat'].hidden];
+  // form xin của nhân viên
+  const gui = (m, ly) => { ids['tx-may'].value = m; ids['tx-ly-do'].value = ly; const n = goi.length;
+    chay("guiXinTuXa({preventDefault() {}})"); return n; };
+  let n1 = gui('Ke Toan', 'đi công tác'); await doi();
+  kq.xinSaiTen = [goi.length - n1, ids['tx-xin-kq'].className, ids['tx-xin-kq'].textContent.startsWith('Tên máy chưa đúng')];
+  n1 = gui('ketoan-01', 'ab'); await doi();
+  kq.xinLyDoNgan = [goi.length - n1, ids['tx-xin-kq'].className];
+  tra = { ok: true, id: 'w', thong_bao: 'Đã ghi nhận yêu cầu làm việc từ xa của máy ketoan-01 — chờ quản lý duyệt.' };
+  n1 = gui('ketoan-01', '  Đi công tác Hà Nội 3 ngày '); await doi();
+  kq.xinHopLe = [goi.length - n1, goi[goi.length - 1].url, goi[goi.length - 1].body, ids['tx-xin-kq'].className, ids['tx-xin-kq'].textContent, ids['tx-gui'].disabled, ids['tx-ly-do'].value];
+  ok = false; tra = { ok: false, loi: 'Máy "zzz" chưa được cấp trên Box — kiểm tra lại tên máy' };
+  gui('zzz', 'đi công tác'); await doi(); ok = true;
+  kq.xinLoiBox = [ids['tx-xin-kq'].className, ids['tx-xin-kq'].textContent, ids['tx-gui'].disabled];
+  // địa chỉ ?khu=tu-xa&may=...
+  const thuDiaChi = s => { search = s; ids['tx-may'].value = ''; ids['khu-x'].className = ''; nut['khu-x'] && (nut['khu-x'].attrs = {});
+    const r = chay('khoiDongTuXa()'); return [r, ids['tx-may'].value, ids['khu-x'].className, ids['ht-may'].value]; };
+  kq.diaChi = {
+    day_du: thuDiaChi('?khu=tu-xa&may=ketoan-01'),
+    chiCoMay: thuDiaChi('?may=ketoan-01'),
+    chiCoKhu: thuDiaChi('?khu=tu-xa'),
+    khuKhac: thuDiaChi('?khu=khac&may=ketoan-01'),
+    tenXau: [thuDiaChi('?khu=tu-xa&may=' + encodeURIComponent('<img src=x onerror=alert(1)>')), thuDiaChi('?khu=tu-xa&may=KeToan'), thuDiaChi('?khu=tu-xa&may=' + 'a'.repeat(33))],
+  };
+  search = '?khu=tu-xa&may=ketoan-01'; ids['ht-may'].value = '';
+  kq.hoTroKhongBiDien = [chay('dienSanTuDiaChi()'), ids['ht-may'].value];
+  search = '?may=ketoan-01';
+  kq.hoTroCu = [chay('dienSanTuDiaChi()'), ids['ht-may'].value];
+  kq.tenKhu = chay('TEN_KHU');
+  console.log(JSON.stringify(kq));
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+
+    @classmethod
+    def setUpClass(cls):
+        r = subprocess.run([NODE, "-e", cls.HARNESS, JS, JS_TU_XA], capture_output=True, text=True, timeout=60)
+        assert r.returncode == 0, r.stderr
+        cls.kq = json.loads(r.stdout)
+
+    def test_con_lai_ten_may_va_nhan(self):
+        k = self.kq
+        self.assertEqual(k["conLai"], ["Không hạn", "Đã quá hạn", "Còn dưới 1 ngày", "Còn 14 ngày", "—", "—"])
+        self.assertEqual(k["tenHopLe"], [True, True, False, False, False, False, False, False, False, True])
+        self.assertEqual(k["nhan"], ["Đang trực tuyến", "Sẵn sàng (chưa có lưu lượng)", "Ngoại tuyến", "Chưa thấy trong mạng NetBird",
+                                     "Chưa rõ (Box chưa nối NetBird)", "Chưa rõ"])
+
+    def test_chi_quan_ly_ky_thuat_tai_trang_thai(self):
+        self.assertEqual(self.kq["nhanVienGoi"], 0)
+        self.assertEqual(self.kq["url"], "/quy-trinh/webhook/onebee-tu-xa-trang-thai")
+        self.assertEqual(self.kq["tenKhu"][-1], "khu-x")
+
+    def test_bang_may_cong_tac_va_may_dang_xin(self):
+        k = self.kq
+        self.assertEqual(k["may"][0], ["ketoan-01", "100.92.1.7", "Đang trực tuyến", "Còn 14 ngày", "binh"])
+        self.assertEqual(k["may"][1][2:4], ["Ngoại tuyến", "Không hạn"])
+        self.assertEqual(k["may"][2][2:4], ["Chưa thấy trong mạng NetBird", "Đã quá hạn"])
+        self.assertEqual(k["thaoTacMay"], "7 ngày|14 ngày|30 ngày|Gia hạn|Khóa từ xa ngay")
+        self.assertEqual(k["xin"], [["ban-hang-03", "an", "Đi công tác Hà Nội", True, "7 ngày|14 ngày|30 ngày|Duyệt||Từ chối"]])
+        self.assertTrue(k["capNhat"])
+        self.assertEqual(k["canhBao"], [True, True])
+
+    def test_gia_han_mac_dinh_14_doi_duoc_sang_30(self):
+        k = self.kq
+        self.assertEqual(k["chonNgay"], [["7", "14", "30"], "14"])
+        url = "/quy-trinh/webhook/onebee-tu-xa-quyet-dinh"
+        self.assertEqual(k["giaHan"], [{"url": url, "body": {"may": "ketoan-01", "quyet_dinh": "DUYET", "ngay": 14}},
+                                       {"url": url, "body": {"may": "ketoan-01", "quyet_dinh": "DUYET", "ngay": 30}}])
+        self.assertEqual(k["thongBaoGiaHan"], ["Đã duyệt máy ketoan-01 qua NetBird.", "thong-bao"])
+
+    def test_khoa_ngay_xac_nhan_ngay_trong_trang_khong_dung_confirm(self):
+        k = self.kq
+        self.assertEqual(k["hoiKhoa"]["gui"], 0)                       # bấm lần đầu chỉ hỏi lại
+        self.assertIn("Khóa máy ketoan-01 ngay?", k["hoiKhoa"]["chu"])
+        self.assertTrue(k["hoiKhoa"]["chu"].endswith("Khóa ngay|Giữ lại"))
+        self.assertEqual(k["giuLai"], "7 ngày|14 ngày|30 ngày|Gia hạn|Khóa từ xa ngay")
+        self.assertEqual(k["khoa"], [{"may": "ketoan-01", "quyet_dinh": "THU_HOI"}])
+        self.assertEqual(k["sauKhoa"], "7 ngày|14 ngày|30 ngày|Gia hạn|Khóa từ xa ngay")
+        for cam in ("alert(", "confirm(", "prompt("):
+            self.assertNotIn(cam, doc(JS_TU_XA))
+
+    def test_duyet_va_tu_choi_may_dang_xin(self):
+        url = "/quy-trinh/webhook/onebee-tu-xa-quyet-dinh"
+        self.assertEqual(self.kq["xinQuyetDinh"], [{"may": "ban-hang-03", "quyet_dinh": "DUYET", "ngay": 14},
+                                                   {"may": "ban-hang-03", "quyet_dinh": "TU_CHOI", "ly_do": "Chưa có lệnh công tác"}])
+        self.assertEqual(self.kq["loiBox"], ["Không tìm thấy đúng MỘT thiết bị tên ketoan-01 trong mạng NetBird", "thong-bao loi"])
+        self.assertTrue(url)
+
+    def test_khong_mat_chu_dang_go_va_canh_bao_thieu_du_lieu(self):
+        k = self.kq
+        self.assertTrue(k["boQuaKhiGo"])
+        self.assertEqual(k["chuaCoSoLieu"], [False, True, [["Chưa có máy nào đang làm việc từ xa."]], [["Chưa có máy nào xin làm việc từ xa."]]])
+        self.assertEqual(k["netbirdNgat"], [True, False])
+
+    def test_form_xin_kiem_ten_ly_do_va_gui_dung_diem_nhan(self):
+        k = self.kq
+        self.assertEqual(k["xinSaiTen"], [0, "thong-bao loi", True])
+        self.assertEqual(k["xinLyDoNgan"], [0, "thong-bao loi"])
+        so_goi, url, than, lop, chu, tat, ly_do = k["xinHopLe"]
+        self.assertEqual((so_goi, url), (1, "/tu-xa/webhook/onebee-tu-xa-xin"))
+        self.assertEqual(than, {"may": "ketoan-01", "ly_do": "Đi công tác Hà Nội 3 ngày"})
+        self.assertEqual((lop, tat, ly_do), ("thong-bao", False, ""))
+        self.assertIn("chờ quản lý duyệt", chu)
+        self.assertEqual(k["xinLoiBox"], ["thong-bao loi", 'Máy "zzz" chưa được cấp trên Box — kiểm tra lại tên máy', False])
+
+    def test_tham_so_khu_tu_xa_mo_dung_khu_va_dien_ten_may(self):
+        d = self.kq["diaChi"]
+        self.assertEqual(d["day_du"], [True, "ketoan-01", "khu hien", ""])
+        self.assertEqual(d["chiCoMay"], [False, "", "", ""])             # không có khu=tu-xa thì để nguyên (menu hỗ trợ xử lý ?may=)
+        self.assertEqual(d["chiCoKhu"], [True, "", "khu hien", ""])
+        self.assertEqual(d["khuKhac"], [False, "", "", ""])
+        for x in d["tenXau"]:                                            # sai dạng tên máy: vẫn mở khu nhưng KHÔNG điền
+            self.assertEqual(x[:3], [True, "", "khu hien"])
+        self.assertEqual(self.kq["hoTroKhongBiDien"], [False, ""])       # ?khu=… không điền biểu mẫu hỗ trợ
+        self.assertEqual(self.kq["hoTroCu"], [True, "ketoan-01"])        # liên kết hỗ trợ cũ ?may=… vẫn như trước
+
+
 class BoCaiVaNoiTrang(unittest.TestCase):
     def test_thu_muc_trang_duoc_tao_truoc_khi_sinh_trang(self):
         with open(os.path.join(STACK, "tasks/main.yml"), encoding="utf-8") as f:
@@ -510,6 +766,23 @@ class TuyenCaddy(unittest.TestCase):
         self.assertIn("503", k)
         self.assertNotIn("file_server", k)
 
+    def test_xin_tu_xa_mot_diem_nhan_sau_forward_auth(self):
+        nd = self.caddyfile()
+        k = self.khoi(nd, "@tu_xa_xin path /tu-xa/webhook/onebee-tu-xa-xin\n\thandle @tu_xa_xin {")
+        self.assertIn("import onebee_sso", k)
+        self.assertLess(k.index("import onebee_sso"), k.index("reverse_proxy quy-trinh:1880"))
+        self.assertIn("max_size 16KB", k)
+        self.assertIn("uri strip_prefix /tu-xa", k)
+        self.assertEqual(re.findall(r"^\t@\w+ path (/tu-xa/\S*)$", nd, re.M), ["/tu-xa/webhook/onebee-tu-xa-xin"])   # chỉ một điểm nhận
+        # duyệt, từ chối, khóa, xem trạng thái đi tuyến /quy-trinh/ (Authelia hai lớp quan_ly/ky_thuat), không có đường tắt dưới /tu-xa/
+        self.assertNotIn("/tu-xa/webhook/onebee-tu-xa-quyet-dinh", nd)
+        self.assertNotIn("/tu-xa/webhook/onebee-tu-xa-trang-thai", nd)
+
+    def test_sso_tam_tat_xin_tu_xa_tra_503(self):
+        nd = self.caddyfile(onebee_sso_hieu_luc=False)
+        self.assertNotIn("@tu_xa_xin", nd)
+        self.assertIn("@tuyen_loi path /api/* /files/* /ai/* /quy-trinh/* /tu-xa/*", nd)
+
     def test_che_do_http_khong_co_ung_dung(self):
         nd = self.caddyfile(onebee_https_hieu_luc=False)
         self.assertIn("@so_dieu_hanh path /so-dieu-hanh /so-dieu-hanh/*\n\trespond @so_dieu_hanh 404", nd)
@@ -532,6 +805,25 @@ class LuatAuthelia(unittest.TestCase):
                 self.assertTrue(any(re.search(x, duong) for x in r["resources"]), duong)
             for duong in ("/so-dieu-hanh-gia/", "/x/so-dieu-hanh/", "/so-dieu-hanhx"):
                 self.assertFalse(any(re.search(x, duong) for x in r["resources"]), duong)
+
+    def test_luat_xin_tu_xa_moi_nhom_dang_nhap_duoc_chi_dung_mot_duong_dan(self):
+        cfg = yaml.safe_load(render(os.path.join(ROLES, "box-dinh-danh/templates/configuration.yml.j2")))
+        luat = [r for r in cfg["access_control"]["rules"] if any("tu-xa" in x for x in r.get("resources", []))]
+        theo_nhom = {tuple(r["subject"]): r["policy"] for r in luat}
+        self.assertEqual(theo_nhom, {("group:ky_thuat", "group:quan_ly", "group:thu_kho", "group:ke_toan"): "two_factor",
+                                     ("group:nhan_vien",): "one_factor"})
+        for r in luat:
+            self.assertEqual(r["domain"], "box.anphu.onebee.internal")
+            for duong in ("/tu-xa/webhook/onebee-tu-xa-xin", "/tu-xa/webhook/onebee-tu-xa-xin?x=1"):
+                self.assertTrue(any(re.search(x, duong) for x in r["resources"]), duong)
+            for duong in ("/tu-xa/webhook/onebee-tu-xa-quyet-dinh", "/tu-xa/webhook/onebee-tu-xa-xin2", "/tu-xa/webhook/onebee-duyet-may",
+                          "/tu-xa/", "/x/tu-xa/webhook/onebee-tu-xa-xin"):
+                self.assertFalse(any(re.search(x, duong) for x in r["resources"]), duong)
+        # duyệt và xem trạng thái vẫn nằm dưới luật /quy-trinh/ hai lớp của quan_ly/ky_thuat
+        quy_trinh = [r for r in cfg["access_control"]["rules"] if any("quy-trinh" in x for x in r.get("resources", []))]
+        self.assertEqual([(r["subject"], r["policy"]) for r in quy_trinh], [(["group:ky_thuat", "group:quan_ly"], "two_factor")])
+        for duong in ("/quy-trinh/webhook/onebee-tu-xa-quyet-dinh", "/quy-trinh/webhook/onebee-tu-xa-trang-thai"):
+            self.assertTrue(any(re.search(x, duong) for x in quy_trinh[0]["resources"]), duong)
 
 
 if __name__ == "__main__":
