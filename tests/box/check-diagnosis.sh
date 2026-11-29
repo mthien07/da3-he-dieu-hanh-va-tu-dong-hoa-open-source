@@ -3,7 +3,7 @@
 # Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
 # shellcheck disable=SC2016  # thân các lệnh giả viết trong nháy đơn: biến phải mở rộng lúc lệnh giả chạy, không phải lúc tạo
 # Kiểm thử lệnh "onebee-box chan-doan" (8 hạng mục: mạng, tài nguyên, Docker, Trợ lý AI, Samba, kho tệp, sao lưu, chứng chỉ) mà KHÔNG cần Box thật:
-# dựng các mẫu .j2 thành lệnh trong thư mục tạm, thay ping/ip/docker/systemctl/restic/mountpoint/runuser/df/tailscale bằng bản GIẢ
+# dựng các mẫu .j2 thành lệnh trong thư mục tạm, thay ping/ip/docker/systemctl/restic/mountpoint/runuser/df/netbird/ss bằng bản GIẢ
 # (trạng thái đặt bằng file trong $SIM), openssl và CA riêng của Box là THẬT (onebee-ca.sh).
 # Mỗi kịch bản: mọi dịch vụ sống → toàn [OK], mã thoát 0; tắt/làm hỏng ĐÚNG 1 thứ → đúng mục đó báo cảnh báo/lỗi, các mục khác vẫn OK.
 # Cần: bash 4+, python3 + jinja2 + pyyaml, openssl (Linux). Trên máy khác: chạy trong container Ubuntu 24.04 có các gói trên.
@@ -61,10 +61,15 @@ gia() { printf '#!/usr/bin/env bash\n%s\n' "$2" >"${T}/bin/$1"; chmod +x "${T}/b
 gia ping 'd="${!#}"; [[ -s "${SIM}/ping-${d}" ]] || { echo "3 packets transmitted, 0 received, 100% packet loss"; exit 1; }
 a="$(cat "${SIM}/ping-${d}")"; echo "3 packets transmitted, 3 received, 0% packet loss"; echo "rtt min/avg/max/mdev = ${a}/${a}/${a}/0.000 ms"'
 gia ip '[[ -s "${SIM}/gateway" ]] && echo "default via $(cat "${SIM}/gateway") dev eth0 proto dhcp src 127.0.0.1 metric 100"; exit 0'
-gia tailscale 'case "$*" in
-  *"debug prefs"*) cat "${SIM}/ts-prefs.json" 2>/dev/null || echo "{\"RunSSH\": false}"; exit 0 ;;
-esac
-[[ "$1" == status ]] || exit 2; [[ ! -e "${SIM}/tailscale-dung" ]] || { echo "Tailscale is stopped."; exit 1; }; echo "100.64.0.1 box linux -"'
+# netbird status --json: $SIM/netbird-dung = daemon không chạy (bản thật in lỗi, thoát 1); $SIM/nb-ssh = NetBird SSH server đang bật
+gia netbird '[[ "$1 $2" == "status --json" ]] || exit 2
+[[ ! -e "${SIM}/netbird-dung" ]] || { echo "Error: failed to connect to daemon" >&2; exit 1; }
+b=false; [[ ! -e "${SIM}/nb-ssh" ]] || b=true
+d=Connected; [[ ! -e "${SIM}/nb-can-dang-nhap" ]] || d=NeedsLogin
+printf "{\"netbirdIp\":\"100.92.1.5/16\",\"daemonStatus\":\"%s\",\"management\":{\"connected\":true},\"sshServer\":{\"enabled\":%s},\"peers\":{\"details\":[]}}\n" "${d}" "${b}"'
+# ss -ltn: $SIM/cong-22022 = có tiến trình đang lắng nghe cổng 22022 (NetBird SSH)
+gia ss 'echo "State  Recv-Q Send-Q Local Address:Port Peer Address:Port"; echo "LISTEN 0 128 0.0.0.0:445 0.0.0.0:*"
+[[ ! -e "${SIM}/cong-22022" ]] || echo "LISTEN 0 4096 100.92.1.5:22022 0.0.0.0:*"'
 # df -P <thư mục>: $SIM/df-<tên> chứa % đã dùng (mặc định 40)
 gia df 'd="${!#}"; k="${d//\//_}"; p=40; [[ ! -s "${SIM}/df${k}" ]] || p="$(cat "${SIM}/df${k}")"
 echo "Filesystem 1024-blocks Used Available Capacity Mounted on"; echo "/dev/sda1 100000000 $((p * 1000000)) $(((100 - p) * 1000000)) ${p}% ${d}"'
@@ -101,6 +106,7 @@ export SIM PATH="${T}/bin:${PATH}" ONEBEE_PROC="${T}/proc" NO_COLOR=1
 # ---- Trạng thái "mọi thứ khỏe" ----
 moi_thu_khoe() {
   rm -rf "${SIM}"; mkdir -p "${SIM}"
+  rm -f "${T}/bin/tailscale"; rm -f "${T}"/tu-xa/*
   echo 192.168.1.1 >"${SIM}/gateway"
   echo 0.4 >"${SIM}/ping-192.168.1.1"; echo 12.0 >"${SIM}/ping-1.1.1.1"; echo 15.0 >"${SIM}/ping-8.8.8.8"
   printf 'MemTotal:       16000000 kB\nMemFree:         4000000 kB\nMemAvailable:    8000000 kB\n' >"${T}/proc/meminfo"
@@ -239,8 +245,19 @@ moi_thu_khoe; rm -f "${SIM}/ping-1.1.1.1"
 kich_ban "Chỉ 1 trong 2 DNS công cộng trả lời → Internet vẫn OK" 0 ""
 rm -f "${SIM}/ping-8.8.8.8"
 kich_ban "Không ping được 1.1.1.1 lẫn 8.8.8.8 → Internet CẢNH BÁO (Box vẫn phục vụ LAN)" 1 "mang/internet=canh_bao"
-moi_thu_khoe; : >"${SIM}/tailscale-dung"
-kich_ban "Đã cài Tailscale nhưng chưa nối → CẢNH BÁO" 1 "mang/tailscale=canh_bao"
+moi_thu_khoe; : >"${SIM}/netbird-dung"
+kich_ban "Đã cài NetBird nhưng chưa nối → CẢNH BÁO" 1 "mang/netbird=canh_bao"
+moi_thu_khoe; : >"${SIM}/nb-can-dang-nhap"
+kich_ban "NetBird daemon chạy nhưng cần đăng nhập (daemonStatus NeedsLogin) → CẢNH BÁO" 1 "mang/netbird=canh_bao"
+moi_thu_khoe; mv "${T}/bin/netbird" "${T}/bin/netbird.tat"
+kich_ban "Chưa cài NetBird → không dùng, vẫn OK" 0 ""
+mv "${T}/bin/netbird.tat" "${T}/bin/netbird"
+moi_thu_khoe; gia tailscale 'exit 0'
+kich_ban "Tailscale cũ còn trên Box → CẢNH BÁO" 1 "mang/tailscale_cu=canh_bao"
+chay; if grep -q 'sudo onebee-box don-tailscale' <<<"${OUT}"; then pass "Gợi ý gỡ Tailscale cũ bằng don-tailscale"; else fail "Thiếu gợi ý don-tailscale"; fi
+moi_thu_khoe; gia tailscaled 'exit 0'
+kich_ban "Chỉ còn tailscaled cũ (không còn lệnh tailscale) → vẫn CẢNH BÁO" 1 "mang/tailscale_cu=canh_bao"
+rm -f "${T}/bin/tailscaled"
 
 # ===== Máy công tác (ADR 0008): lượt duyệt từ xa =====
 # luot <tên> <ip> <het_han|0> <duyet_luc> — đặt đúng MỘT lượt duyệt (xoá lượt cũ)
@@ -250,11 +267,17 @@ moi_thu_khoe; luot ketoan-01 100.64.0.7 0 "$(( $(date +%s) - 31 * 86400 ))"
 kich_ban "Lượt duyệt không hạn đã mở quá 30 ngày → CẢNH BÁO" 1 "mang/tu_xa_khong_han=canh_bao"
 chay; if grep -q 'thu-hoi-tu-xa ketoan-01' <<<"${OUT}"; then pass "Gợi ý thu hồi kèm tên máy"; else fail "Thiếu gợi ý thu-hoi-tu-xa"; fi
 
-moi_thu_khoe; luot ketoan-01 100.64.0.7 0 "$(date +%s)"; : >"${SIM}/tailscale-dung"
-kich_ban "Còn lượt duyệt nhưng Tailscale chưa nối → CẢNH BÁO" 1 "mang/tailscale=canh_bao mang/tu_xa_tailscale=canh_bao"
+moi_thu_khoe; luot ketoan-01 100.64.0.7 0 "$(date +%s)"; : >"${SIM}/netbird-dung"
+kich_ban "Còn lượt duyệt nhưng NetBird chưa nối → CẢNH BÁO" 1 "mang/netbird=canh_bao mang/tu_xa_netbird=canh_bao"
 
-moi_thu_khoe; luot ketoan-01 100.64.0.7 0 "$(date +%s)"; echo '{"RunSSH": true}' >"${SIM}/ts-prefs.json"
-kich_ban "Tailscale SSH đang bật trong khi còn lượt duyệt → CẢNH BÁO" 1 "mang/tu_xa_ssh=canh_bao"
+moi_thu_khoe; luot ketoan-01 100.64.0.7 0 "$(date +%s)"; : >"${SIM}/nb-ssh"
+kich_ban "NetBird SSH server đang bật trong khi còn lượt duyệt → CẢNH BÁO" 1 "mang/tu_xa_ssh=canh_bao"
+
+moi_thu_khoe; luot ketoan-01 100.64.0.7 0 "$(date +%s)"; : >"${SIM}/cong-22022"
+kich_ban "Cổng 22022 đang lắng nghe (NetBird SSH) trong khi còn lượt duyệt → CẢNH BÁO" 1 "mang/tu_xa_ssh=canh_bao"
+
+moi_thu_khoe; : >"${SIM}/nb-ssh"; : >"${SIM}/cong-22022"
+kich_ban "NetBird SSH bật nhưng không có máy công tác nào → không cảnh báo" 0 ""
 
 moi_thu_khoe; luot ketoan-01 100.64.0.7 "$(( $(date +%s) + 10 * 3600 ))" "$(date +%s)"
 chay
