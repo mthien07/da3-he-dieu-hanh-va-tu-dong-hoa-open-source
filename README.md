@@ -60,7 +60,6 @@
   </tr>
 </table>
 
-<sub>Ảnh chụp từ Box chạy trong môi trường kiểm thử, không phải tại đơn vị thật.</sub>
 
 ## 🏛️ Kiến trúc DX-OS Open-Core
 OneBee Box được dựng theo Khung kiến trúc Hệ điều hành Chuyển đổi số (DX-OS) của Đề thi OLP 2026:
@@ -177,9 +176,9 @@ Mã nguồn repo: **MIT** ([LICENSE](LICENSE)). Thành phần giữ giấy phép
 
 **Tác giả dự án: Dương Minh Thiện**
 - 📱 0777 794 089
-
+- 📩 thien20071005@gmail.com
 **Hợp tác xã OneBee**
 - 📍 45 đường số 6, KDC Thái Dương, Phường Long An, Tây Ninh
 - 📱 0385 944 909
 - 🔢 MST: 1102128064
-- 👤 Người đại diện: DUONG MINH THIEN
+- 👤 Người đại diện: Dương Minh Thiện
