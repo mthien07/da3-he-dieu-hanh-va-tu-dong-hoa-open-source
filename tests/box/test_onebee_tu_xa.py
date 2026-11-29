@@ -402,6 +402,29 @@ class TuXa(unittest.TestCase):
         self.assertNotIn("BOX_IP_TU_XA", r.stdout)
         self.assertIn(f"@box.kiem-thu.onebee.internal:8000/ketoan-01/", r.stdout)
 
+    def test_in_cau_hinh_may_kem_han_luot_cong_tac(self):
+        self.tao_may()
+        r = self.chay("them-may", "ketoan-01")
+        self.assertNotIn("TU_XA_HET_HAN", r.stdout)                     # chưa có lượt: không in
+        het = int(time.time()) + 5 * 86400
+        self.dat_luot(het_han=het)
+        r = self.chay("them-may", "ketoan-01")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        dong = r.stdout.splitlines()
+        self.assertIn(f"TU_XA_HET_HAN={het}", dong)
+        self.assertLess(dong.index(f"BOX_IP_TU_XA={IP_BOX_VPN}"), dong.index(f"TU_XA_HET_HAN={het}"))
+        self.dat_luot(het_han=0)                                         # --ngay 0: không hạn
+        r = self.chay("them-may", "ketoan-01")
+        self.assertIn("TU_XA_HET_HAN=0", r.stdout.splitlines())
+        self.dat_luot(het_han=int(time.time()) - 10)                     # hết hạn: coi như không có lượt
+        r = self.chay("them-may", "ketoan-01")
+        self.assertNotIn("TU_XA_HET_HAN", r.stdout)
+        self.assertNotIn("BOX_IP_TU_XA", r.stdout)
+        # đọc lại bằng dong-bo-may dùng cùng hàm in: không có dòng nào chứa mã lạ
+        self.dat_luot(het_han=het)
+        r = self.chay("them-may", "ketoan-01")
+        self.assertEqual([x for x in r.stdout.splitlines() if x.startswith("TU_XA_HET_HAN=")], [f"TU_XA_HET_HAN={het}"])
+
     # ---- Đọc "netbird status --json" ----
     def box_ip_in_ra(self, nb):
         """Chạy duyệt với trạng thái NetBird cho trước; trả (kết quả, IP Box lấy được từ dòng hướng dẫn máy trạm)."""

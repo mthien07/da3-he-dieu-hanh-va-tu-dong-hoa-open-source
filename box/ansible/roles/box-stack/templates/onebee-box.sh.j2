@@ -100,7 +100,7 @@ cmd_in_ca() {
 # In cấu hình dán vào máy trạm — CHỈ ĐỌC bí mật đã có (không tạo tài khoản/khóa, không ghi htpasswd). Thiếu bí mật nào thì dừng (die),
 # không in cấu hình thiếu. them-may tạo bí mật trước rồi gọi hàm này; dong-bo-may gọi lại để đẩy cấu hình xuống máy.
 in_cau_hinh_may() {
-  local ten="$1" ip http_pw repo_pw tram_key="" hoi_key="" f esq phong=""
+  local ten="$1" ip http_pw repo_pw tram_key="" hoi_key="" f esq phong="" het_tu_xa
   # Kiểm đủ bí mật TRƯỚC khi in gì (die gọi thẳng ở đây; die trong $(…) chỉ thoát subshell của nó, hàm vẫn in tiếp file thiếu mật khẩu)
   for f in "${SECRETS}/may-${ten}-http" "${SECRETS}/may-${ten}-repo" "${SSH_DIR}/quan-tri.pub" "${CA_DIR}/root.crt"; do
     [[ -s "${f}" ]] || die "Thiếu ${f} — máy ${ten} chưa cấp đủ hoặc đã thu hồi (cấp lại: sudo onebee-box them-may ${ten})"
@@ -135,6 +135,9 @@ in_cau_hinh_may() {
   # Máy có lượt duyệt đi công tác còn hạn: in thêm IP VPN của Box để máy biết đường từ xa (ADR 0008)
   if https_bat && co_luot_tu_xa "${ten}"; then
     echo "BOX_IP_TU_XA=$(box_ip_tu_xa)"
+    # Epoch giây hết hạn của lượt (0 = không hạn): máy trạm ghi vào tệp trạng thái để hiện "còn X ngày"
+    read -r _ het_tu_xa _ _ <<<"$(doc_luot_tu_xa "${ten}")"
+    echo "TU_XA_HET_HAN=${het_tu_xa}"
   fi
   # HTTPS bật: kho sao lưu LUÔN đi theo TÊN Box (cả LAN lẫn từ xa) — dòng /etc/hosts do onebee-chon-duong-box quản lý quyết định
   # tên phân giải ra IP LAN hay IP VPN, nên chuyển đường không đổi địa chỉ kho. HTTPS chưa bật: giữ IP LAN như trước.
