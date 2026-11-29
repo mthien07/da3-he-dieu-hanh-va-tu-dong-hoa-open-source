@@ -29,7 +29,7 @@
   </header>
   <div id="thong-bao-chung" class="thong-bao" hidden></div>
 
-  <nav class="the" role="tablist" aria-label="Các khu làm việc H, P, D, I, Kho, Kế toán, Máy trạm">
+  <nav class="the" role="tablist" aria-label="Các khu làm việc H, P, D, I, Kho, Kế toán, Máy trạm, Làm việc từ xa">
     <button type="button" role="tab" aria-selected="true" data-khu="khu-h">[H] Bàn làm việc</button>
     <button type="button" role="tab" aria-selected="false" data-khu="khu-p">[P] Quy trình và duyệt</button>
     <button type="button" role="tab" aria-selected="false" data-khu="khu-d">[D] Bảng điều hành</button>
@@ -37,6 +37,7 @@
     <button type="button" role="tab" aria-selected="false" data-khu="khu-k" id="nut-khu-k" hidden>Kho</button>
     <button type="button" role="tab" aria-selected="false" data-khu="khu-t" id="nut-khu-t" hidden>Kế toán</button>
     <button type="button" role="tab" aria-selected="false" data-khu="khu-m" id="nut-khu-m" hidden>[M] Máy trạm</button>
+    <button type="button" role="tab" aria-selected="false" data-khu="khu-x" id="nut-khu-x">Làm việc từ xa</button>
   </nav>
 
   <section id="khu-h" class="khu hien" role="tabpanel">
@@ -317,9 +318,49 @@
         </table>
       </div>
     </div>
+    <div class="the-noi-dung" id="tx-quan-ly">
+      <h2>Quản lý làm việc từ xa</h2>
+      <p>Máy đi công tác vào Box qua mạng NetBird (chỉ cổng 443, 445, 8000). Chọn hạn rồi bấm <b>Duyệt</b>; <b>Gia hạn</b> là duyệt lại với số ngày mới; <b>Khóa từ xa ngay</b> đóng quyền và cắt kết nối đang mở. Bảng tự tải lại mỗi 10 giây khi thẻ này đang mở.</p>
+      <p class="phu" id="tx-ma-kich-hoat">Mã kích hoạt từ xa: sẽ hiện ở đây khi Box được cấu hình NetBird API (chưa cấu hình). Hiện máy nằm ngoài văn phòng chưa tự nhận cấu hình được.</p>
+      <p class="phu" id="tx-cap-nhat"></p>
+      <div id="tx-chua-co-so-lieu" class="thong-bao loi" hidden>Box chưa xuất trạng thái làm việc từ xa — đợi vài phút sau khi cài, hoặc báo kỹ thuật kiểm tra dịch vụ onebee-tu-xa-xu-ly.</div>
+      <div id="tx-netbird-ngat" class="thong-bao loi" hidden>Box chưa nối mạng NetBird nên chưa biết máy nào đang trực tuyến.</div>
+      <div id="tx-kq" class="thong-bao" hidden></div>
+      <div id="tx-loi" class="thong-bao loi" hidden></div>
+      <h3>Máy đang làm việc từ xa</h3>
+      <div class="cuon">
+        <table class="bang-tu-xa">
+          <thead><tr><th>Tên máy</th><th>IP NetBird</th><th>Tình trạng</th><th>Hạn</th><th>Người duyệt</th><th>Thao tác</th></tr></thead>
+          <tbody id="tx-bang-may"><tr><td colspan="6">Chưa tải danh sách.</td></tr></tbody>
+        </table>
+      </div>
+      <h3>Máy đang xin làm việc từ xa</h3>
+      <div class="cuon">
+        <table class="bang-tu-xa">
+          <thead><tr><th>Tên máy</th><th>Người xin</th><th>Lý do</th><th>Lúc</th><th>Thao tác</th></tr></thead>
+          <tbody id="tx-bang-xin"><tr><td colspan="5">Chưa tải danh sách.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="khu-x" class="khu" role="tabpanel">
+    <div class="the-noi-dung">
+      <h2>Xin làm việc từ xa</h2>
+      <p>Sắp đi công tác hoặc làm việc ngoài văn phòng? Gửi yêu cầu cho máy của bạn, quản lý duyệt xong máy tự nối về Box (xem thẻ <b>Làm việc từ xa</b> trong Trung tâm OneBee trên máy). Chỉ xin cho máy của chính bạn.</p>
+      <form id="form-tu-xa" novalidate>
+        <label for="tx-may">Tên máy của bạn</label>
+        <input id="tx-may" name="may" maxlength="32" autocomplete="off" placeholder="ví dụ: ketoan-01">
+        <label for="tx-ly-do">Lý do ngắn</label>
+        <input id="tx-ly-do" name="ly_do" maxlength="300" autocomplete="off" placeholder="ví dụ: đi công tác Hà Nội 3 ngày">
+        <button type="submit" class="nut" id="tx-gui">Gửi yêu cầu</button>
+      </form>
+      <div id="tx-xin-kq" class="thong-bao" hidden></div>
+    </div>
   </section>
 </main>
 <script src="/so-dieu-hanh/so-dieu-hanh.js"></script>
 <script src="/so-dieu-hanh/so-dieu-hanh-kho.js"></script>
+<script src="/so-dieu-hanh/so-dieu-hanh-tu-xa.js"></script>
 </body>
 </html>

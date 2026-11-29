@@ -2,15 +2,15 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
 """Kiểm thử script mo-truy-cap-tu-xa.sh — cầu nối TẠM để kỹ thuật vào máy Ubuntu 24.04 mới cài.
-Kiểm thử bằng lệnh giả: chặn đầu vào sai; bật trên GNOME (RDP, mật khẩu chỉ ở file 0600); không phải GNOME chỉ bật SSH;
-chạy qua SSH bằng root; --tat gỡ hết. Chưa chạy trên máy thật.
+Kiểm thử bằng lệnh giả: chặn đầu vào sai; bật trên GNOME (RDP, mật khẩu chỉ ở file 0600); không phải GNOME chỉ bật NetBird SSH;
+chạy qua SSH bằng root; --tat gỡ hết. Chưa chạy trên máy thật (N6).
 Chạy: python3 -m unittest
 """
 import os
 import shutil
+import socket
 import stat
 import subprocess
-import socket
 import tempfile
 import unittest
 
@@ -40,7 +40,7 @@ class MockEnvironment:
         """Tạo lệnh giả ghi lại lời gọi vào nhật ký."""
         cmd_path = os.path.join(self.mock_bin, name)
         default_body = f'echo "{name} $*" >> "{self.log_file}"\n'
-        with open(cmd_path, "w") as f:
+        with open(cmd_path, "w", encoding="utf-8") as f:
             f.write(f"#!/bin/bash\n{default_body}{script_body}exit 0\n")
         os.chmod(cmd_path, 0o755)
 
@@ -50,7 +50,7 @@ class MockEnvironment:
             self._create_mock(cmd)
         # runuser thật chạy lệnh sau "--" bằng quyền người dùng → giả lập: bỏ phần đầu rồi chạy lệnh
         self._create_mock("runuser", 'while [[ $# -gt 0 && "$1" != -- ]]; do shift; done; shift; "$@" || exit $?\n')
-        self.tailscale_dang_nhap(False)
+        self.netbird_dang_nhap(False)
         self._create_mock("timeout", 'shift; "$@" || exit $?\n')  # macOS không có timeout; chỉ chạy lệnh phía sau
 
         self._create_mock("dpkg", 'if [[ "$1" == "--print-architecture" ]]; then echo "amd64"; fi\n')
@@ -78,16 +78,17 @@ fi
         self._create_mock("install",
             'mkdir -p "$(dirname "${!#}")" 2>/dev/null; touch "${!#}" 2>/dev/null\n')
 
-    def tailscale_dang_nhap(self, da_vao):
-        """tailscale giả: đã vào tailnet thì `ip -4` in IP, chưa vào thì lỗi như bản thật (NeedsLogin)."""
+    def netbird_dang_nhap(self, da_vao):
+        """netbird giả: đã nối thì status --json có netbirdIp, chưa nối thì báo NeedsLogin và chỉ có IP sau `up`."""
         if da_vao:
-            body = 'if [[ "$1" == ip ]]; then echo 100.64.0.9; fi\n'
+            body = 'if [[ "$1" == status && "$2" == --json ]]; then echo \'{"netbirdIp":"100.92.0.9/16","daemonStatus":"Connected"}\'; fi\n'
         else:
-            # như bản thật: sau `up` (kỹ thuật đã mở link) thì có IP
-            co = os.path.join(self.temp_dir, "ts-da-vao")
+            co = os.path.join(self.temp_dir, "nb-da-vao")
             body = (f'if [[ "$1" == up ]]; then touch "{co}"; fi\n'
-                    f'if [[ "$1" == ip ]]; then [[ -e "{co}" ]] && {{ echo 100.64.0.7; exit 0; }}; echo NeedsLogin >&2; exit 1; fi\n')
-        self._create_mock("tailscale", body)
+                    f'if [[ "$1" == status && "$2" == --json ]]; then '
+                    f'[[ -e "{co}" ]] && {{ echo \'{{"netbirdIp":"100.92.0.7/16","daemonStatus":"Connected"}}\'; exit 0; }}; '
+                    f'echo NeedsLogin >&2; exit 1; fi\n')
+        self._create_mock("netbird", body)
 
     def create_dbus_socket(self):
         """Tạo Unix domain socket để GNOME được phát hiện."""
@@ -100,7 +101,7 @@ fi
 
     def set_os_release(self, id_="ubuntu", codename="noble"):
         """Đặt nội dung /etc/os-release."""
-        with open(self.os_release, "w") as f:
+        with open(self.os_release, "w", encoding="utf-8") as f:
             f.write(f"""ID={id_}
 VERSION_CODENAME={codename}
 PRETTY_NAME="Ubuntu 24.04 LTS"
@@ -124,8 +125,6 @@ ID_LIKE=debian
         else:
             env.pop("SUDO_USER", None)
 
-        # Luôn chỉ định socket D-Bus: không có socket thì trỏ vào đường dẫn không tồn tại trong thư mục tạm,
-        # để máy đang chạy thật sự có /run/user/<uid>/bus không làm kịch bản "không có GNOME" bị nhiễu
         env["ONEBEE_TEST_BUS_SOCKET"] = self.dbus_socket_path or os.path.join(self.temp_dir, "khong-co-bus")
 
         if env_extra:
@@ -148,7 +147,7 @@ ID_LIKE=debian
         """Lấy danh sách lời gọi lệnh từ nhật ký."""
         if not os.path.exists(self.log_file):
             return []
-        with open(self.log_file) as f:
+        with open(self.log_file, encoding="utf-8") as f:
             return [line.strip() for line in f if line.strip()]
 
     def password_file_readable_0600(self):
@@ -160,7 +159,7 @@ ID_LIKE=debian
 
 
 class TestMoTruyCapTuXa(unittest.TestCase):
-    """Kiểm thử script mo-truy-cap-tu-xa.sh."""
+    """Kiểm thử script mo-truy-cap-tu-xa.sh (NetBird + GNOME RDP)."""
 
     def setUp(self):
         self.env = MockEnvironment()
@@ -195,7 +194,7 @@ class TestMoTruyCapTuXa(unittest.TestCase):
     def chay_bat(self, gnome=True, da_vao=False, sudo_user="testuser"):
         self.env.setup_basic_mocks()
         self.env.set_os_release()
-        self.env.tailscale_dang_nhap(da_vao)
+        self.env.netbird_dang_nhap(da_vao)
         if gnome:
             self.env.create_dbus_socket()
         r = self.env.run_script(euid=0, sudo_user=sudo_user)
@@ -203,52 +202,57 @@ class TestMoTruyCapTuXa(unittest.TestCase):
         return r, self.env.get_call_log()
 
     def test_d_gnome_bat_rdp_va_ghi_mat_khau_0600(self):
-        """(d) GNOME: chưa vào tailnet → tailscale up --ssh; bật RDP đủ bước; không khóa màn hình; mật khẩu chỉ ở file 0600."""
+        """(d) GNOME: netbird down trước netbird up --allow-server-ssh; bật RDP đủ bước; mật khẩu chỉ ở file 0600."""
         r, calls = self.chay_bat(gnome=True, da_vao=False)
-        self.assertIn("tailscale up --ssh", calls)
+        self.assertIn("systemctl enable --now netbird", calls)
+        self.assertIn("netbird down", calls)
+        self.assertIn("netbird up --allow-server-ssh", calls)
+        self.assertLess(calls.index("netbird down"), calls.index("netbird up --allow-server-ssh"))
         for buoc in ("rdp set-tls-key", "rdp set-tls-cert", "rdp set-credentials onebee ", "rdp disable-view-only",
                      "rdp enable"):
             self.assertTrue(any(c.startswith("grdctl " + buoc) for c in calls), f"thiếu grdctl {buoc}: {calls}")
         self.assertIn("gsettings set org.gnome.desktop.screensaver lock-enabled false", calls)
         self.assertIn("gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type nothing", calls)
         self.assertTrue(self.env.password_file_readable_0600())
-        mat_khau = open(self.env.password_file).read().split("Mật khẩu: ")[1].strip()
+        mat_khau = open(self.env.password_file, encoding="utf-8").read().split("Mật khẩu: ")[1].strip()
         self.assertEqual(len(mat_khau), 16)
         self.assertIn(f"grdctl rdp set-credentials onebee {mat_khau}", calls)
         self.assertNotIn(mat_khau, r.stdout + r.stderr)
+        self.assertIn("netbird ssh testuser@100.92.0.7", r.stdout)
 
     def test_e_khong_gnome_chi_bat_ssh(self):
-        """(e) Không phải GNOME (không có D-Bus phiên) → không đụng grdctl, không ghi mật khẩu, vẫn bật Tailscale SSH."""
+        """(e) Không phải GNOME (không có D-Bus phiên) → không đụng grdctl, không ghi mật khẩu, vẫn bật NetBird SSH."""
         r, calls = self.chay_bat(gnome=False, da_vao=False)
-        self.assertIn("tailscale up --ssh", calls)
+        self.assertIn("netbird up --allow-server-ssh", calls)
         self.assertFalse(any(c.startswith("grdctl") for c in calls), calls)
         self.assertFalse(os.path.exists(self.env.password_file))
         self.assertIn("chưa bật", r.stdout)
 
     def test_f_ssh_khong_sudo_user_dung_loginctl(self):
-        """(f) Chạy qua SSH bằng root (không SUDO_USER) → lấy người dùng phiên đồ họa từ loginctl; đã vào tailnet → set --ssh, không up."""
-        r, calls = self.chay_bat(gnome=True, da_vao=True, sudo_user=None)
+        """(f) Chạy qua SSH bằng root (không SUDO_USER) → lấy người dùng từ loginctl; đã vào mạng vẫn down trước up để nhận cờ SSH."""
+        _, calls = self.chay_bat(gnome=True, da_vao=True, sudo_user=None)
         self.assertTrue(any(c.startswith("loginctl show-seat seat0") for c in calls), calls)
-        self.assertIn("tailscale set --ssh", calls)
-        self.assertNotIn("tailscale up --ssh", calls)
-        self.assertIn("100.64.0.9:3389", open(self.env.password_file).read())
+        self.assertIn("netbird down", calls)
+        self.assertIn("netbird up --allow-server-ssh", calls)
+        self.assertLess(calls.index("netbird down"), calls.index("netbird up --allow-server-ssh"))
+        self.assertIn("100.92.0.9:3389", open(self.env.password_file, encoding="utf-8").read())
 
-    def test_k_vua_vao_tailnet_chua_co_ip_van_in_huong_dan(self):
-        """(k) Sau `tailscale up` mà IP chưa có ngay → không dừng im lặng, vẫn in hướng dẫn cho kỹ thuật."""
+    def test_k_vua_vao_netbird_chua_co_ip_van_in_huong_dan(self):
+        """(k) Sau `netbird up` mà IP chưa có ngay → không dừng im lặng, vẫn in hướng dẫn cho kỹ thuật."""
         self.env.setup_basic_mocks()
         self.env.set_os_release()
-        self.env._create_mock("tailscale", 'if [[ "$1" == ip ]]; then exit 1; fi\n')
+        self.env._create_mock("netbird", 'if [[ "$1" == status ]]; then exit 1; fi\n')
         r = self.env.run_script(euid=0, sudo_user="testuser")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("ĐÃ MỞ TRUY CẬP TỪ XA", r.stdout)
-        self.assertIn("IP Tailscale: chưa có", r.stdout)
+        self.assertIn("IP NetBird: chưa có", r.stdout)
 
     def test_g_tat_go_het(self):
-        """(g) --tat: gỡ RDP + mật khẩu, trả khóa màn hình, tắt Tailscale SSH và rời tailnet, xóa file mật khẩu."""
+        """(g) --tat: gỡ RDP + mật khẩu trước, rồi netbird down + deregister + tắt dịch vụ, xóa file mật khẩu."""
         self.env.setup_basic_mocks()
         self.env.set_os_release()
         self.env.create_dbus_socket()
-        with open(self.env.password_file, "w") as f:
+        with open(self.env.password_file, "w", encoding="utf-8") as f:
             f.write("Mật khẩu: cu\n")
         r = self.env.run_script(["--tat"], euid=0, sudo_user="testuser")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -256,14 +260,15 @@ class TestMoTruyCapTuXa(unittest.TestCase):
         for c in ("grdctl rdp disable", "grdctl rdp clear-credentials",
                   "gsettings reset org.gnome.desktop.screensaver lock-enabled",
                   "gsettings reset org.gnome.desktop.remote-desktop.rdp tls-cert",
-                  "tailscale set --ssh=false", "tailscale logout"):
+                  "netbird down", "netbird deregister", "systemctl disable --now netbird"):
             self.assertIn(c, calls)
-        self.assertLess(calls.index("grdctl rdp disable"), calls.index("tailscale logout"))  # rời tailnet sau cùng
+        self.assertLess(calls.index("grdctl rdp disable"), calls.index("netbird down"))  # rời NetBird sau cùng
+        self.assertLess(calls.index("netbird down"), calls.index("netbird deregister"))
         self.assertFalse(os.path.exists(self.env.password_file))
 
     def test_l_keyring_khoa_bo_qua_rdp_giu_ssh(self):
         """(l) Keyring GNOME khóa → grdctl set-credentials lỗi: không dừng giữa chừng, không tắt khóa màn hình,
-        không ghi file mật khẩu, báo rõ cách sửa; Tailscale SSH vẫn bật."""
+        không ghi file mật khẩu, báo rõ cách sửa; NetBird SSH vẫn bật."""
         self.env.setup_basic_mocks()
         self.env.set_os_release()
         self.env.create_dbus_socket()
@@ -271,7 +276,7 @@ class TestMoTruyCapTuXa(unittest.TestCase):
         r = self.env.run_script(euid=0, sudo_user="testuser")
         self.assertEqual(r.returncode, 0, r.stderr)
         calls = self.env.get_call_log()
-        self.assertIn("tailscale up --ssh", calls)
+        self.assertIn("netbird up --allow-server-ssh", calls)
         self.assertFalse(any(c.startswith("gsettings set") for c in calls), calls)
         self.assertFalse(any(c.startswith("grdctl rdp enable") for c in calls), calls)
         self.assertFalse(os.path.exists(self.env.password_file))
@@ -289,7 +294,6 @@ class TestMoTruyCapTuXa(unittest.TestCase):
         """(j) Architecture không phải amd64 → từ chối."""
         self.env.setup_basic_mocks()
         self.env.set_os_release()
-        # Mock dpkg để trả arm64
         self.env._create_mock("dpkg", 'if [[ "$1" == "--print-architecture" ]]; then echo "arm64"; fi\n')
         result = self.env.run_script(euid=0, sudo_user="testuser")
         self.assertNotEqual(result.returncode, 0)

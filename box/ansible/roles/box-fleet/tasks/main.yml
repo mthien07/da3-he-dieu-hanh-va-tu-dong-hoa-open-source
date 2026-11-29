@@ -94,6 +94,25 @@
     daemon_reload: true
   loop: [onebee-xin-vao.path, onebee-xin-vao.timer]
 
+# Làm việc từ xa ngay trên Sổ điều hành: động cơ quy trình ghi yêu cầu (xin, duyệt, từ chối, khóa) vào thư mục tu-xa-yeu-cau → systemd path
+# gọi "onebee-box xu-ly-tu-xa" (root, kiểm chặt rồi thực hiện); hẹn giờ 2 phút làm mới tệp trạng thái máy công tác cho trang web
+- name: Cài dịch vụ xử lý yêu cầu làm việc từ xa
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [onebee-tu-xa-xu-ly.service, onebee-tu-xa-xu-ly.path, onebee-tu-xa-xu-ly.timer]
+
+- name: Bật dịch vụ xử lý yêu cầu làm việc từ xa (theo dõi thư mục + hẹn giờ làm mới trạng thái)
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop: [onebee-tu-xa-xu-ly.path, onebee-tu-xa-xu-ly.timer]
+
 # CA mới / HTTPS bật hoặc tắt → đẩy cấu hình mới (CA, địa chỉ https, cờ BOX_HTTPS) xuống mọi máy đã cấp
 # NGAY CUỐI bộ cài, khi các công cụ mới đã chép xong.
 # Máy tắt/không với tới được chỉ bị bỏ qua + cảnh báo (không làm hỏng bộ cài): bật máy lên rồi chạy: sudo onebee-box dong-bo-may <tên>

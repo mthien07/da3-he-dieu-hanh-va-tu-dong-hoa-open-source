@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
+# Quản lý bởi OneBee OS
+[Unit]
+Description=OneBee Box — chạy xu-ly-tu-xa mỗi 2 phút (làm mới trạng thái máy công tác cho Sổ điều hành, dọn yêu cầu cũ, xử lý yêu cầu còn sót)
+
+[Timer]
+OnCalendar=*:0/2
+Persistent=true
+AccuracySec=10s
+Unit=onebee-tu-xa-xu-ly.service
+
+[Install]
+WantedBy=timers.target

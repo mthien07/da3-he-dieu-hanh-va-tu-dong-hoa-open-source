@@ -88,7 +88,7 @@
   register: onebee_kn_https
 
 # ---- Lối tắt "Chia sẻ nội bộ (OneBee Box)" trên màn hình nền, như ổ mạng trên Windows ----
-# Dùng IP Box (BOX_IP) thay vì tên máy: LAN của đơn vị thường không có DNS nội bộ phân giải được tên Box.
+# Chưa bật HTTPS: dùng IP Box (BOX_IP) — LAN của đơn vị thường không có DNS nội bộ. Bật HTTPS: dùng tên Box (dòng /etc/hosts của OneBee).
 # Thư mục chung tên "chung" (mặc định onebee_box_samba_share của Box). Chưa nối Box → gỡ lối tắt gốc, lệnh lúc đăng nhập tự bỏ qua.
 - name: Cài lệnh đặt lối tắt thư mục chung lên màn hình nền
   ansible.builtin.copy:
@@ -112,12 +112,17 @@
     group: root
     mode: "0644"
 
-- name: Chọn địa chỉ cho lối tắt thư mục chung (tên Box khi đã duyệt đi công tác, ngược lại giữ IP LAN)
+# Máy đã bật HTTPS (hoặc đã được duyệt đi công tác) luôn dùng TÊN Box cho lối tắt, /mnt/phongban và trình duyệt — cả ở LAN lẫn từ xa.
+# onebee-chon-duong-box luôn giữ dòng "<IP> <BOX_TEN> # onebee-box" trong /etc/hosts khi BOX_IP và BOX_TEN hợp lệ, nên tên luôn phân giải;
+# địa chỉ không đổi khi chuyển LAN <-> VPN thì nhân viên không bị hỏi lại mật khẩu Samba. Chưa bật HTTPS: giữ IP LAN như trước.
+- name: Chọn địa chỉ Box cho lối tắt thư mục chung, thư mục phòng ban và trình duyệt
   ansible.builtin.set_fact:
     onebee_kn_dia_chi_smb: >-
       {{ onebee_kn.BOX_TEN
-         if (onebee_kn.BOX_IP_TU_XA | default('') is match('^100[.](6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])[.][0-9]+[.][0-9]+$')
-             and onebee_kn.BOX_TEN | default('') is match('^box[.][a-z0-9-]+[.]onebee[.]internal$'))
+         if (onebee_kn.BOX_TEN | default('') is match('^box[.][a-z0-9-]+[.]onebee[.]internal$')
+             and onebee_kn.BOX_IP | default('') is match('^[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+$')
+             and (onebee_kn_https.stat.exists
+                  or onebee_kn.BOX_IP_TU_XA | default('') is match('^100[.](6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])[.][0-9]+[.][0-9]+$')))
          else (onebee_kn.BOX_IP | default('')) }}
 
 - name: Lối tắt gốc "Chia sẻ nội bộ (OneBee Box)" (cũng hiện trong menu)
@@ -184,7 +189,7 @@
 
         - name: Chính sách trình duyệt (Firefox, Chromium, Chrome)
           ansible.builtin.command:
-            argv: "{{ onebee_kn_lenh_trinh_duyet + (['--https', onebee_kn.BOX_IP] if onebee_kn_https.stat.exists else []) }}"
+            argv: "{{ onebee_kn_lenh_trinh_duyet + (['--https', onebee_kn_dia_chi_smb] if onebee_kn_https.stat.exists else []) }}"
           vars:
             onebee_kn_lenh_trinh_duyet:
               - /usr/local/lib/onebee/onebee-chinh-sach-trinh-duyet.py
@@ -225,7 +230,7 @@
       when: onebee_kn_xoa is changed
       changed_when: true
 
-# ---- Tự chọn đường tới Box (IP LAN hoặc IP VPN Tailscale) trong /etc/hosts (ADR 0008) ----
+# ---- Tự chọn đường tới Box (IP LAN hoặc IP VPN NetBird) trong /etc/hosts (ADR 0008) ----
 # Chỉ một chủ duy nhất quản lý dòng '# onebee-box' trong /etc/hosts là onebee-chon-duong-box (chạy sau khi CA đã cài).
 - name: Cập nhật dòng tên Box trong /etc/hosts theo đường mạng hiện tại
   ansible.builtin.command: /usr/local/bin/onebee-chon-duong-box
@@ -276,7 +281,7 @@
         Nice=10
     - name: onebee-chon-duong-box.timer
       content: |
-        # Quản lý bởi OneBee OS — kiểm tra lại mỗi 5 phút (phòng khi Tailscale nối xong sau sự kiện mạng)
+        # Quản lý bởi OneBee OS — kiểm tra lại mỗi 5 phút (phòng khi VPN nối xong sau sự kiện mạng)
         [Unit]
         Description=OneBee — lịch kiểm tra đường tới OneBee Box mỗi 5 phút
 
@@ -305,3 +310,119 @@
     state: started
     daemon_reload: true
   when: onebee_kn_systemd.stat.exists
+
+# ---- Dọn Tailscale cũ: VPN đã chuyển sang NetBird (ADR 0008). Chạy lại bao nhiêu lần cũng không đổi gì khi đã sạch ----
+- name: Kiểm Tailscale cũ còn trên máy
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: [/usr/bin/tailscale, /usr/sbin/tailscaled]
+  register: onebee_kn_ts
+
+- name: Đăng xuất Tailscale, bỏ qua lỗi nếu máy chưa từng đăng nhập
+  ansible.builtin.command: /usr/bin/tailscale logout
+  when: onebee_kn_ts.results[0].stat.exists
+  changed_when: true
+  failed_when: false
+
+- name: Dừng và tắt dịch vụ tailscaled
+  ansible.builtin.systemd_service:
+    name: tailscaled
+    state: stopped
+    enabled: false
+  when: onebee_kn_ts.results[1].stat.exists and onebee_kn_systemd.stat.exists
+  failed_when: false
+
+- name: Gỡ gói tailscale
+  ansible.builtin.apt:
+    name: tailscale
+    state: absent
+    purge: true
+
+- name: Xóa kho APT và khóa ký của Tailscale
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: [/etc/apt/sources.list.d/tailscale.list, /usr/share/keyrings/tailscale-archive-keyring.gpg]
+
+# ---- Cài sẵn NetBird (CLI), TẮT mặc định: chỉ onebee-cong-tac bat mới bật khi nhân viên đi công tác ----
+# Không có mạng / kho NetBird lỗi thì chỉ cảnh báo, không làm hỏng việc cài CA và cấu hình của role này
+# (onebee-cong-tac bat tự cài NetBird khi cần). Kho và khóa ký giống hệt bản onebee-cong-tac tự thêm, nên hai bên không xung đột.
+- name: Máy đang trong lượt đi công tác thì không đụng tới dịch vụ NetBird
+  ansible.builtin.set_fact:
+    onebee_kn_dang_cong_tac: >-
+      {{ onebee_kn.BOX_IP_TU_XA | default('') is match('^100[.](6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])[.][0-9]+[.][0-9]+$') }}
+
+- name: Cài NetBird (tắt mặc định)
+  block:
+    - name: Chép khóa ký của kho NetBird
+      ansible.builtin.get_url:
+        url: https://pkgs.netbird.io/debian/public.key
+        dest: /usr/share/keyrings/netbird-archive-keyring.asc
+        owner: root
+        group: root
+        mode: "0644"
+        timeout: 60
+
+    - name: Thêm kho APT chính thức của NetBird
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/netbird.list
+        content: |
+          # Quản lý bởi OneBee OS — kho NetBird chính thức
+          deb [signed-by=/usr/share/keyrings/netbird-archive-keyring.asc] https://pkgs.netbird.io/debian stable main
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Kiểm NetBird đã cài chưa
+      ansible.builtin.stat:
+        path: /usr/bin/netbird
+      register: onebee_kn_nb
+
+    - name: Cài gói netbird
+      ansible.builtin.apt:
+        name: netbird
+        state: present
+        update_cache: true
+      when: not onebee_kn_nb.stat.exists
+
+    # Chỉ hỏi khi daemon đang chạy (có socket): daemon tắt thì 'netbird status' chờ ~10 giây rồi lỗi
+    - name: Kiểm daemon NetBird đang chạy không
+      ansible.builtin.stat:
+        path: /var/run/netbird.sock
+      register: onebee_kn_nb_sock
+
+    - name: Hỏi trạng thái NetBird
+      ansible.builtin.command: /usr/bin/netbird status --json
+      register: onebee_kn_nb_tt
+      changed_when: false
+      failed_when: false
+      when: onebee_kn_nb_sock.stat.exists
+
+    # Máy đang nối NetBird (kể cả khi chưa ghi BOX_IP_TU_XA) thì giữ nguyên: chạy lại bộ cài không được cắt kết nối người đang đi công tác
+    - name: Tắt NetBird mặc định khi máy chưa bật công tác
+      when: >-
+        not (onebee_kn_dang_cong_tac | bool
+             or onebee_kn_nb_tt.stdout | default('') is search('"daemonStatus": *"Connected"'))
+      block:
+        - name: Kiểm NetBird đang được bật cùng máy không
+          ansible.builtin.stat:
+            path: /etc/systemd/system/multi-user.target.wants/netbird.service
+          register: onebee_kn_nb_bat
+
+        - name: Không tự chạy cùng máy
+          # noqa: command-instead-of-module — chỉ xóa liên kết enable, chạy được cả khi systemd chưa khởi động
+          ansible.builtin.command: systemctl disable netbird.service
+          when: onebee_kn_nb_bat.stat.exists
+          changed_when: true
+
+        - name: Dừng dịch vụ NetBird
+          ansible.builtin.systemd_service:
+            name: netbird
+            state: stopped
+          when: onebee_kn_systemd.stat.exists
+  rescue:
+    - name: Báo NetBird chưa cài được
+      ansible.builtin.debug:
+        msg: >-
+          CẢNH BÁO: chưa cài được NetBird (kiểm tra kết nối Internet tới pkgs.netbird.io). Các phần khác đã cài xong;
+          lệnh 'sudo onebee-cong-tac bat' sẽ tự cài NetBird khi cần, hoặc chạy lại bộ cài khi có mạng.

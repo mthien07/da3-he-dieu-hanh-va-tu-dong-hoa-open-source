@@ -9,10 +9,13 @@
 #   onebee-box cap-nhat-may <ten-may>|--tat-ca   Cập nhật phần mềm máy trạm từ Box (qua SSH; máy phải chứng minh được là máy đã cấp)
 #   onebee-box dong-bo-may <ten-may>|--tat-ca    Đẩy lại cấu hình (may-tram.env) từ Box xuống máy trạm (qua SSH, như trên)
 #   onebee-box thu-hoi-may <ten-may> [--dong-y]  Thu hồi máy trạm (khóa Trợ lý AI, kho sao lưu HTTP, ghim SSH, chỗ báo tình trạng)
-#   onebee-box duyet-tu-xa <ten-may> [--ip <IPv4>] [--ngay 1-365] [--dong-y]  Cho máy đi công tác vào Box qua Tailscale (cổng 443, 445, 8000)
+#   onebee-box duyet-tu-xa <ten-may> [--ip <IPv4>] [--ngay 0-365] [--dong-y]  Cho máy đi công tác vào Box qua NetBird (cổng 443, 445, 8000); mặc định 14 ngày, --ngay 0 = không hạn
 #   onebee-box thu-hoi-tu-xa <ten-may>  Thu hồi quyền từ xa của máy công tác (cắt cả kết nối đang mở)
 #   onebee-box tu-xa                    Bảng các lượt duyệt máy công tác đang có
 #   onebee-box tu-xa-ap-dung            Áp dụng danh sách vào tường lửa + Samba, thu hồi lượt hết hạn (bộ hẹn giờ gọi)
+#   onebee-box xu-ly-tu-xa              Thực hiện các yêu cầu xin/duyệt/từ chối/khóa làm việc từ xa gửi từ Sổ điều hành, xuất trạng thái cho trang web (dịch vụ onebee-tu-xa-xu-ly gọi)
+#   onebee-box dat-khoa-netbird [--nhom <ID>] [--url <https://...>] [--tu-stdin] [--bo-qua-kiem] [--xoa]  Lưu/gỡ cấu hình NetBird REST API (0600) để tự tạo setup key và xóa peer
+#   onebee-box don-tailscale            Gỡ sạch Tailscale cũ khỏi Box (từ chối khi phiên hiện tại đang đi qua Tailscale); chạy lại không lỗi
 #   onebee-box ghim-lai-may <ten-may>            Máy cài lại hệ điều hành: bỏ khóa SSH đã ghim để ghim lại
 #   onebee-box them-phong <mã> "<tên>" [gói…]   Tạo hoặc sửa phòng ban: thư mục riêng + chia sẻ Samba [pb-<mã>] chỉ máy của phòng vào được, phần mềm riêng
 #   onebee-box xoa-phong <mã>        Xóa phòng (từ chối khi còn máy); giữ dữ liệu ở thư mục .da-xoa-<mã>-<thời điểm>
@@ -98,7 +101,7 @@ cmd_in_ca() {
 # In cấu hình dán vào máy trạm — CHỈ ĐỌC bí mật đã có (không tạo tài khoản/khóa, không ghi htpasswd). Thiếu bí mật nào thì dừng (die),
 # không in cấu hình thiếu. them-may tạo bí mật trước rồi gọi hàm này; dong-bo-may gọi lại để đẩy cấu hình xuống máy.
 in_cau_hinh_may() {
-  local ten="$1" ip http_pw repo_pw tram_key="" hoi_key="" f esq phong=""
+  local ten="$1" ip http_pw repo_pw tram_key="" hoi_key="" f esq phong="" het_tu_xa
   # Kiểm đủ bí mật TRƯỚC khi in gì (die gọi thẳng ở đây; die trong $(…) chỉ thoát subshell của nó, hàm vẫn in tiếp file thiếu mật khẩu)
   for f in "${SECRETS}/may-${ten}-http" "${SECRETS}/may-${ten}-repo" "${SSH_DIR}/quan-tri.pub" "${CA_DIR}/root.crt"; do
     [[ -s "${f}" ]] || die "Thiếu ${f} — máy ${ten} chưa cấp đủ hoặc đã thu hồi (cấp lại: sudo onebee-box them-may ${ten})"
@@ -130,10 +133,24 @@ in_cau_hinh_may() {
   # Tên Box (nằm trong ràng buộc tên của CA): máy trạm thêm dòng /etc/hosts "<BOX_IP> <BOX_TEN>" — đăng nhập một lần chỉ mở bằng tên
   echo "BOX_TEN=box.${BOX_MA_DON_VI}.onebee.internal"
   esq="$(giao_thuc_may)"
-  # Máy có lượt duyệt đi công tác còn hạn: kho sao lưu đi theo TÊN Box — một dòng /etc/hosts trên máy quyết định tên
-  # phân giải ra IP LAN hay IP VPN (ADR 0008). Máy không có lượt: dùng IP LAN như trước.
-  if https_bat && co_luot_tu_xa "${ten}"; then
-    echo "BOX_IP_TU_XA=$(box_ip_tu_xa)"
+  # Máy có lượt duyệt đi công tác còn hạn (hoặc đang đẩy khóa kích hoạt từ xa): in thêm IP VPN + hạn (ADR 0008)
+  if https_bat; then
+    het_tu_xa=""
+    if [[ "${ONEBEE_TU_XA_HET_HAN_TAM:-}" =~ ^(0|[1-9][0-9]*)$ ]]; then
+      het_tu_xa="${ONEBEE_TU_XA_HET_HAN_TAM}"
+    elif co_luot_tu_xa "${ten}"; then
+      read -r _ het_tu_xa _ _ <<<"$(doc_luot_tu_xa "${ten}")"
+    fi
+    if [[ -n "${het_tu_xa}" ]]; then
+      echo "BOX_IP_TU_XA=$(box_ip_tu_xa)"
+      # Epoch giây hết hạn của lượt (0 = không hạn): máy trạm ghi vào tệp trạng thái để hiện "còn X ngày"
+      echo "TU_XA_HET_HAN=${het_tu_xa}"
+    fi
+  fi
+  [[ -z "${NETBIRD_URL}" ]] || echo "NETBIRD_URL=${NETBIRD_URL}"
+  # HTTPS bật: kho sao lưu LUÔN đi theo TÊN Box (cả LAN lẫn từ xa) — dòng /etc/hosts do onebee-chon-duong-box quản lý quyết định
+  # tên phân giải ra IP LAN hay IP VPN, nên chuyển đường không đổi địa chỉ kho. HTTPS chưa bật: giữ IP LAN như trước.
+  if https_bat; then
     echo "RESTIC_REPOSITORY=rest:https://${ten}:${http_pw}@${TEN_BOX}:${REST_PORT}/${ten}/"
   else
     echo "RESTIC_REPOSITORY=rest:${esq}://${ten}:${http_pw}@${ip}:${REST_PORT}/${ten}/"
@@ -383,7 +400,7 @@ cmd_dong_bo_may() {
 # Đẩy cấu hình xuống các máy đang nằm trong CHON_MAY (đã qua chon_may)
 cmd_dong_bo_may_da_chon() {
   local thu_muc t
-  local -a co=()
+  local -a co=() extra=()
   thu_muc="$(mktemp -d)"   # 0700; nội dung cấu hình chứa mật khẩu → xóa khi thoát (kể cả thoát lỗi)
   TAM_DON+=("${thu_muc}")
   for t in "${CHON_MAY[@]}"; do
@@ -396,7 +413,10 @@ cmd_dong_bo_may_da_chon() {
   [[ -n "${co[*]:-}" ]] || { warn "Không dựng được cấu hình cho máy nào"; return 1; }
   # Dấu "máy đã nhận CA" do playbook ghi (task cuối, chỉ khi CA đã cài đúng vân tay) — cổng chặn bật HTTPS dựa vào dấu này
   (umask 077; mkdir -p "${SECRETS}/ca-da-dong-bo")
-  chay_playbook_chon dong-bo-may-tram.yml dong-bo-may -e "onebee_cau_hinh_dir=${thu_muc}" -e "onebee_dau_ca_dir=${SECRETS}/ca-da-dong-bo"
+  if [[ -n "${ONEBEE_TU_XA_KHOA_TEP:-}" ]]; then
+    extra=(-e "onebee_tu_xa_khoa_tep=${ONEBEE_TU_XA_KHOA_TEP}" -e "onebee_tu_xa_box_ip=${ONEBEE_TU_XA_BOX_IP:-}")
+  fi
+  chay_playbook_chon dong-bo-may-tram.yml dong-bo-may -e "onebee_cau_hinh_dir=${thu_muc}" -e "onebee_dau_ca_dir=${SECRETS}/ca-da-dong-bo" "${extra[@]}"
 }
 
 # ---- Xoay khóa (Pha 4b) ----
@@ -581,6 +601,84 @@ EOF
   /usr/local/bin/onebee-canh-bao INFO "Kiểm tra kết nối Telegram" "OneBee Box đã kết nối thành công với bot Telegram này."
 }
 
+# Cấu hình một lần NetBird REST API (PAT + Group ID công tác) để duyệt/thu hồi tự động từ web (lưu 0600, không lộ token)
+cmd_dat_khoa_netbird() {
+  local token="" nhom="" url="" tu_stdin=0 bo_qua_kiem=0 xoa=0 a url_mac_dinh tmp_conf kq_kiem=""
+  while [[ $# -gt 0 ]]; do
+    a="$1"; shift
+    case "${a}" in
+      --nhom) [[ $# -gt 0 ]] || die "Thiếu giá trị cho --nhom"; nhom="$1"; shift ;;
+      --url) [[ $# -gt 0 ]] || die "Thiếu giá trị cho --url"; url="$1"; shift ;;
+      --tu-stdin) tu_stdin=1 ;;
+      --bo-qua-kiem) bo_qua_kiem=1 ;;
+      --xoa) xoa=1 ;;
+      *) die "Cách dùng: sudo onebee-box dat-khoa-netbird [--nhom <ID>] [--url <https://...>] [--tu-stdin] [--bo-qua-kiem] [--xoa]" ;;
+    esac
+  done
+  if [[ ${xoa} -eq 1 ]]; then
+    rm -f "${NETBIRD_API_CONF}" "${NETBIRD_API_CONF}.moi"
+    tu_xa_xuat_trang_thai >/dev/null 2>&1 || true
+    echo "Đã gỡ cấu hình NetBird API khỏi Box."
+    return 0
+  fi
+  (umask 077; mkdir -p "${SECRETS}")
+  url_mac_dinh="${NETBIRD_URL:-https://api.netbird.io}"
+  if [[ ${tu_stdin} -eq 1 ]]; then
+    IFS= read -r token || true
+    [[ -n "${nhom}" ]] || IFS= read -r nhom || true
+    [[ -n "${url}" ]] || IFS= read -r url || true
+  else
+    read -r -s -p "Nhập NetBird API Token (PAT, không hiện trên màn hình): " token; echo
+    [[ -n "${url}" ]] || read -r -p "URL NetBird API (Enter = ${url_mac_dinh}): " url || true
+    url="${url:-${url_mac_dinh}}"
+    if [[ -z "${nhom}" ]]; then
+      echo "Đang lấy danh sách nhóm trên NetBird..."
+      ONEBEE_NETBIRD_TOKEN="${token}" netbird_api_py ds-nhom --url "${url}" 2>/dev/null \
+        | awk -F'\t' '{printf "  %s  (%s)\n", $1, $2}' || true
+      read -r -p "Nhập Group ID nhóm công tác: " nhom || true
+    fi
+  fi
+  token="${token//$'\r'/}"
+  nhom="${nhom//$'\r'/}"
+  url="${url//$'\r'/}"
+  url="${url:-${url_mac_dinh}}"
+  [[ "${token}" =~ ^[^[:space:]]{8,512}$ ]] \
+    || die "NetBird API Token không hợp lệ (tối thiểu 8 ký tự, không chứa khoảng trắng)"
+  [[ "${nhom}" =~ ^[A-Za-z0-9._-]{1,128}$ ]] || die "Group ID nhóm công tác không hợp lệ (chữ, số, . _ -)"
+  if [[ "${ONEBEE_NETBIRD_API_CHO_PHEP_HTTP_LOCAL:-}" == 1 ]]; then
+    [[ "${url}" =~ ^https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$ ]] \
+      || die "URL NetBird API không hợp lệ"
+    if [[ "${url}" == http://* && ! "${url}" =~ ^http://(127\.0\.0\.1|localhost)(:[0-9]{1,5})?(/.*)?$ ]]; then
+      die "URL NetBird API chỉ cho phép https://..."
+    fi
+  else
+    [[ "${url}" =~ ^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$ ]] \
+      || die "URL NetBird API chỉ cho phép https://..."
+  fi
+
+  tmp_conf="${NETBIRD_API_CONF}.moi"
+  TAM_DON+=("${tmp_conf}")
+  (
+    umask 077
+    cat >"${tmp_conf}" <<EOF
+TOKEN=${token}
+GROUP_ID=${nhom}
+API_URL=${url}
+EOF
+  )
+  if [[ ${bo_qua_kiem} -ne 1 ]]; then
+    if ! kq_kiem="$(ONEBEE_NETBIRD_API_CONF="${tmp_conf}" netbird_api_py kiem-tra 2>&1)"; then
+      rm -f "${tmp_conf}"
+      die "Không xác thực được NetBird API: ${kq_kiem#LỖI: }"
+    fi
+    echo "${kq_kiem}"
+  fi
+  mv -f "${tmp_conf}" "${NETBIRD_API_CONF}"
+  chmod 0600 "${NETBIRD_API_CONF}"
+  tu_xa_xuat_trang_thai >/dev/null 2>&1 || true
+  echo "Đã lưu cấu hình NetBird API (${NETBIRD_API_CONF}, nhóm ${nhom}) — Sổ điều hành đã bật tự động tạo khóa và xóa peer."
+}
+
 # ---- Tài khoản đăng nhập một lần (Authelia) ----
 # Mật khẩu tạm do Authelia sinh và băm trong container (--random): mật khẩu không nằm trên dòng lệnh nào (ps), không ghi vào tệp hay nhật ký —
 # chỉ in ra màn hình đúng một lần. Tệp người dùng chỉ giữ bản băm argon2id.
@@ -675,6 +773,38 @@ cmd_bat_sso_lai() {
   echo "Đã bật lại đăng nhập một lần: /api/, /files/, /ai/ và trang giám sát lại đòi đăng nhập qua https://box.${BOX_MA_DON_VI}.onebee.internal/dangnhap/"
 }
 
+# Phiên đang chạy lệnh này có đi qua tailscale0 không (gỡ Tailscale lúc đó là tự cắt phiên của chính mình).
+# Nguồn phiên lấy từ SSH_CONNECTION; sudo thường xoá biến này nên dự phòng bằng "who -m" (địa chỉ trong ngoặc cuối dòng).
+phien_qua_tailscale() {
+  local nguon="${SSH_CONNECTION:-}" dich dev
+  dich="$(awk '{print $3}' <<<"${nguon}")"
+  nguon="${nguon%% *}"
+  [[ -n "${nguon}" ]] || nguon="$(who -m 2>/dev/null | sed -n 's/.*(\([0-9.]*\))[[:space:]]*$/\1/p')"
+  [[ -n "${nguon}" ]] || return 1
+  dev="$(ip route get "${nguon}" 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i + 1); exit}}')"
+  [[ "${dev}" != tailscale0 ]] || return 0
+  # Đường vào là địa chỉ của Box trên tailscale0 (nguồn có thể đi vòng nhưng phiên vẫn đi qua Tailscale)
+  [[ -n "${dich}" ]] || return 1
+  ip -4 -o addr show dev tailscale0 2>/dev/null | awk -v d="${dich}" '{split($4, a, "/"); if (a[1] == d) tim = 1} END {exit !tim}'
+}
+
+# Gỡ sạch Tailscale của bản cũ: đăng xuất tailnet, dừng và tắt tailscaled, gỡ gói + kho APT + khóa kho, dựng lại tường lửa
+# (tailscale0 đã biến mất nên tường lửa bỏ các dòng lọc tailscale0 mà nó giữ tới lúc này, và gỡ chuỗi cũ).
+# Không bao giờ chạy tự động trong bộ cài (kỹ thuật có thể đang SSH qua Tailscale để nâng cấp Box). Chạy lại lần hai không lỗi.
+cmd_don_tailscale() {
+  phien_qua_tailscale && die "Phiên hiện tại đang đi qua tailscale0 — gỡ Tailscale sẽ cắt phiên này. Nối lại bằng LAN hoặc NetBird rồi chạy lại: sudo onebee-box don-tailscale"
+  if command -v tailscale >/dev/null; then timeout 30 tailscale logout >/dev/null 2>&1 || true; fi
+  systemctl disable --now tailscaled >/dev/null 2>&1 || true
+  if [[ "$(dpkg-query -W -f='${Status}' tailscale 2>/dev/null)" == *"install ok installed"* ]]; then
+    DEBIAN_FRONTEND=noninteractive apt-get purge -y tailscale >/dev/null || die "Không gỡ được gói tailscale — chạy tay: sudo apt-get purge tailscale"
+  fi
+  rm -f /etc/apt/sources.list.d/tailscale.list /usr/share/keyrings/tailscale-archive-keyring.gpg
+  if systemctl is-active --quiet onebee-tuong-lua.service 2>/dev/null; then
+    /usr/local/sbin/onebee-tuong-lua bat >/dev/null || warn "Không dựng lại được tường lửa — chạy tay: sudo onebee-tuong-lua bat"
+  fi
+  echo "Đã gỡ Tailscale khỏi Box (đăng xuất, tắt dịch vụ, gỡ gói và kho APT, dọn chuỗi tường lửa cũ)."
+}
+
 # Không cho 2 lệnh sao lưu / xoay khóa chạy chồng nhau (lịch tự động + chạy tay)
 lay_khoa_thu() { exec 9>/run/onebee-box.lock; flock -n 9; }
 lay_khoa() { lay_khoa_thu || die "Đang có lệnh sao lưu / xoay khóa khác chạy — thử lại sau"; }
@@ -702,7 +832,10 @@ case "${1:-}" in
   duyet-tu-xa) shift; cmd_duyet_tu_xa "$@" ;;
   thu-hoi-tu-xa) shift; cmd_thu_hoi_tu_xa "$@" ;;
   tu-xa) shift; cmd_tu_xa "$@" ;;
+  xu-ly-tu-xa) xu_ly_tu_xa ;;   # dịch vụ onebee-tu-xa-xu-ly (systemd path + hẹn giờ 2 phút) gọi; tự giữ khóa riêng, không chờ sao lưu
   tu-xa-ap-dung) tu_xa_ap_dung ;;
+  dat-khoa-netbird) shift; cmd_dat_khoa_netbird "$@" ;;
+  don-tailscale) cmd_don_tailscale ;;
   ghim-lai-may) shift; cmd_ghim_lai_may "$@" ;;
   them-phong) shift; cmd_them_phong "$@" ;;
   xoa-phong) shift; cmd_xoa_phong "$@" ;;

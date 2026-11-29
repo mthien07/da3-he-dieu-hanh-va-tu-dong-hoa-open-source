@@ -21,6 +21,7 @@ import socket
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -92,6 +93,8 @@ class ComposeQuyTrinh(unittest.TestCase):
         self.assertIn("/srv/onebee/tinh-trang-may:/tinh-trang-may", v)
         self.assertIn("/srv/onebee/xin-vao:/xin-vao", v)            # yêu cầu xin vào: Node-RED ghi được
         self.assertIn("/srv/onebee/phong-ban-so:/phong-ban:ro", v)  # sổ phòng ban chỉ đọc (do onebee-box ghi)
+        self.assertIn("/srv/onebee/tu-xa-yeu-cau:/tu-xa-yeu-cau", v)            # yêu cầu làm việc từ xa: Node-RED ghi, root xử lý
+        self.assertIn("/srv/onebee/tu-xa-trang-thai:/tu-xa-trang-thai:ro", v)   # trạng thái máy công tác: root xuất, Node-RED chỉ đọc
         self.assertFalse([x for x in v if "secrets" in x or "pki" in x])   # không gắn thư mục bí mật / khóa CA trung gian
 
     def test_caddy_mang_ten_box_trong_mang_default(self):
@@ -130,6 +133,11 @@ class SettingsJs(unittest.TestCase):
 
 
 class CauHinhJson(unittest.TestCase):
+    def test_thu_muc_lam_viec_tu_xa_trong_container(self):
+        ch = json.loads(ve("cau-hinh.json.j2"))
+        self.assertEqual((ch["tu_xa_yeu_cau"], ch["tu_xa_trang_thai"]), ("/tu-xa-yeu-cau", "/tu-xa-trang-thai"))
+        self.assertNotIn("tu_xa_cho_ms", ch)   # chỉ bài kiểm đặt; chạy thật dùng mặc định 20 giây
+
     def test_chi_ban_bam_cua_khoa_va_mat_khau_soan(self):
         nd = ve("cau-hinh.json.j2")
         ch = json.loads(nd)
@@ -165,6 +173,9 @@ class FlowsJson(unittest.TestCase):
             for url in ("/onebee-xin-vao", "/onebee-xin-vao-mo", "/onebee-xin-vao-ket-qua", "/onebee-duyet-may"):
                 self.assertEqual(vao.get(url), "post", url)
             self.assertEqual(vao.get("/onebee-may-xin-vao"), "get")
+            self.assertEqual(vao.get("/onebee-tu-xa-trang-thai"), "get")
+            self.assertEqual(vao.get("/onebee-tu-xa-xin"), "post")
+            self.assertEqual(vao.get("/onebee-tu-xa-quyet-dinh"), "post")
             self.assertEqual(vao.get("/suc-khoe"), "get")
             self.assertIn("30 07 * * *", [n.get("crontab") for n in luong if n["type"] == "inject"])
             for n in luong:
@@ -176,7 +187,8 @@ class FlowsJson(unittest.TestCase):
 class BoSungLuongKhiNangCap(unittest.TestCase):
     """Box nâng cấp từ bản cũ đã có flows.json (bộ cài không ghi đè) vẫn phải nhận điểm nhận mới."""
     SCRIPT = os.path.join(ROLE, "files/onebee-bo-sung-luong.py")
-    MOI = ("http_xin_vao", "fn_xin_vao", "http_xin_vao_mo", "http_xin_vao_ket_qua", "http_may_xin_vao", "http_duyet_may")
+    MOI = ("http_xin_vao", "fn_xin_vao", "http_xin_vao_mo", "http_xin_vao_ket_qua", "http_may_xin_vao", "http_duyet_may",
+           "http_tu_xa_trang_thai", "fn_tu_xa_xin", "http_tu_xa_quyet_dinh", "fn_tu_xa_quyet_dinh")
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -195,7 +207,7 @@ class BoSungLuongKhiNangCap(unittest.TestCase):
         os.chmod(self.dich, 0o600)
 
     def test_box_cu_nhan_diem_nhan_moi_giu_nut_nguoi_dung_sua(self):
-        cu = [n for n in json.load(open(self.mau, encoding="utf-8")) if "xin_vao" not in n["id"] and "duyet_may" not in n["id"]]
+        cu = [n for n in json.load(open(self.mau, encoding="utf-8")) if not any(x in n["id"] for x in ("xin_vao", "duyet_may", "tu_xa"))]
         next(n for n in cu if n["id"] == "fn_phe_duyet")["func"] = "return msg; // người dùng sửa"
         cu.append({"id": "nut_rieng", "type": "comment", "z": "tab_onebee_quy_trinh", "name": "của người dùng"})
         self.ghi_dich(cu)
@@ -255,6 +267,9 @@ class RoleQuyTrinh(unittest.TestCase):
         self.assertEqual(theo["xin-vao"], ("1000", "1000", "0700"))
         self.assertEqual(theo["phong-ban-so"], ("root", "1000", "0750"))
         self.assertEqual(theo["phong-ban-so/may"], ("root", "1000", "0750"))
+        # Trao đổi làm việc từ xa: Node-RED (uid 1000) ghi yêu cầu; thư mục trạng thái do root ghi, Node-RED chỉ đọc qua nhóm
+        self.assertEqual(theo["tu-xa-yeu-cau"], ("1000", "1000", "0700"))
+        self.assertEqual(theo["tu-xa-trang-thai"], ("root", "1000", "0750"))
 
 
 # ---------- Mô-đun chạy bằng node thật ----------
@@ -878,6 +893,294 @@ class MayXinVao(GoiNode, unittest.TestCase):
             self.assertEqual([p["ma"] for p in self.ds()[1]["phong_ban"]], ["ke-toan", "kho"])
         finally:
             os.rmdir(f"{self.t}/phong-ban/may")
+
+
+class RootGia(threading.Thread):
+    """Đóng vai root (onebee-box xu-ly-tu-xa): thấy <id>.json mới trong thư mục trao đổi thì chép lại nội dung rồi ghi <id>.ket-qua.json."""
+
+    def __init__(self, thu_muc, tra_loi=None):
+        super().__init__(daemon=True)
+        self.thu_muc, self.tra_loi, self.yeu_cau, self.dung = thu_muc, tra_loi, [], False
+
+    def run(self):
+        da = set()
+        while not self.dung:
+            try:
+                ds = sorted(os.listdir(self.thu_muc))
+            except OSError:   # thư mục tạm bị dọn hoặc đổi tên giữa bài
+                ds = []
+            for f in ds:
+                m = re.fullmatch(r"([0-9a-f]{32})\.json", f)
+                if not m or m.group(1) in da:
+                    continue
+                da.add(m.group(1))
+                yc = json.load(open(os.path.join(self.thu_muc, f), encoding="utf-8"))
+                self.yeu_cau.append(yc)
+                if self.tra_loi is not None:
+                    kq = {"id": yc["id"], "thanh_cong": True, "thong_bao": "Đã thực hiện", "luc": 1}
+                    kq.update(self.tra_loi(yc))
+                    json.dump(kq, open(os.path.join(self.thu_muc, f"{yc['id']}.ket-qua.json"), "w", encoding="utf-8"))
+            time.sleep(0.02)
+
+
+@unittest.skipUnless(shutil.which("node"), "cần node")
+class LamViecTuXa(GoiNode, unittest.TestCase):
+    """Điểm nhận xin / duyệt / từ chối / khóa làm việc từ xa và xem trạng thái: danh tính chỉ lấy từ /api/toi, chỉ quản lý hoặc kỹ thuật
+    duyệt và khóa; yêu cầu hợp lệ thành tệp <id>.json cho root, kết quả của root trả lại trang."""
+    AN_TOAN = {"Content-Type": "application/json", "Sec-Fetch-Site": "same-origin"}
+    QL = {"Cookie": "authelia_session=phien-binh", **AN_TOAN}
+    KT = {"Cookie": "authelia_session=phien-thuy", **AN_TOAN}
+    NV = {"Cookie": "authelia_session=phien-an", **AN_TOAN}
+    LA = {"Cookie": "authelia_session=phien-la", **AN_TOAN}
+    # Header giả danh quản lý: không có tác dụng vì chỉ /api/toi theo cookie phiên mới được tin
+    GIA = {"Remote-User": "binh", "Remote-Groups": "quan_ly", **AN_TOAN}
+    DUONG_XIN, DUONG_QUYET, DUONG_TT = "tu-xa-xin", "tu-xa-quyet-dinh", "tu-xa-trang-thai"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.t = tempfile.mkdtemp()
+        cls.api = ThreadingHTTPServer(("127.0.0.1", 0), ApiGia)
+        threading.Thread(target=cls.api.serve_forever, daemon=True).start()
+        for d in ("cau-hinh", "may-da-cap", "tu-xa-yeu-cau", "tu-xa-trang-thai"):
+            os.makedirs(f"{cls.t}/{d}")
+        for may in ("ketoan-01", "kho-02"):
+            open(f"{cls.t}/may-da-cap/{may}", "w").write("1\n")
+        ch = json.loads(ve("cau-hinh.json.j2"))
+        ch.update(may_da_cap=f"{cls.t}/may-da-cap", tu_xa_yeu_cau=f"{cls.t}/tu-xa-yeu-cau", tu_xa_trang_thai=f"{cls.t}/tu-xa-trang-thai",
+                  api_goc=f"http://127.0.0.1:{cls.api.server_port}", tu_xa_cho_ms=800)
+        json.dump(ch, open(f"{cls.t}/cau-hinh/cau-hinh.json", "w"))
+        shutil.copy(os.path.join(ROLE, "files/onebee-quy-trinh.js"), f"{cls.t}/cau-hinh/")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.api.shutdown()
+        shutil.rmtree(cls.t)
+
+    def setUp(self):
+        for d in ("tu-xa-yeu-cau", "tu-xa-trang-thai"):
+            for f in os.listdir(f"{self.t}/{d}"):
+                os.remove(f"{self.t}/{d}/{f}")
+        self.root = RootGia(f"{self.t}/tu-xa-yeu-cau", lambda yc: {})
+        self.root.start()
+        self.addCleanup(lambda: setattr(self.root, "dung", True))
+
+    def tep(self):
+        return sorted(os.listdir(f"{self.t}/tu-xa-yeu-cau"))
+
+    def xin(self, may="ketoan-01", ly_do="Đi công tác Hà Nội", tieu_de=None, **them):
+        return self.goi(self.DUONG_XIN, {"may": may, "ly_do": ly_do, **them}, self.NV if tieu_de is None else tieu_de)
+
+    def quyet(self, quyet_dinh, may="ketoan-01", tieu_de=None, **them):
+        return self.goi(self.DUONG_QUYET, {"quyet_dinh": quyet_dinh, "may": may, **them}, self.QL if tieu_de is None else tieu_de)
+
+    def ghi_trang_thai(self, noi_dung):
+        json.dump(noi_dung, open(f"{self.t}/tu-xa-trang-thai/trang-thai.json", "w", encoding="utf-8"), ensure_ascii=False)
+
+    # --- Xin: mọi người đã đăng nhập ---
+    def test_nhan_vien_da_dang_nhap_xin_duoc_va_root_nhan_dung_noi_dung(self):
+        for tieu_de, nguoi in ((self.NV, "an"), (self.QL, "binh"), (self.KT, "thuy")):
+            ma, kq = self.xin(tieu_de=tieu_de, ly_do=f"  Đi công tác\n{nguoi}  ")
+            self.assertEqual(ma, 200, kq)
+            self.assertTrue(kq["ok"])
+            self.assertEqual(kq["thong_bao"], "Đã thực hiện")
+            yc = self.root.yeu_cau[-1]
+            self.assertEqual((yc["hanh_dong"], yc["may"], yc["nguoi"], yc["ly_do"]), ("XIN", "ketoan-01", nguoi, f"Đi công tác {nguoi}"))
+            self.assertRegex(yc["id"], r"^[0-9a-f]{32}$")
+            self.assertIsInstance(yc["luc"], int)
+        self.assertEqual(self.tep(), [])   # Node-RED dọn cả yêu cầu lẫn kết quả sau khi đã đọc
+
+    def test_xin_tu_choi_khi_chua_dang_nhap_hoac_gia_header(self):
+        for tieu_de, ma_mong in ((self.GIA, 401), (self.LA, 401), ({"Cookie": "authelia_session=phien-an"}, 403),
+                                 ({**self.NV, "Sec-Fetch-Site": "cross-site"}, 403)):
+            self.assertEqual(self.xin(tieu_de=tieu_de)[0], ma_mong, tieu_de)
+        self.assertEqual(self.root.yeu_cau, [])
+        self.assertEqual(self.tep(), [])
+
+    def test_xin_kiem_ten_may_va_ly_do(self):
+        for may, ma_mong in (("a;rm -rf /", 400), ("../etc/passwd", 400), ("Ketoan", 400), ("x" * 33, 400), ("", 400), (["ketoan-01"], 400),
+                             ("may-la", 404)):
+            self.assertEqual(self.xin(may=may)[0], ma_mong, may)
+        for ly_do in ("", "ab", "  \n\t ", None):
+            ma, kq = self.xin(ly_do=ly_do)
+            self.assertEqual(ma, 400, ly_do)
+            self.assertIn("lý do", kq["loi"].lower())
+        self.assertEqual(self.root.yeu_cau, [])
+
+    def test_ly_do_dai_bi_cat_va_bo_ky_tu_dieu_khien(self):
+        self.assertEqual(self.xin(ly_do="x" * 500 + "\u0000")[0], 200)
+        self.assertEqual(self.root.yeu_cau[-1]["ly_do"], "x" * 300)
+
+    # --- Duyệt, từ chối, khóa: chỉ quan_ly / ky_thuat ---
+    def test_duyet_tu_choi_khoa_chi_quan_ly_hoac_ky_thuat(self):
+        for tieu_de in (self.NV, self.GIA, self.LA, {"Content-Type": "application/json"}):
+            for qd, them in (("DUYET", {"ngay": 14}), ("TU_CHOI", {"ly_do": "x"}), ("THU_HOI", {})):
+                ma, kq = self.quyet(qd, tieu_de=tieu_de, **them)
+                self.assertIn(ma, (401, 403), (tieu_de, qd))
+                self.assertFalse(kq["ok"])
+        self.assertEqual(self.tep(), [])
+        self.assertEqual(self.root.yeu_cau, [])   # người không đủ quyền: không có tệp nào tới tay root
+
+    def test_quan_ly_va_ky_thuat_duyet_voi_ten_lay_tu_api_toi(self):
+        for tieu_de, nguoi in ((self.QL, "binh"), (self.KT, "thuy")):
+            for ngay in (7, 14, "30"):
+                ma, kq = self.quyet("DUYET", tieu_de=tieu_de, ngay=ngay)
+                self.assertEqual((ma, kq["ok"]), (200, True), kq)
+                yc = self.root.yeu_cau[-1]
+                self.assertEqual((yc["hanh_dong"], yc["may"], yc["ngay"], yc["nguoi"]), ("DUYET", "ketoan-01", int(ngay), nguoi))
+        # tên người trong thân yêu cầu không được tin
+        self.quyet("DUYET", ngay=14, nguoi="admin", **{"nguoi_duyet": "admin"})
+        self.assertEqual(self.root.yeu_cau[-1]["nguoi"], "binh")
+
+    def test_so_ngay_chi_7_14_30(self):
+        for ngay in (0, 1, 8, 365, 366, -7, "abc", "", None, 14.5, [14]):
+            ma, kq = self.quyet("DUYET", ngay=ngay)
+            self.assertEqual(ma, 400, ngay)
+            self.assertIn("7, 14, 30", kq["loi"])
+        self.assertEqual(self.quyet("DUYET")[0], 400)   # thiếu ngày
+        self.assertEqual(self.root.yeu_cau, [])
+
+    def test_quyet_dinh_la_hoac_may_la_bi_tu_choi(self):
+        for qd in ("XOA", "xin", "duyet", "", None, ["DUYET"]):
+            self.assertEqual(self.quyet(qd, ngay=14)[0], 400, qd)
+        for may in ("may-la", "a b", "ketoan-01;id", "../x"):
+            self.assertIn(self.quyet("THU_HOI", may=may)[0], (400, 404), may)
+        self.assertEqual(self.root.yeu_cau, [])
+
+    def test_tu_choi_va_thu_hoi_khong_mang_so_ngay(self):
+        self.assertEqual(self.quyet("TU_CHOI", ly_do="  Chưa có lệnh công tác\n")[0], 200)
+        self.assertEqual(self.quyet("THU_HOI", ngay=30)[0], 200)
+        tc, th = self.root.yeu_cau
+        self.assertEqual((tc["hanh_dong"], tc["ly_do"], "ngay" in tc), ("TU_CHOI", "Chưa có lệnh công tác", False))
+        self.assertEqual((th["hanh_dong"], "ngay" in th, "ly_do" in th), ("THU_HOI", False, False))
+
+    def test_chong_csrf_diem_quyet_dinh_va_diem_xin(self):
+        cookie = {"Cookie": "authelia_session=phien-binh"}
+        for tieu_de in (cookie, {**cookie, "Content-Type": "text/plain", "Sec-Fetch-Site": "same-origin"},
+                        {**cookie, "Content-Type": "application/json"},
+                        {**cookie, "Content-Type": "application/json", "Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"},
+                        {**cookie, "Content-Type": "application/json", "Sec-Fetch-Site": "same-site"}):
+            self.assertEqual(self.quyet("THU_HOI", tieu_de=tieu_de)[0], 403, tieu_de)
+            self.assertEqual(self.xin(tieu_de=tieu_de)[0], 403, tieu_de)
+        goc = f"http://127.0.0.1:{self.api.server_port}"
+        self.assertEqual(self.quyet("THU_HOI", tieu_de={**cookie, "Content-Type": "application/json", "Origin": goc})[0], 200)
+        self.assertEqual(len(self.root.yeu_cau), 1)
+
+    # --- Kết quả của root ---
+    def test_root_bao_loi_thi_trang_nhan_loi_tieng_viet(self):
+        self.root.tra_loi = lambda yc: {"thanh_cong": False, "thong_bao": "Không tìm thấy đúng MỘT thiết bị tên ketoan-01 trong mạng NetBird"}
+        ma, kq = self.quyet("DUYET", ngay=14)
+        self.assertEqual(ma, 409)
+        self.assertFalse(kq["ok"])
+        self.assertIn("Không tìm thấy đúng MỘT thiết bị", kq["loi"])
+        self.assertEqual(self.tep(), [])
+        self.root.tra_loi = lambda yc: {"thanh_cong": False, "thong_bao": ""}
+        self.assertIn("không thực hiện được", self.quyet("THU_HOI")[1]["loi"])
+
+    def test_root_chua_kip_tra_loi_thi_bao_dang_xu_ly_va_giu_tep(self):
+        self.root.tra_loi = None   # root chưa ghi kết quả
+        ma, kq = self.quyet("DUYET", ngay=14)
+        self.assertEqual((ma, kq["ok"], kq["dang_xu_ly"]), (200, True, True), kq)
+        self.assertEqual(len(self.tep()), 1)   # tệp yêu cầu còn đó cho root xử lý
+
+    def test_ket_qua_hong_khong_duoc_coi_la_thanh_cong(self):
+        class Hong(RootGia):
+            def run(self):
+                while not self.dung:
+                    for f in (os.listdir(self.thu_muc) if os.path.isdir(self.thu_muc) else []):
+                        m = re.fullmatch(r"([0-9a-f]{32})\.json", f)
+                        if m and not os.path.exists(os.path.join(self.thu_muc, m.group(1) + ".ket-qua.json")):
+                            open(os.path.join(self.thu_muc, m.group(1) + ".ket-qua.json"), "w").write("{hỏng")
+                    time.sleep(0.02)
+        self.root.dung = True
+        hong = Hong(f"{self.t}/tu-xa-yeu-cau")
+        hong.start()
+        self.addCleanup(lambda: setattr(hong, "dung", True))
+        ma, kq = self.quyet("THU_HOI")
+        self.assertEqual((ma, kq["ok"], kq.get("dang_xu_ly")), (200, True, True))   # đọc không được → coi như chưa xong, không báo thành công giả
+
+    def test_qua_nhieu_yeu_cau_chua_xu_ly_thi_tu_choi(self):
+        self.root.tra_loi = None
+        for i in range(50):
+            json.dump({"id": f"{i:032x}"}, open(f"{self.t}/tu-xa-yeu-cau/{i:032x}.json", "w"))
+        ma, kq = self.quyet("THU_HOI")
+        self.assertEqual(ma, 429, kq)
+        # yêu cầu đã có kết quả không tính vào giới hạn
+        for i in range(50):
+            json.dump({"thanh_cong": True}, open(f"{self.t}/tu-xa-yeu-cau/{i:032x}.ket-qua.json", "w"))
+        self.assertEqual(self.quyet("THU_HOI")[0], 200)
+
+    def test_thu_muc_trao_doi_mat_thi_bao_503(self):
+        os.rename(f"{self.t}/tu-xa-yeu-cau", f"{self.t}/tu-xa-yeu-cau.tam")
+        try:
+            ma, kq = self.quyet("THU_HOI")
+            self.assertEqual(ma, 503, kq)
+        finally:
+            os.rename(f"{self.t}/tu-xa-yeu-cau.tam", f"{self.t}/tu-xa-yeu-cau")
+
+    def test_tep_yeu_cau_chi_chu_so_huu_doc_duoc(self):
+        self.root.tra_loi = None
+        self.quyet("THU_HOI")
+        tep = [f for f in self.tep() if f.endswith(".json")]
+        self.assertEqual(len(tep), 1)
+        self.assertEqual(os.stat(f"{self.t}/tu-xa-yeu-cau/{tep[0]}").st_mode & 0o777, 0o600)
+
+    # --- Trạng thái ---
+    def test_trang_thai_chi_quan_ly_ky_thuat(self):
+        self.ghi_trang_thai({"cap_nhat_luc": 1, "netbird_ket_noi": True, "may": [], "yeu_cau": []})
+        for tieu_de, ma_mong in ((self.NV, 403), (self.GIA, 401), (self.LA, 401), ({}, 401)):
+            self.assertEqual(self.goi(self.DUONG_TT, None, tieu_de)[0], ma_mong, tieu_de)
+        for tieu_de in (self.QL, self.KT):
+            self.assertEqual(self.goi(self.DUONG_TT, None, tieu_de)[0], 200)
+        for site in ("cross-site", "same-site", "none"):
+            self.assertEqual(self.goi(self.DUONG_TT, None, {"Cookie": "authelia_session=phien-binh", "Sec-Fetch-Site": site})[0], 403, site)
+
+    def test_trang_thai_doc_tu_tep_cua_root_va_dung_lai_tung_truong(self):
+        self.ghi_trang_thai({
+            "cap_nhat_luc": 1795900000, "netbird_ket_noi": True, "bi_mat": "khong-duoc-lo",
+            "may": [{"ten": "ketoan-01", "ip": "100.92.1.7", "het_han": 1797000000, "duyet_luc": 1795800000, "nguoi_duyet": "binh",
+                     "qua_han": False, "trang_thai": "truc_tuyen", "setup_key": "khong-duoc-lo"},
+                    {"ten": "kho\n-02", "ip": "x" * 40, "het_han": -5, "duyet_luc": "abc", "nguoi_duyet": 7, "qua_han": "true", "trang_thai": "<script>"},
+                    "khong-phai-doi-tuong", None],
+            "yeu_cau": [{"may": "ban-hang-03", "nguoi": "an", "ly_do": "Đi công tác " + "y" * 400, "luc": 1795890000}]})
+        ma, kq = self.goi(self.DUONG_TT, None, self.QL)
+        self.assertEqual(ma, 200)
+        self.assertEqual(set(kq), {"co_so_lieu", "cap_nhat_luc", "netbird_ket_noi", "netbird_api_san_sang", "may", "yeu_cau"})
+        self.assertEqual((kq["co_so_lieu"], kq["cap_nhat_luc"], kq["netbird_ket_noi"], kq["netbird_api_san_sang"]),
+                         (True, 1795900000, True, False))
+        self.assertEqual(kq["may"][0], {"ten": "ketoan-01", "ip": "100.92.1.7", "het_han": 1797000000, "duyet_luc": 1795800000,
+                                        "nguoi_duyet": "binh", "qua_han": False, "trang_thai": "truc_tuyen"})
+        self.assertEqual(len(kq["may"]), 2)
+        self.assertEqual(kq["may"][1], {"ten": "kho -02", "ip": "x" * 15, "het_han": 0, "duyet_luc": 0, "nguoi_duyet": "7", "qua_han": False,
+                                        "trang_thai": "khong_ro"})
+        self.assertEqual(len(kq["yeu_cau"][0]["ly_do"]), 300)
+        self.assertNotIn("khong-duoc-lo", json.dumps(kq))
+        self.ghi_trang_thai({"cap_nhat_luc": 1, "netbird_ket_noi": True, "netbird_api_san_sang": True, "may": [], "yeu_cau": []})
+        self.assertTrue(self.goi(self.DUONG_TT, None, self.QL)[1]["netbird_api_san_sang"])
+
+    def test_trang_thai_chua_co_tep_hoac_tep_hong(self):
+        ma, kq = self.goi(self.DUONG_TT, None, self.QL)
+        self.assertEqual((ma, kq),
+                         (200, {"co_so_lieu": False, "cap_nhat_luc": 0, "netbird_ket_noi": False,
+                                "netbird_api_san_sang": False, "may": [], "yeu_cau": []}))
+        open(f"{self.t}/tu-xa-trang-thai/trang-thai.json", "w").write("{hỏng")
+        self.assertFalse(self.goi(self.DUONG_TT, None, self.QL)[1]["co_so_lieu"])
+        self.ghi_trang_thai({"may": "khong-phai-danh-sach", "yeu_cau": {"a": 1}})
+        kq = self.goi(self.DUONG_TT, None, self.QL)[1]
+        self.assertEqual((kq["may"], kq["yeu_cau"]), ([], []))
+
+    def test_chuyen_tiep_ma_kich_hoat_hop_le_va_loc_gia_tri_xau(self):
+        self.root.tra_loi = lambda yc: {"ma_kich_hoat": "NB_KEY_12345678", "box_ip_vpn": "100.92.1.5"}
+        ma, kq = self.quyet("DUYET", ngay=14)
+        self.assertEqual((ma, kq.get("ma_kich_hoat"), kq.get("box_ip_vpn")), (200, "NB_KEY_12345678", "100.92.1.5"))
+
+        for xau in ({"ma_kich_hoat": "ngan", "box_ip_vpn": "100.92.1.5"},
+                    {"ma_kich_hoat": "NB KEY CO CACH", "box_ip_vpn": "100.92.1.5"},
+                    {"ma_kich_hoat": "NB_KEY_12345678", "box_ip_vpn": "khong-phai-ip"}):
+            self.root.tra_loi = (lambda d: (lambda yc: d))(xau)
+            ma, kq = self.quyet("DUYET", ngay=14)
+            self.assertEqual(ma, 200)
+            self.assertNotIn("ma_kich_hoat", kq, xau)
+            self.assertNotIn("box_ip_vpn", kq, xau)
 
 
 if __name__ == "__main__":

@@ -134,6 +134,9 @@ services:
       # Yêu cầu máy trạm xin vào (Node-RED ghi, root xử lý) và sổ phòng ban (chỉ đọc, do onebee-box ghi)
       - {{ onebee_box_data }}/xin-vao:/xin-vao
       - {{ onebee_box_data }}/phong-ban-so:/phong-ban:ro
+      # Yêu cầu làm việc từ xa (Node-RED ghi, root xử lý) và trạng thái máy công tác (chỉ đọc, do onebee-box xuất)
+      - {{ onebee_box_data }}/tu-xa-yeu-cau:/tu-xa-yeu-cau
+      - {{ onebee_box_data }}/tu-xa-trang-thai:/tu-xa-trang-thai:ro
 
   uptime-kuma:
     image: {{ onebee_box_images.uptime_kuma }}

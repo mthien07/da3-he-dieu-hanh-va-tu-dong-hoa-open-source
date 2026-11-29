@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
 # Cấu hình chung OneBee Box — đổi tại đây, không sửa trong role
-onebee_box_version: "2.1.1"
+onebee_box_version: "2.2.0"
 onebee_timezone: Asia/Ho_Chi_Minh
 
 # Thư mục
@@ -48,7 +48,7 @@ onebee_box_ten_don_vi: ""
 # Linux Mint tự nhận. Chữ thường không dấu, số, gạch giữa. LAN có 2 Box trùng tên thì Box sau tự thành <tên>-2.local → đặt tên khác.
 onebee_box_ten_mdns: onebee
 
-# Kỹ thuật vào Box qua Tailscale bằng tên box.<mã đơn vị>.onebee.internal (máy kỹ thuật thêm dòng /etc/hosts trỏ tới IP Tailscale của Box).
+# Kỹ thuật vào Box qua NetBird bằng tên box.<mã đơn vị>.onebee.internal (máy kỹ thuật thêm dòng /etc/hosts trỏ tới IP NetBird của Box).
 # HTTPS (Pha 4): false = dịch vụ vẫn chạy HTTP như cũ (CA đã tạo, máy trạm nhận CA). Chỉ bật sau khi mọi máy trạm đã đồng bộ CA.
 onebee_box_https: false
 # Bỏ qua chốt chặn "mọi máy đã cấp phải nhận CA trước" khi bật HTTPS (máy hỏng/bỏ không còn liên lạc được).
@@ -74,10 +74,15 @@ onebee_box_ports:
 # KHÔNG đưa mạng Wi-Fi khách vào. Tắt hẳn (chỉ khi cần dò lỗi): onebee_box_tuong_lua_bat: false
 onebee_box_tuong_lua_bat: true
 onebee_box_lan_cho_phep: []
-# Kỹ thuật vào Box qua Tailscale: địa chỉ Tailscale (100.x.y.z hoặc dải) của MÁY KỸ THUẬT được vào web/SSH/thư mục chung của Box
-# (QĐ6, rà soát bảo mật F5). Để trống: mọi kết nối qua tailscale0 bị chặn. Cổng mạng lạ khác (card phụ, wg0, tun0) luôn bị chặn.
-# Nên kèm ACL phía Tailscale: tag:kythuat → Box tcp 22,80,443,3001; thiết bị khác trong tailnet không vào được Box.
+# Kỹ thuật vào Box qua NetBird (giao diện wt0): địa chỉ NetBird (100.x.y.z hoặc dải) của MÁY KỸ THUẬT được vào web/SSH/thư mục chung của Box
+# (rà soát bảo mật F5). Để trống: mọi kết nối mới qua wt0 bị chặn. Cổng mạng lạ khác (card phụ, wg0, tun0) luôn bị chặn.
+# Nên kèm chính sách (Policy) phía NetBird: nhóm kỹ thuật → Box tcp 22,80,443,3001; thiết bị khác trong mạng NetBird không vào được Box.
+onebee_box_vpn_ky_thuat: []
+# Tên cũ của onebee_box_vpn_ky_thuat (thời dùng Tailscale). Chỉ còn được đọc khi onebee_box_vpn_ky_thuat để trống
+# (kèm cảnh báo đổi tên) — khai biến mới.
 onebee_box_tailscale_cho_phep: []
+# Máy chủ điều phối NetBird: để trống = NetBird Cloud; tự host thì khai địa chỉ (vd "https://netbird.htx.example:443").
+onebee_box_netbird_url: ""
 
 # SSH vào Box chỉ bằng khóa, không cho root — tự bật khi đã có khóa SSH của tài khoản quản trị (~/.ssh/authorized_keys)
 onebee_box_ssh_chi_khoa: true

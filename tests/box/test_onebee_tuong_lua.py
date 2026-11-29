@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
 """Kiểm thử tường lửa OneBee Box (box-firewall/files/onebee-tuong-lua) bằng iptables GIẢ ghi lại từng lệnh (không đụng tường lửa thật).
-Kiểm cấu trúc quy tắc (rà soát bảo mật F5): lọc MỌI cổng mạng trừ lo/docker*/br-*; LAN chỉ qua cổng mạng chính; Tailscale chỉ địa chỉ khai báo;
+Kiểm cấu trúc quy tắc (rà soát bảo mật F5): lọc MỌI cổng mạng trừ lo/docker*/br-*; LAN chỉ qua cổng mạng chính; NetBird (wt0) chỉ địa chỉ khai báo;
 chạy lại không nhân đôi quy tắc. Chạy: python3 -m unittest"""
 import os
 import re
@@ -10,6 +10,9 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+
+import jinja2
+import yaml
 
 # Windows: system32 có bash.exe của WSL, CreateProcess ưu tiên nó trước PATH → chọn bash đúng bằng đường đầy đủ
 BASH = shutil.which("bash") or "bash"
@@ -70,8 +73,10 @@ class TuongLua(unittest.TestCase):
             open(f"{t}/bin/{ten}", "w").write(nd)
             os.chmod(f"{t}/bin/{ten}", 0o755)
         self.env = dict(os.environ, PATH=f"{t}/bin:{os.environ['PATH']}", ONEBEE_FW=f"{t}/fw", ONEBEE_TUONG_LUA_CONF=f"{t}/tuong-lua.conf",
-                        ONEBEE_TU_XA_CONF=f"{t}/tuong-lua-tu-xa.conf", ONEBEE_TUONG_LUA_KHOA=f"{t}/tuong-lua.lock")
+                        ONEBEE_TU_XA_CONF=f"{t}/tuong-lua-tu-xa.conf", ONEBEE_TUONG_LUA_KHOA=f"{t}/tuong-lua.lock",
+                        ONEBEE_SYS_NET=f"{t}/sysnet")   # thư mục thay /sys/class/net: có tệp tailscale0 = Tailscale còn trên Box
         os.makedirs(f"{t}/fw")
+        os.makedirs(f"{t}/sysnet")
 
     def tep_tu_xa(self, nd):
         open(f"{self.t}/tuong-lua-tu-xa.conf", "w").write(nd)
@@ -92,7 +97,7 @@ class TuongLua(unittest.TestCase):
         self.assertEqual(c[:3], ["-A ONEBEE-LAN-DOCKER -i lo -j RETURN", "-A ONEBEE-LAN-DOCKER -i docker+ -j RETURN", "-A ONEBEE-LAN-DOCKER -i br-+ -j RETURN"])
         self.assertIn("-A ONEBEE-LAN-DOCKER -i enp3s0 -s 192.168.1.0/24 -j RETURN", c)      # LAN chỉ qua cổng mạng chính
         self.assertEqual(c[-1], "-A ONEBEE-LAN-DOCKER -j DROP")
-        self.assertFalse([x for x in c if "tailscale0" in x])                               # chưa khai thì Tailscale bị chặn
+        self.assertFalse([x for x in c if "wt0" in x])                               # chưa khai thì NetBird bị chặn
         # các chuỗi nhảy KHÔNG còn gắn với riêng cổng mạng chính
         for ten in ("DOCKER-USER", "INPUT"):
             for x in self.chuoi(ten):
@@ -108,16 +113,16 @@ class TuongLua(unittest.TestCase):
         self.assertEqual(sum("ONEBEE-LAN-BOX" in x for x in self.chuoi("INPUT")), 2)
         self.assertEqual(sum("ONEBEE-LAN-DOCKER" in x for x in self.chuoi("DOCKER-USER")), 1)
 
-    def test_tailscale_chi_dia_chi_khai_bao_va_tach_ho_ipv4_ipv6(self):
-        self.chay(conf='TAILSCALE_CHO_PHEP="100.64.1.2,100.64.9.0/24,fd7a:115c:a1e0::1"\n')
+    def test_vpn_chi_dia_chi_khai_bao_va_tach_ho_ipv4_ipv6(self):
+        self.chay(conf='VPN_CHO_PHEP="100.64.1.2,100.64.9.0/24,fd7a:115c:a1e0::1"\n')
         v4 = self.chuoi("ONEBEE-LAN-BOX")
-        self.assertIn("-A ONEBEE-LAN-BOX -i tailscale0 -s 100.64.1.2 -j RETURN", v4)
-        self.assertIn("-A ONEBEE-LAN-BOX -i tailscale0 -s 100.64.9.0/24 -j RETURN", v4)
+        self.assertIn("-A ONEBEE-LAN-BOX -i wt0 -s 100.64.1.2 -j RETURN", v4)
+        self.assertIn("-A ONEBEE-LAN-BOX -i wt0 -s 100.64.9.0/24 -j RETURN", v4)
         self.assertFalse([x for x in v4 if "fd7a" in x])
         v6 = self.chuoi("ONEBEE-LAN-BOX", "ip6tables")
-        self.assertIn("-A ONEBEE-LAN-BOX -i tailscale0 -s fd7a:115c:a1e0::1 -j RETURN", v6)
+        self.assertIn("-A ONEBEE-LAN-BOX -i wt0 -s fd7a:115c:a1e0::1 -j RETURN", v6)
         self.assertFalse([x for x in v6 if "100.64" in x])
-        # địa chỉ Tailscale chỉ có tác dụng qua tailscale0: máy ở LAN giả IP 100.64.1.2 qua cổng mạng chính không lọt
+        # địa chỉ NetBird chỉ có tác dụng qua wt0: máy ở LAN giả IP 100.64.1.2 qua cổng mạng chính không lọt
         self.assertFalse([x for x in v4 if "-i enp3s0" in x and "100.64" in x])
 
     def test_lan_tuy_chinh_va_chay_lai_khong_nhan_doi_quy_tac(self):
@@ -131,12 +136,12 @@ class TuongLua(unittest.TestCase):
     def test_dung_lai_khong_co_khoang_ho(self):
         """bat dựng lại khi đang chạy (mỗi lần duyệt/thu hồi máy công tác): không lúc nào INPUT, DOCKER-USER hay mangle PREROUTING
         mất bước nhảy tới chuỗi lọc hoàn chỉnh — trước đây bat gỡ hết (tat) rồi mới dựng, kết nối mới lọt qua trong khoảng đó."""
-        conf = 'TAILSCALE_CHO_PHEP="100.64.1.2,fd7a:115c:a1e0::1"\n'
+        conf = 'VPN_CHO_PHEP="100.64.1.2,fd7a:115c:a1e0::1"\n'
         self.tep_tu_xa('TU_XA_CHO_PHEP="100.64.0.7"\n')
         self.chay(conf=conf)
         truoc = {(ipt, b, c): self.chuoi(c, ipt, b) for ipt in ("iptables", "ip6tables")
                  for b, c in (("", "INPUT"), ("", "DOCKER-USER"), ("", "ONEBEE-LAN-BOX"), ("", "ONEBEE-LAN-DOCKER"),
-                              ("mangle", "PREROUTING"), ("mangle", "ONEBEE-TAILSCALE"))}
+                              ("mangle", "PREROUTING"), ("mangle", "ONEBEE-VPN"))}
         self.env["ONEBEE_FW_KIEM_HO"] = "1"
         self.tep_tu_xa('TU_XA_CHO_PHEP=""\n')                    # thu hồi máy công tác
         self.chay(conf=conf)
@@ -150,39 +155,197 @@ class TuongLua(unittest.TestCase):
             self.assertFalse([f for f in os.listdir(f"{self.t}/fw/{ipt}") if f.endswith("-MOI")])
             self.assertFalse([f for f in os.listdir(f"{self.t}/fw/{ipt}/mangle") if f.endswith("-MOI")])
 
+    def dat_chuoi_tailscale_cu(self):
+        """Dựng sẵn trạng thái của Box bản cũ: bước nhảy ở mangle/PREROUTING tới ONEBEE-TAILSCALE (và bản tạm -MOI), cả iptables lẫn ip6tables."""
+        for ipt in ("iptables", "ip6tables"):
+            m = f"{self.t}/fw/{ipt}/mangle"
+            os.makedirs(m, exist_ok=True)
+            for c in ("ONEBEE-TAILSCALE", "ONEBEE-TAILSCALE-MOI"):
+                open(f"{m}/{c}", "w").write(f"-A {c} -s 100.64.1.2 -j RETURN\n-A {c} -j DROP\n")
+            open(f"{m}/PREROUTING", "w").write(
+                "-A PREROUTING -i tailscale0 -m conntrack --ctstate NEW -j ONEBEE-TAILSCALE-MOI\n"
+                "-A PREROUTING -i tailscale0 -m conntrack --ctstate NEW -j ONEBEE-TAILSCALE\n")
+
+    def con_tailscale_cu(self):
+        """Còn dấu vết chuỗi Tailscale cũ ở iptables hoặc ip6tables (chuỗi hoặc bước nhảy)?"""
+        for ipt in ("iptables", "ip6tables"):
+            m = f"{self.t}/fw/{ipt}/mangle"
+            if [f for f in os.listdir(m) if "TAILSCALE" in f]:
+                return True
+            if [x for x in self.chuoi("PREROUTING", ipt, "mangle") or [] if "TAILSCALE" in x]:
+                return True
+        return False
+
+    def test_bat_go_chuoi_tailscale_cu_va_chi_loc_wt0(self):
+        """Box nâng cấp từ bản dùng Tailscale: bat gỡ sạch ONEBEE-TAILSCALE và ONEBEE-TAILSCALE-MOI (cả hai họ địa chỉ), chỉ còn ONEBEE-VPN lọc wt0."""
+        self.dat_chuoi_tailscale_cu()
+        self.assertTrue(self.con_tailscale_cu())
+        self.chay(conf='VPN_CHO_PHEP="100.64.1.2"\n')
+        self.assertFalse(self.con_tailscale_cu())
+        for ipt in ("iptables", "ip6tables"):
+            self.assertEqual(self.chuoi("PREROUTING", ipt, "mangle"),
+                             ["-A PREROUTING -i wt0 -m conntrack --ctstate NEW -j ONEBEE-VPN"])
+        # không còn quy tắc nào nhắc tailscale0 ở bất kỳ chuỗi nào
+        for ipt in ("iptables", "ip6tables"):
+            for ten in ("INPUT", "DOCKER-USER", "ONEBEE-LAN-BOX", "ONEBEE-LAN-DOCKER"):
+                self.assertFalse([x for x in self.chuoi(ten, ipt) if "tailscale0" in x], (ipt, ten))
+        self.chay(conf='VPN_CHO_PHEP="100.64.1.2"\n')                                       # chạy lại: vẫn sạch, không nhân đôi
+        self.assertFalse(self.con_tailscale_cu())
+        self.assertEqual(len(self.chuoi("PREROUTING", bang="mangle")), 1)
+
+    def test_tat_go_chuoi_tailscale_cu(self):
+        self.dat_chuoi_tailscale_cu()
+        self.chay("tat")
+        self.assertFalse(self.con_tailscale_cu())
+        for ipt in ("iptables", "ip6tables"):
+            self.assertEqual(self.chuoi("PREROUTING", ipt, "mangle"), [])
+
+    def bat_tailscale0(self, co):
+        duong = f"{self.t}/sysnet/tailscale0"
+        if co:
+            open(duong, "w").close()
+        elif os.path.exists(duong):
+            os.remove(duong)
+
+    def dong_tailscale0(self):
+        """Mọi dòng quy tắc (mọi chuỗi, mọi họ địa chỉ, cả mangle) còn nhắc tailscale0."""
+        kq = []
+        for ipt in ("iptables", "ip6tables"):
+            for bang in ("", "mangle"):
+                d = f"{self.t}/fw/{ipt}/{bang}".rstrip("/")
+                for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+                    if os.path.isfile(f"{d}/{f}"):
+                        kq += [f"{ipt}/{bang}/{f}: {x}" for x in (self.chuoi(f, ipt, bang) or []) if "tailscale0" in x]
+        return kq
+
+    def test_con_tailscale0_thi_loc_cung_chuoi_nhu_wt0(self):
+        """Nâng cấp mà tailscaled còn chạy: tailscale0 được lọc bằng CÙNG danh sách (máy kỹ thuật giữ phiên SSH, máy khác bị DROP),
+        ở mangle/PREROUTING lẫn chuỗi filter dự phòng; không tạo thêm chuỗi hay biến mới."""
+        self.bat_tailscale0(True)
+        self.tep_tu_xa('TU_XA_CHO_PHEP="100.92.1.7"\n')
+        conf = 'VPN_CHO_PHEP="100.92.9.9"\n'
+        self.chay(conf=conf)
+        nhay = "-m conntrack --ctstate NEW -j ONEBEE-VPN"
+        self.assertEqual(sorted(self.chuoi("PREROUTING", bang="mangle")),
+                         sorted([f"-A PREROUTING -i wt0 {nhay}", f"-A PREROUTING -i tailscale0 {nhay}"]))
+        m = self.chuoi("ONEBEE-VPN", bang="mangle")
+        self.assertEqual(m, ["-A ONEBEE-VPN -s 100.92.9.9 -j RETURN",
+                             "-A ONEBEE-VPN -s 100.92.1.7 -p tcp -m multiport --dports 443,445,8000 -j RETURN", "-A ONEBEE-VPN -j DROP"])
+        for chuoi, cuoi in (("ONEBEE-LAN-BOX", None), ("ONEBEE-LAN-DOCKER", None)):
+            c = self.chuoi(chuoi)
+            for gd in ("wt0", "tailscale0"):
+                self.assertIn(f"-A {chuoi} -i {gd} -s 100.92.9.9 -j RETURN", c)
+                self.assertTrue([x for x in c if f"-i {gd} -s 100.92.1.7 -p tcp" in x], (chuoi, gd))
+            self.assertTrue(c[-1].endswith("-j DROP"))
+        # máy kỹ thuật (mọi cổng) đứng trước máy công tác (theo cổng) ở cả hai cổng mạng
+        box = self.chuoi("ONEBEE-LAN-BOX")
+        for gd in ("wt0", "tailscale0"):
+            self.assertLess(box.index(f"-A ONEBEE-LAN-BOX -i {gd} -s 100.92.9.9 -j RETURN"),
+                            box.index(f"-A ONEBEE-LAN-BOX -i {gd} -s 100.92.1.7 -p tcp -m multiport --dports 443,445,8000 -j RETURN"))
+        # IPv6: cùng nguyên tắc
+        self.assertEqual(len(self.chuoi("PREROUTING", "ip6tables", "mangle")), 2)
+
+    def test_con_tailscale0_chay_lai_khong_nhan_doi_va_khong_co_khoang_ho(self):
+        self.bat_tailscale0(True)
+        conf = 'VPN_CHO_PHEP="100.92.9.9"\n'
+        self.chay(conf=conf)
+        truoc = {(ipt, b, c): self.chuoi(c, ipt, b) for ipt in ("iptables", "ip6tables")
+                 for b, c in (("", "INPUT"), ("", "DOCKER-USER"), ("", "ONEBEE-LAN-BOX"), ("", "ONEBEE-LAN-DOCKER"),
+                              ("mangle", "PREROUTING"), ("mangle", "ONEBEE-VPN"))}
+        self.env["ONEBEE_FW_KIEM_HO"] = "1"
+        self.chay(conf=conf)
+        self.assertEqual(truoc, {k: self.chuoi(k[2], k[0], k[1]) for k in truoc})
+        ho = f"{self.t}/fw/ho.log"
+        self.assertFalse(os.path.exists(ho), open(ho).read() if os.path.exists(ho) else "")
+        self.assertEqual(len(self.chuoi("PREROUTING", bang="mangle")), 2)
+
+    def test_khong_con_tailscale0_thi_khong_co_dong_tailscale0(self):
+        self.bat_tailscale0(False)
+        self.tep_tu_xa('TU_XA_CHO_PHEP="100.92.1.7"\n')
+        self.chay(conf='VPN_CHO_PHEP="100.92.9.9"\n')
+        self.assertEqual(self.dong_tailscale0(), [])
+        self.assertEqual(self.chuoi("PREROUTING", bang="mangle"), ["-A PREROUTING -i wt0 -m conntrack --ctstate NEW -j ONEBEE-VPN"])
+
+    def test_go_tailscale_xong_thi_bat_bo_dong_tailscale0(self):
+        """Sau don-tailscale (gỡ giao diện rồi dựng lại tường lửa) các dòng tailscale0 biến mất, wt0 giữ nguyên."""
+        self.bat_tailscale0(True)
+        conf = 'VPN_CHO_PHEP="100.92.9.9"\n'
+        self.chay(conf=conf)
+        self.assertTrue(self.dong_tailscale0())
+        self.bat_tailscale0(False)
+        self.chay(conf=conf)
+        self.assertEqual(self.dong_tailscale0(), [])
+        self.assertEqual(self.chuoi("PREROUTING", bang="mangle"), ["-A PREROUTING -i wt0 -m conntrack --ctstate NEW -j ONEBEE-VPN"])
+
+    def test_tat_go_sach_ca_dong_tailscale0(self):
+        self.bat_tailscale0(True)
+        self.tep_tu_xa('TU_XA_CHO_PHEP="100.92.1.7"\n')
+        self.chay(conf='VPN_CHO_PHEP="100.92.9.9"\n')
+        self.assertTrue(self.dong_tailscale0())
+        self.chay("tat")
+        self.assertEqual(self.dong_tailscale0(), [])
+        for ipt in ("iptables", "ip6tables"):
+            self.assertEqual(self.chuoi("PREROUTING", ipt, "mangle"), [])
+            self.assertIsNone(self.chuoi("ONEBEE-VPN", ipt, "mangle"))
+
+    def test_kiem_mang_khong_dung_lai_khi_con_tailscale0(self):
+        """kiem-mang bỏ qua cả dòng tailscale0 khi so mạng LAN: mạng không đổi thì không dựng lại."""
+        self.bat_tailscale0(True)
+        self.chay(conf='VPN_CHO_PHEP="100.92.9.9"\n')
+        truoc = self.so_lenh()
+        r = self.chay("kiem-mang", conf='VPN_CHO_PHEP="100.92.9.9"\n')
+        lenh = open(f"{self.t}/fw/lenh.log").read().splitlines()[truoc:]
+        self.assertTrue(lenh and all(" -S " in l for l in lenh), lenh)
+        self.assertEqual(r.stdout, "")
+
+    def test_tat_va_bat_khong_loi_khi_chua_tung_co_chuoi_tailscale(self):
+        self.chay("tat")
+        self.chay("tat")
+        self.chay()
+        self.assertFalse(self.con_tailscale_cu())
+
+    def test_cong_khac_ke_ca_netbird_ssh_bi_chan_voi_may_cong_tac(self):
+        """Máy công tác chỉ có 443, 445, 8000: không có quy tắc nào cho 22, 80, 3001, 22022; mọi thứ còn lại rơi vào DROP cuối chuỗi wt0."""
+        self.tep_tu_xa('TU_XA_CHO_PHEP="100.64.0.7"\n')
+        self.chay()
+        m = self.chuoi("ONEBEE-VPN", bang="mangle")
+        self.assertEqual(m[-1], "-A ONEBEE-VPN -j DROP")
+        for cong in ("22", "80", "3001", "22022", "139"):
+            self.assertFalse([x for x in m if re.search(rf"[ ,]{cong}[ ,]|[ ,]{cong}$", x)], cong)
+        self.assertEqual(self.chuoi("PREROUTING", bang="mangle"), ["-A PREROUTING -i wt0 -m conntrack --ctstate NEW -j ONEBEE-VPN"])
+
     def test_tat_go_sach(self):
-        self.chay(conf='TAILSCALE_CHO_PHEP="100.64.1.2"\n')
+        self.chay(conf='VPN_CHO_PHEP="100.64.1.2"\n')
         self.chay("tat")
         self.assertEqual(self.chuoi("INPUT"), [])
         self.assertEqual(self.chuoi("DOCKER-USER"), [])
         self.assertIsNone(self.chuoi("ONEBEE-LAN-BOX"))
         for ipt in ("iptables", "ip6tables"):
             self.assertEqual(self.chuoi("PREROUTING", ipt, "mangle"), [])
-            self.assertIsNone(self.chuoi("ONEBEE-TAILSCALE", ipt, "mangle"))
+            self.assertIsNone(self.chuoi("ONEBEE-VPN", ipt, "mangle"))
 
-    def test_tailscale_loc_o_mangle_khong_phu_thuoc_thu_tu_voi_tailscaled(self):
-        """tailscaled (1.104, util/linuxfw) chèn -j ts-input / ts-forward vào VỊ TRÍ 1 của INPUT/FORWARD mỗi lần khởi động, và ts-input ACCEPT mọi gói
-        từ tailscale0 → nếu chỉ lọc ở filter thì tailscaled khởi động sau tường lửa là máy tailnet bất kỳ vào được Box. Lọc kết nối MỚI từ tailscale0
-        ở mangle/PREROUTING (chạy trước mọi chuỗi filter; tailscaled chỉ thêm ở đây quy tắc CONNMARK không chặn/không nhận gói)."""
-        self.chay(conf='TAILSCALE_CHO_PHEP="100.64.1.2,fd7a:115c:a1e0::1"\n')
+    def test_wt0_loc_o_mangle_khong_phu_thuoc_thu_tu_voi_netbird(self):
+        """NetBird tự quản lý bộ lọc của nó và có thể chèn quy tắc nhận gói từ wt0 vào đầu chuỗi filter → nếu chỉ lọc ở filter thì thứ tự khởi động
+        quyết định. Lọc kết nối MỚI từ wt0 ở mangle/PREROUTING (chạy trước mọi chuỗi filter)."""
+        self.chay(conf='VPN_CHO_PHEP="100.64.1.2,fd7a:115c:a1e0::1"\n')
         self.assertEqual(self.chuoi("PREROUTING", bang="mangle"),
-                         ["-A PREROUTING -i tailscale0 -m conntrack --ctstate NEW -j ONEBEE-TAILSCALE"])
-        self.assertEqual(self.chuoi("ONEBEE-TAILSCALE", bang="mangle"),
-                         ["-A ONEBEE-TAILSCALE -s 100.64.1.2 -j RETURN", "-A ONEBEE-TAILSCALE -j DROP"])
-        self.assertEqual(self.chuoi("ONEBEE-TAILSCALE", "ip6tables", "mangle"),
-                         ["-A ONEBEE-TAILSCALE -s fd7a:115c:a1e0::1 -j RETURN", "-A ONEBEE-TAILSCALE -j DROP"])
-        self.chay(conf='TAILSCALE_CHO_PHEP="100.64.1.2,fd7a:115c:a1e0::1"\n')                # chạy lại không nhân đôi
+                         ["-A PREROUTING -i wt0 -m conntrack --ctstate NEW -j ONEBEE-VPN"])
+        self.assertEqual(self.chuoi("ONEBEE-VPN", bang="mangle"),
+                         ["-A ONEBEE-VPN -s 100.64.1.2 -j RETURN", "-A ONEBEE-VPN -j DROP"])
+        self.assertEqual(self.chuoi("ONEBEE-VPN", "ip6tables", "mangle"),
+                         ["-A ONEBEE-VPN -s fd7a:115c:a1e0::1 -j RETURN", "-A ONEBEE-VPN -j DROP"])
+        self.chay(conf='VPN_CHO_PHEP="100.64.1.2,fd7a:115c:a1e0::1"\n')                # chạy lại không nhân đôi
         self.assertEqual(len(self.chuoi("PREROUTING", bang="mangle")), 1)
-        self.chay()                                                                            # chưa khai: chặn hết kết nối mới qua Tailscale
-        self.assertEqual(self.chuoi("ONEBEE-TAILSCALE", bang="mangle"), ["-A ONEBEE-TAILSCALE -j DROP"])
+        self.chay()                                                                            # chưa khai: chặn hết kết nối mới qua NetBird
+        self.assertEqual(self.chuoi("ONEBEE-VPN", bang="mangle"), ["-A ONEBEE-VPN -j DROP"])
 
-    def test_dich_vu_chay_sau_tailscaled(self):
+    def test_dich_vu_chay_sau_netbird(self):
         unit = open(os.path.join(os.path.dirname(SCRIPT), "onebee-tuong-lua.service"), encoding="utf-8").read()
         after = [l for l in unit.splitlines() if l.startswith("After=")]
-        self.assertTrue(after and "tailscaled.service" in after[0], after)
+        self.assertTrue(after and "netbird.service" in after[0] and "tailscaled" not in after[0], after)
 
     def test_dung_hoac_nang_cap_docker_khong_go_tuong_lua(self):
-        """PartOf=docker.service + ExecStop=tat: dừng/nâng cấp Docker gỡ cả quy tắc SSH/Samba/Tailscale tới khi Docker lên lại.
+        """PartOf=docker.service + ExecStop=tat: dừng/nâng cấp Docker gỡ cả quy tắc SSH/Samba/VPN tới khi Docker lên lại.
         Docker dùng lại chuỗi DOCKER-USER có sẵn và giữ quy tắc trong đó qua mỗi lần khởi động → dựng TRƯỚC Docker, không gắn vòng đời."""
         unit = open(os.path.join(os.path.dirname(SCRIPT), "onebee-tuong-lua.service"), encoding="utf-8").read()
         dong = [l.strip() for l in unit.splitlines()]
@@ -197,45 +360,45 @@ class TuongLua(unittest.TestCase):
         """Máy công tác đã duyệt chỉ qua được cổng khai báo (443, 445, 8000), không mở mọi cổng như máy kỹ thuật."""
         self.tep_tu_xa('TU_XA_CHO_PHEP="100.64.0.7"\n')
         self.chay()
-        m = self.chuoi("ONEBEE-TAILSCALE", bang="mangle")
+        m = self.chuoi("ONEBEE-VPN", bang="mangle")
         self.assertEqual([x for x in m if "100.64.0.7" in x],
-                         ["-A ONEBEE-TAILSCALE -s 100.64.0.7 -p tcp -m multiport --dports 443,445,8000 -j RETURN"])
-        self.assertNotIn("-A ONEBEE-TAILSCALE -s 100.64.0.7 -j RETURN", m)
+                         ["-A ONEBEE-VPN -s 100.64.0.7 -p tcp -m multiport --dports 443,445,8000 -j RETURN"])
+        self.assertNotIn("-A ONEBEE-VPN -s 100.64.0.7 -j RETURN", m)
 
     def test_may_cong_tac_dung_sau_may_ky_thuat_va_truoc_drop(self):
         """IP nằm trong cả hai danh sách thì quyền máy kỹ thuật thắng: quy tắc mọi cổng đứng trước quy tắc theo cổng, DROP cuối cùng."""
         self.tep_tu_xa('TU_XA_CHO_PHEP="100.64.0.7"\n')
-        self.chay(conf='TAILSCALE_CHO_PHEP="100.64.1.2"\n')
-        self.assertEqual(self.chuoi("ONEBEE-TAILSCALE", bang="mangle"),
-                         ["-A ONEBEE-TAILSCALE -s 100.64.1.2 -j RETURN",
-                          "-A ONEBEE-TAILSCALE -s 100.64.0.7 -p tcp -m multiport --dports 443,445,8000 -j RETURN",
-                          "-A ONEBEE-TAILSCALE -j DROP"])
+        self.chay(conf='VPN_CHO_PHEP="100.64.1.2"\n')
+        self.assertEqual(self.chuoi("ONEBEE-VPN", bang="mangle"),
+                         ["-A ONEBEE-VPN -s 100.64.1.2 -j RETURN",
+                          "-A ONEBEE-VPN -s 100.64.0.7 -p tcp -m multiport --dports 443,445,8000 -j RETURN",
+                          "-A ONEBEE-VPN -j DROP"])
         # cùng nguyên tắc ở chuỗi filter: máy kỹ thuật (mọi cổng) đứng trước máy công tác (theo cổng)
         box = self.chuoi("ONEBEE-LAN-BOX")
-        self.assertLess(box.index("-A ONEBEE-LAN-BOX -i tailscale0 -s 100.64.1.2 -j RETURN"),
-                        box.index("-A ONEBEE-LAN-BOX -i tailscale0 -s 100.64.0.7 -p tcp -m multiport --dports 443,445,8000 -j RETURN"))
+        self.assertLess(box.index("-A ONEBEE-LAN-BOX -i wt0 -s 100.64.1.2 -j RETURN"),
+                        box.index("-A ONEBEE-LAN-BOX -i wt0 -s 100.64.0.7 -p tcp -m multiport --dports 443,445,8000 -j RETURN"))
 
     def test_may_cong_tac_khong_co_trong_ip6tables(self):
         """Máy công tác chỉ khai IPv4: ip6tables không nhận quy tắc nào cho IP đó."""
         self.tep_tu_xa('TU_XA_CHO_PHEP="100.64.0.7"\n')
-        self.chay(conf='TAILSCALE_CHO_PHEP="fd7a:115c:a1e0::1"\n')
-        self.assertFalse([x for x in self.chuoi("ONEBEE-TAILSCALE", "ip6tables", "mangle") if "100.64" in x])
+        self.chay(conf='VPN_CHO_PHEP="fd7a:115c:a1e0::1"\n')
+        self.assertFalse([x for x in self.chuoi("ONEBEE-VPN", "ip6tables", "mangle") if "100.64" in x])
         self.assertFalse([x for x in self.chuoi("ONEBEE-LAN-BOX", "ip6tables") if "100.64" in x])
 
     def test_filter_box_va_docker_co_quy_tac_theo_cong(self):
         """filter/ONEBEE-LAN-BOX (INPUT, cổng chưa DNAT với SSH/Samba) lọc theo multiport; ONEBEE-LAN-DOCKER (DOCKER-USER, sau DNAT) khớp theo cổng gốc."""
         self.tep_tu_xa('TU_XA_CHO_PHEP="100.64.0.7"\n')
         self.chay()
-        self.assertIn("-A ONEBEE-LAN-BOX -i tailscale0 -s 100.64.0.7 -p tcp -m multiport --dports 443,445,8000 -j RETURN",
+        self.assertIn("-A ONEBEE-LAN-BOX -i wt0 -s 100.64.0.7 -p tcp -m multiport --dports 443,445,8000 -j RETURN",
                       self.chuoi("ONEBEE-LAN-BOX"))
         d = self.chuoi("ONEBEE-LAN-DOCKER")
         for cong in ("443", "445", "8000"):
-            self.assertIn(f"-A ONEBEE-LAN-DOCKER -i tailscale0 -s 100.64.0.7 -p tcp -m conntrack --ctorigdstport {cong} -j RETURN", d)
+            self.assertIn(f"-A ONEBEE-LAN-DOCKER -i wt0 -s 100.64.0.7 -p tcp -m conntrack --ctorigdstport {cong} -j RETURN", d)
 
     def test_khong_co_tep_tu_xa_thi_giong_ban_cu(self):
         """Không có (hoặc tệp trống) tuong-lua-tu-xa.conf: toàn bộ quy tắc giống hệt lúc chưa có tính năng."""
         quy_tac = lambda: {ipt + bang: {ten: self.chuoi(ten, ipt, bang)
-                                        for ten in ("INPUT", "DOCKER-USER", "ONEBEE-LAN-BOX", "ONEBEE-LAN-DOCKER", "PREROUTING", "ONEBEE-TAILSCALE")}
+                                        for ten in ("INPUT", "DOCKER-USER", "ONEBEE-LAN-BOX", "ONEBEE-LAN-DOCKER", "PREROUTING", "ONEBEE-VPN")}
                            for ipt, bang in (("iptables", ""), ("ip6tables", ""), ("iptables", "mangle"), ("ip6tables", "mangle"))}
         self.chay()
         truoc = quy_tac()
@@ -247,17 +410,17 @@ class TuongLua(unittest.TestCase):
         """Mục sai dạng trong TU_XA_CHO_PHEP bị bỏ kèm cảnh báo stderr; dựng tường lửa vẫn thành công (không thực thi nội dung lạ)."""
         self.tep_tu_xa('TU_XA_CHO_PHEP="100.64.0.7,; rm -rf /,10.0.0.0/8"\n')
         r = self.chay()
-        m = self.chuoi("ONEBEE-TAILSCALE", bang="mangle")
-        self.assertIn("-A ONEBEE-TAILSCALE -s 100.64.0.7 -p tcp -m multiport --dports 443,445,8000 -j RETURN", m)
+        m = self.chuoi("ONEBEE-VPN", bang="mangle")
+        self.assertIn("-A ONEBEE-VPN -s 100.64.0.7 -p tcp -m multiport --dports 443,445,8000 -j RETURN", m)
         self.assertFalse([x for x in m if "10.0.0.0" in x or "rm" in x])
         self.assertIn("sai dạng", r.stderr)
 
     def test_chay_lai_khong_nhan_doi_quy_tac_tu_xa(self):
         self.tep_tu_xa('TU_XA_CHO_PHEP="100.64.0.7"\n')
         self.chay()
-        truoc = self.chuoi("ONEBEE-TAILSCALE", bang="mangle")
+        truoc = self.chuoi("ONEBEE-VPN", bang="mangle")
         self.chay()
-        self.assertEqual(truoc, self.chuoi("ONEBEE-TAILSCALE", bang="mangle"))
+        self.assertEqual(truoc, self.chuoi("ONEBEE-VPN", bang="mangle"))
         self.assertEqual(sum("100.64.0.7" in x for x in truoc), 1)
 
     def test_ipv6_ssh_samba_ngoai_mang_noi_bo_bi_reject_ngay_khong_drop(self):
@@ -335,6 +498,30 @@ class TuongLua(unittest.TestCase):
         truoc = self.so_lenh()
         self.chay("kiem-mang", conf=conf)
         self.assertEqual(self.so_lenh(), truoc)
+
+    def test_bien_cau_hinh_vpn_va_tuong_thich_ten_cu(self):
+        """group_vars khai biến mới (kèm onebee_box_netbird_url trống = NetBird Cloud); mẫu conf đọc biến mới; role gán biến cũ sang biến mới khi
+        biến mới trống và nhắc đổi tên — để mọi role sau (samba, box-stack) chỉ cần đọc MỘT biến."""
+        goc = os.path.join(os.path.dirname(SCRIPT), "..")
+        gv = yaml.safe_load(open(os.path.join(goc, "../../group_vars/all.yml"), encoding="utf-8"))
+        self.assertEqual(gv["onebee_box_vpn_ky_thuat"], [])
+        self.assertEqual(gv["onebee_box_netbird_url"], "")
+        self.assertEqual(gv["onebee_box_tailscale_cho_phep"], [])
+        mau = jinja2.Template(open(os.path.join(goc, "templates/tuong-lua.conf.j2"), encoding="utf-8").read())
+        nd = mau.render(onebee_box_lan_cho_phep=[], onebee_box_vpn_ky_thuat=["100.92.1.2", "100.92.1.3"], onebee_box_ports={"rest_server": 8000})
+        self.assertIn('VPN_CHO_PHEP="100.92.1.2,100.92.1.3"', nd)
+        self.assertNotIn("TAILSCALE", nd)
+        tasks = yaml.safe_load(open(os.path.join(goc, "tasks/main.yml"), encoding="utf-8"))
+        gan = [t for t in tasks if "ansible.builtin.set_fact" in t]
+        self.assertEqual(len(gan), 1)
+        self.assertEqual(gan[0]["ansible.builtin.set_fact"], {"onebee_box_vpn_ky_thuat": "{{ onebee_box_tailscale_cho_phep }}"})
+        self.assertIn("onebee_box_vpn_ky_thuat | length == 0", gan[0]["when"])
+        nhac = [t for t in tasks if "ansible.builtin.debug" in t and "onebee_box_tailscale_cho_phep" in t["ansible.builtin.debug"]["msg"]]
+        self.assertTrue(nhac and "onebee_box_vpn_ky_thuat" in nhac[0]["ansible.builtin.debug"]["msg"])
+        # Samba đọc biến mới (không còn đọc tên cũ)
+        samba = open(os.path.join(goc, "../samba/tasks/main.yml"), encoding="utf-8").read()
+        self.assertIn("onebee_box_vpn_ky_thuat", samba)
+        self.assertNotIn("for ip in onebee_box_tailscale_cho_phep", samba)
 
     def test_bo_hen_gio_kiem_mang_moi_phut_theo_cong_tac_tuong_lua(self):
         d = os.path.dirname(SCRIPT)

@@ -25,7 +25,7 @@
 {% set cong = onebee_box_ports %}
 {% set kuma_san_sang = onebee_kuma_dia_chi | default('0.0.0.0') == '0.0.0.0' %}
 {% set cong_tls = [443, cong.rest_server] + ([cong.uptime_kuma] if kuma_san_sang else []) %}
-{# Mỗi cổng TLS có 2 địa chỉ: IP của Box (LAN) và box.<mã>.onebee.internal (kỹ thuật vào qua Tailscale, thêm dòng /etc/hosts trỏ tới IP Tailscale của Box) #}
+{# Mỗi cổng TLS có 2 địa chỉ: IP của Box (LAN) và box.<mã>.onebee.internal (kỹ thuật vào qua NetBird, thêm dòng /etc/hosts trỏ tới IP NetBird của Box) #}
 {% macro dia_chi(c) %}https://{{ onebee_box_ip }}:{{ c }}, https://box.{{ onebee_box_ma_don_vi }}.onebee.internal:{{ c }}{% endmacro %}
 {# HTTPS (Pha 4): CA riêng đặt sẵn (gốc + trung gian, ràng buộc tên); Caddy chỉ cấp chứng chỉ lá cho IP của Box và box.<mã>.onebee.internal #}
 {
@@ -221,6 +221,19 @@ https://{{ ten_box }}:443 {
 			reverse_proxy quy-trinh:1880
 		}
 	}
+	# Xin làm việc từ xa: MỌI người đã đăng nhập (nhân viên một lớp, nhóm khác hai lớp — luật Authelia ^/tu-xa/webhook/onebee-tu-xa-xin).
+	# Chỉ đúng một điểm nhận, thân tối đa 16 KB; duyệt, từ chối, khóa và xem trạng thái vẫn ở /quy-trinh/webhook/ (quản lý/kỹ thuật, hai lớp).
+	@tu_xa_xin path /tu-xa/webhook/onebee-tu-xa-xin
+	handle @tu_xa_xin {
+		route {
+			import onebee_sso
+			request_body {
+				max_size 16KB
+			}
+			uri strip_prefix /tu-xa
+			reverse_proxy quy-trinh:1880
+		}
+	}
 	# Trình soạn luồng: giữ nguyên đường dẫn vì Node-RED phục vụ trình soạn dưới httpAdminRoot /quy-trinh;
 	# Node-RED tự kiểm mật khẩu riêng của trình soạn (lớp hai độc lập với đăng nhập một lần).
 	handle /quy-trinh/* {
@@ -239,7 +252,7 @@ https://{{ ten_box }}:443 {
 		header Content-Type "text/plain; charset=utf-8"
 		respond "Đăng nhập một lần đang tạm tắt để sửa — ứng dụng tạm khóa, thử lại sau" 503
 	}
-	@tuyen_loi path /api/* /files/* /ai/* /quy-trinh/*
+	@tuyen_loi path /api/* /files/* /ai/* /quy-trinh/* /tu-xa/*
 	handle @tuyen_loi {
 		header Content-Type "text/plain; charset=utf-8"
 		respond "Đăng nhập một lần đang tạm tắt để sửa — dữ liệu tạm khóa, thử lại sau" 503

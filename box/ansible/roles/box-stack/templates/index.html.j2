@@ -3,7 +3,7 @@
 {# Trang chủ OneBee Box (cổng 80; HTTPS: cổng 443). Một tệp, không tải gì từ Internet: Box trong LAN có thể không ra mạng được.
    Trợ lý AI hỏi bằng lệnh hoi trên máy trạm, không có giao diện web riêng.
    Lối tắt dịch vụ (động cơ quy trình, giám sát) luôn mở bằng IP của Box — cùng địa chỉ với dấu trang trên máy trạm
-   (HOI_URL), để phiên đăng nhập là MỘT origin; trừ khi trang được mở bằng tên Tailscale box.<mã>.onebee.internal (kỹ thuật ở xa không tới
+   (HOI_URL), để phiên đăng nhập là MỘT origin; trừ khi trang được mở bằng tên NetBird box.<mã>.onebee.internal (kỹ thuật ở xa không tới
    được IP LAN). Tên {{ onebee_box_ten_mdns }}.local chỉ dùng để vào trang chủ và thư mục chung.
    Số liệu: /trang-thai.json (onebee-trang-thai-web.timer). #}
 <!doctype html>
@@ -181,7 +181,7 @@
 <script>
   var host = window.location.hostname;
   // Mở trang chủ bằng onebee.local mà dịch vụ cũng theo tên đó thì Trợ lý AI là origin khác với biểu tượng trên máy trạm (mở bằng IP)
-  // → đăng nhập lại; HTTPS còn hỏng hẳn (chứng chỉ không cấp cho .local). Dịch vụ luôn theo IP Box, trừ tên Tailscale của kỹ thuật.
+  // → đăng nhập lại; HTTPS còn hỏng hẳn (chứng chỉ không cấp cho .local). Dịch vụ luôn theo IP Box, trừ tên Box qua NetBird của kỹ thuật.
   var hostDichVu = host === "box.{{ onebee_box_ma_don_vi }}.onebee.internal" ? host : "{{ onebee_box_ip }}";
   document.querySelectorAll("a[data-port]").forEach(function (a) {
     var goc = window.location.protocol + "//" + hostDichVu + ":" + a.getAttribute("data-port") + "/";

@@ -151,6 +151,36 @@
       ansible.builtin.command: /usr/local/sbin/onebee-bao-tinh-trang
       changed_when: false
 
+    - name: Kích hoạt NetBird cho máy đi công tác (khi duyệt qua LAN kèm setup key)
+      when: (onebee_tu_xa_khoa_tep | default('')) | length > 0
+      block:
+        - name: Ghi tạm setup key một lần trong RAM trên máy trạm (0600)
+          ansible.builtin.copy:
+            src: "{{ onebee_tu_xa_khoa_tep }}"
+            dest: /run/onebee-tu-xa-khoa.key
+            owner: root
+            group: root
+            mode: "0600"
+          no_log: true
+
+        - name: Bật NetBird với setup key dùng một lần
+          ansible.builtin.command:
+            argv:
+              - /usr/local/bin/onebee-cong-tac
+              - bat
+              - --khoa-tep
+              - /run/onebee-tu-xa-khoa.key
+              - --box-tu-xa
+              - "{{ onebee_tu_xa_box_ip }}"
+          changed_when: true
+          no_log: true
+      always:
+        - name: Xóa khóa tạm trên máy trạm sau khi kích hoạt NetBird
+          ansible.builtin.file:
+            path: /run/onebee-tu-xa-khoa.key
+            state: absent
+          no_log: true
+
     - name: Kết quả
       ansible.builtin.debug:
         msg: >-

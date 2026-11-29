@@ -27,12 +27,21 @@ TAO_CA = os.path.join(ROOT, "box/ansible/roles/box-stack/files/onebee-ca.sh")
 CADDY = os.environ.get("ONEBEE_TEST_CADDY") or shutil.which("caddy")
 
 
+def cac_cong_trong(n):
+    ds = []
+    try:
+        for _ in range(n):
+            s = socket.socket()
+            s.bind(("0.0.0.0", 0))
+            ds.append(s)
+        return [s.getsockname()[1] for s in ds]
+    finally:
+        for s in ds:
+            s.close()
+
+
 def cong_trong():
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    p = s.getsockname()[1]
-    s.close()
-    return p
+    return cac_cong_trong(1)[0]
 
 
 def backend(ten):
@@ -74,9 +83,8 @@ class CaddyHttps(unittest.TestCase):
         open(f"{t}/srv/index.html", "w").write("OneBee Box trang chu")
         open(f"{t}/srv-http/index.html", "w").write("huong dan cai CA")
         shutil.copy(f"{t}/ca/root.crt", f"{t}/srv-http/onebee-ca.crt")
-        cls.cong = {"portal": cong_trong(), "rest_server": cong_trong(),
-                    "uptime_kuma": cong_trong(), "http": cong_trong()}
         cls.bk = {n: backend(n) for n in ("quy-trinh", "rest-server", "uptime-kuma")}
+        cls.cong = dict(zip(("portal", "rest_server", "uptime_kuma", "http"), cac_cong_trong(4)))
         cls.caddy = None
 
     @classmethod
@@ -84,6 +92,9 @@ class CaddyHttps(unittest.TestCase):
         if cls.caddy:
             cls.caddy.terminate()
             cls.caddy.wait(10)
+        for sv in cls.bk.values():
+            sv.shutdown()
+            sv.server_close()
         cls.tmp.cleanup()
 
     @classmethod
@@ -207,7 +218,8 @@ class CaddyHttpXinVao(unittest.TestCase):
         t = cls.t = cls.tmp.name
         os.makedirs(f"{t}/srv")
         open(f"{t}/srv/index.html", "w").write("OneBee Box trang chu")
-        cls.http, cls.bk = cong_trong(), backend("quy-trinh")
+        cls.bk = backend("quy-trinh")
+        cls.http = cong_trong()
         v = yaml.safe_load(open(os.path.join(ROOT, "box/ansible/group_vars/all.yml"), encoding="utf-8"))
         v.update(onebee_box_ip="127.0.0.1", onebee_box_ma_don_vi="anphu", onebee_https_hieu_luc=False, onebee_sso_hieu_luc=False)
         env = jinja2.Environment(keep_trailing_newline=True, trim_blocks=True)
@@ -231,6 +243,8 @@ class CaddyHttpXinVao(unittest.TestCase):
     def tearDownClass(cls):
         cls.caddy.terminate()
         cls.caddy.wait(10)
+        cls.bk.shutdown()
+        cls.bk.server_close()
         cls.tmp.cleanup()
 
     def test_tuyen_xin_vao_xoa_danh_tinh_va_gioi_han_64kb(self):

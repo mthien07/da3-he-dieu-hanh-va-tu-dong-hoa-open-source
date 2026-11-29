@@ -42,7 +42,7 @@
     <!-- Khung phải: HĐH Box -->
     <rect x="690" y="20" width="570" height="715" rx="8" fill="#221f1d" stroke="#78716c" stroke-width="1.5" />
     <text x="975" y="44" text-anchor="middle" fill="#e7e5e4" font-size="13.5" font-weight="600">
-      USB Box · hệ điều hành (OneBee Box 2.1.1)
+      USB Box · hệ điều hành (OneBee Box 2.2.0)
     </text>
 
     <!-- ========== KHUNG TRÁI: CLIENT MINT ========== -->
@@ -275,7 +275,7 @@
     <path d="M 301 640 L 301 684 Q 301 696 313 696 L 779 696 Q 791 696 791 684 L 791 556" fill="none" stroke="#93c5fd" stroke-width="1.6" stroke-dasharray="5 4" marker-start="url(#arrow-dash)" marker-end="url(#arrow-dash)" />
     <rect x="444" y="684" width="242" height="22" rx="4" fill="#1c1917" />
     <text x="565" y="699" text-anchor="middle" fill="#93c5fd" font-size="11" font-weight="600">
-      3. đi công tác: Tailscale (443, 445, 8000)
+      3. đi công tác: NetBird (443, 445, 8000)
     </text>
   </g>
 </svg>

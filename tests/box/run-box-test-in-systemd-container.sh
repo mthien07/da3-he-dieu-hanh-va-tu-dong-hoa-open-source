@@ -201,11 +201,11 @@ echo "PASS  Máy ngoài mạng cho phép (vd Wi-Fi khách) bị chặn hết: AI
 box 'curl -s -m 10 http://127.0.0.1/ | grep -q "OneBee Box" || { echo "FAIL  Box tự gọi dịch vụ của mình bị chặn"; exit 1; }'
 [[ "$(thu_cong)" == "80 3001 8000 445 " ]] || { echo "FAIL  Mở lại tường lửa nhưng máy trạm chưa vào lại được"; exit 1; }
 echo "PASS  Box tự gọi dịch vụ của mình không bị chặn; trả lại danh sách cũ → máy trạm vào lại được"
-# Dừng/nâng cấp Docker không được gỡ tường lửa (trước đây PartOf=docker.service + ExecStop=tat mở SSH/Samba/Tailscale tới khi Docker lên lại)
+# Dừng/nâng cấp Docker không được gỡ tường lửa (trước đây PartOf=docker.service + ExecStop=tat mở SSH/Samba/VPN tới khi Docker lên lại)
 box 'systemctl stop docker.socket docker.service
      systemctl is-active -q onebee-tuong-lua && [ "$(iptables -S INPUT | grep -c ONEBEE-LAN-BOX)" = 2 ] \
-       && iptables -t mangle -S PREROUTING | grep -q ONEBEE-TAILSCALE && iptables -S DOCKER-USER | grep -q ONEBEE-LAN-DOCKER \
-       || { echo "FAIL  Dừng Docker gỡ luôn tường lửa (SSH/Samba/Tailscale/cổng Docker)"; exit 1; }
+       && iptables -t mangle -S PREROUTING | grep -q ONEBEE-VPN && iptables -S DOCKER-USER | grep -q ONEBEE-LAN-DOCKER \
+       || { echo "FAIL  Dừng Docker gỡ luôn tường lửa (SSH/Samba/VPN/cổng Docker)"; exit 1; }
      systemctl start docker
      for _ in $(seq 60); do curl -s -m 5 http://127.0.0.1/ | grep -q "OneBee Box" && break; sleep 5; done
      [ "$(iptables -S DOCKER-USER | grep -c ONEBEE-LAN-DOCKER)" = 1 ] || { echo "FAIL  Docker lên lại: quy tắc DOCKER-USER mất hoặc nhân đôi"; iptables -S DOCKER-USER; exit 1; }'
@@ -216,7 +216,7 @@ if [[ "${mo}" != "80 3001 8000 445 " ]]; then
   docker exec "${BOX}" docker ps --format '{{.Names}} {{.Status}}' || true
   exit 1
 fi
-echo "PASS  Dừng Docker vẫn giữ tường lửa SSH/Samba/Tailscale; Docker lên lại dùng tiếp quy tắc DOCKER-USER, máy trạm vào lại được"
+echo "PASS  Dừng Docker vẫn giữ tường lửa SSH/Samba/VPN; Docker lên lại dùng tiếp quy tắc DOCKER-USER, máy trạm vào lại được"
 
 echo "===== TẮT TRỢ LÝ AI → LỆNH hoi BÁO LỖI DỄ HIỂU ====="
 # Ở chế độ HTTP, Trợ lý AI không có tuyến /ai/ (chỉ mở qua HTTPS trên tên Box) — hoi phải báo lỗi rõ, không treo
@@ -297,35 +297,32 @@ sed -i -E 's#^onebee_box_https: .*#onebee_box_https: true#' "${GV}"
 
 # Khối này chạy với pipefail: KHÔNG dùng "lệnh | grep -q" — grep -q thoát ngay khi khớp, lệnh trước ghi tiếp vào ống đã đóng,
 # nhận SIGPIPE/EPIPE (curl thoát 23) và cả ống bị coi là trượt tùy thời điểm. Dùng "grep … >/dev/null" (đọc hết đầu vào).
-# Cặp veth giả lập tailscale0 (100.64.0.1 phía Box) <-> ts-xa (100.64.0.7 trong không gian mạng may-xa)
+# Cặp veth giả lập wt0 (NetBird, 100.64.0.1 phía Box) <-> nb-xa (100.64.0.7 trong không gian mạng may-xa)
 ip netns del may-xa 2>/dev/null || true
-ip link del tailscale0 2>/dev/null || true
+ip link del wt0 2>/dev/null || true
 ip netns add may-xa
-ip link add tailscale0 type veth peer name ts-xa
-ip link set ts-xa netns may-xa
-ip addr add 100.64.0.1/10 dev tailscale0
-ip link set tailscale0 up
-ip netns exec may-xa ip addr add 100.64.0.7/10 dev ts-xa
-ip netns exec may-xa ip link set ts-xa up
+ip link add wt0 type veth peer name nb-xa
+ip link set nb-xa netns may-xa
+ip addr add 100.64.0.1/10 dev wt0
+ip link set wt0 up
+ip netns exec may-xa ip addr add 100.64.0.7/10 dev nb-xa
+ip netns exec may-xa ip link set nb-xa up
 ip netns exec may-xa ip link set lo up
 sysctl -w net.ipv4.ip_forward=1 >/dev/null
 
-# Lệnh tailscale giả trên Box
-cat > /usr/local/bin/tailscale <<'TS'
+# Lệnh netbird giả trên Box
+cat > /usr/local/bin/netbird <<'NB'
 #!/usr/bin/env bash
 case "$*" in
-  "ip -4") echo "100.64.0.1" ;;
   "status --json")
     cat <<'JSON'
-{"Self":{"TailscaleIPs":["100.64.0.1"]},"Peer":{"m1":{"HostName":"may-thu","TailscaleIPs":["100.64.0.7"],"OS":"linux","LastSeen":"2026-11-17T01:00:00Z"}}}
+{"netbirdIp":"100.64.0.1/10","fqdn":"onebee-box.netbird.cloud","management":{"connected":true},"sshServer":{"enabled":false},"peers":{"total":1,"connected":1,"details":[{"fqdn":"may-thu.netbird.cloud","netbirdIp":"100.64.0.7","status":"Connected","lastStatusUpdate":"2026-11-17T01:00:00Z"}]}}
 JSON
     ;;
-  "debug prefs") echo '{"RunSSH": false}' ;;
-  status*) echo "100.64.0.1 onebee-box linux -" ;;
   *) exit 0 ;;
 esac
-TS
-chmod +x /usr/local/bin/tailscale
+NB
+chmod +x /usr/local/bin/netbird
 
 onebee-box them-may may-thu >/dev/null
 cp /etc/onebee-box/secrets/ca/root.sha256 /etc/onebee-box/secrets/ca-da-dong-bo/may-thu
@@ -341,7 +338,7 @@ kiem_c3_c4() {
   [[ "${c8000}" == "401" ]] || { echo "FAIL  $1: cổng 8000 không trả 401 (mã ${c8000})"; exit 1; }
   ip netns exec may-xa smbclient -L //100.64.0.1 -U "onebee%${PW_SMB}" -m SMB3 2>/dev/null | grep "chung" >/dev/null \
     || { echo "FAIL  $1: smbclient tới 445 không thấy share chung"; exit 1; }
-  for p in 22 3001 80 139; do
+  for p in 22 3001 80 139 22022; do
     if ip netns exec may-xa timeout 2 bash -c "exec 3<>/dev/tcp/100.64.0.1/${p}" 2>/dev/null; then
       echo "FAIL  $1: máy công tác vào được cổng cấm ${p}"; exit 1
     fi
@@ -364,7 +361,7 @@ echo "PASS  C2: duyet-tu-xa may-thu --ip 100.64.0.7 --ngay 1 --dong-y thoát 0, 
 # C3 & C4: Ba cổng 443, 445, 8000 tới được; cổng 22, 3001, 80, 139 hết giờ
 kiem_c3_c4 "C3/C4"
 echo "PASS  C3: Từ may-xa vào được HTTPS 443 (tên Box), kho sao lưu 8000 và thư mục chung Samba 445"
-echo "PASS  C4: Từ may-xa các cổng 22, 3001, 80, 139 đều hết giờ"
+echo "PASS  C4: Từ may-xa các cổng 22, 3001, 80, 139, 22022 đều hết giờ"
 
 # C5: IP thứ hai 100.64.0.8 chưa duyệt bị chặn
 ip netns exec may-xa ip addr add 100.64.0.8/10 dev ts-xa
@@ -543,21 +540,44 @@ grep -Eq 'changed=0 .*failed=0' /root/cai-c10.log \
 kiem_c3_c4 "C10"
 echo "PASS  C10: Chạy lại bộ cài Box khi đang có lượt duyệt đạt changed=0 failed=0, lượt duyệt còn nguyên"
 
-# C11: Duyệt không có --ngay (không hạn), chạy tu-xa-ap-dung; lùi DUYET_LUC 31 ngày -> chan-doan cảnh báo quá 30 ngày
+# C11: Duyệt không nêu --ngay -> hạn mặc định 14 ngày; --ngay 0 (không hạn), chạy tu-xa-ap-dung; lùi DUYET_LUC 31 ngày -> chan-doan cảnh báo quá 30 ngày
 onebee-box duyet-tu-xa may-thu --ip 100.64.0.7 --dong-y >/dev/null
+han="$(sed -n 's/^HET_HAN=//p' /etc/onebee-box/tu-xa/may-thu)"
+(( han > $(date +%s) + 13 * 86400 && han < $(date +%s) + 15 * 86400 )) \
+  || { echo "FAIL  C11: duyệt không nêu --ngay mà hạn không phải 14 ngày (HET_HAN=${han})"; exit 1; }
+onebee-box duyet-tu-xa may-thu --ip 100.64.0.7 --ngay 0 --dong-y >/dev/null
+grep -q '^HET_HAN=0$' /etc/onebee-box/tu-xa/may-thu || { echo "FAIL  C11: --ngay 0 không ghi HET_HAN=0 (không hạn)"; exit 1; }
 onebee-box tu-xa-ap-dung >/dev/null
 [[ -f /etc/onebee-box/tu-xa/may-thu ]] || { echo "FAIL  C11: lượt không hạn bị tu-xa-ap-dung xoá"; exit 1; }
 sed -i "s/^DUYET_LUC=.*/DUYET_LUC=$(( $(date +%s) - 31 * 86400 ))/" /etc/onebee-box/tu-xa/may-thu
 out_cd="$(onebee-box chan-doan 2>&1 || true)"
 grep -q "quá 30 ngày" <<<"${out_cd}" && grep -q "thu-hoi-tu-xa may-thu" <<<"${out_cd}" \
   || { echo "FAIL  C11: chan-doan không cảnh báo lượt không hạn quá 30 ngày"; echo "${out_cd}"; exit 1; }
-echo "PASS  C11: Lượt không hạn giữ nguyên qua tu-xa-ap-dung; quá 30 ngày được chan-doan cảnh báo kèm lệnh thu hồi"
+echo "PASS  C11: Mặc định 14 ngày; --ngay 0 không hạn giữ nguyên qua tu-xa-ap-dung; quá 30 ngày được chan-doan cảnh báo kèm lệnh thu hồi"
+
+# C12: Box nâng cấp từ bản dùng Tailscale còn chuỗi mangle ONEBEE-TAILSCALE: dựng lại tường lửa gỡ sạch, chỉ còn ONEBEE-VPN lọc wt0
+for ipt in iptables ip6tables; do
+  "${ipt}" -S >/dev/null 2>&1 || continue   # họ địa chỉ không dùng được trong container
+  "${ipt}" -t mangle -N ONEBEE-TAILSCALE 2>/dev/null || true
+  "${ipt}" -t mangle -A ONEBEE-TAILSCALE -j DROP
+  "${ipt}" -t mangle -I PREROUTING 1 -i tailscale0 -m conntrack --ctstate NEW -j ONEBEE-TAILSCALE
+done
+systemctl restart onebee-tuong-lua
+for ipt in iptables ip6tables; do
+  if "${ipt}" -t mangle -S 2>/dev/null | grep TAILSCALE >/dev/null; then
+    echo "FAIL  C12: ${ipt} còn chuỗi ONEBEE-TAILSCALE cũ sau khi dựng lại tường lửa"; exit 1
+  fi
+done
+iptables -t mangle -S PREROUTING | grep -- '-i wt0 .*-j ONEBEE-VPN' >/dev/null \
+  || { echo "FAIL  C12: thiếu quy tắc ONEBEE-VPN lọc wt0"; exit 1; }
+kiem_c3_c4 "C12"
+echo "PASS  C12: Dựng lại tường lửa gỡ sạch ONEBEE-TAILSCALE cũ (iptables + ip6tables); ONEBEE-VPN lọc wt0 giữ nguyên C3 và C4"
 
 # Dọn sạch sau khi thử
 onebee-box thu-hoi-may may-thu --dong-y >/dev/null
-rm -f /usr/local/bin/tailscale
+rm -f /usr/local/bin/netbird
 ip netns del may-xa 2>/dev/null || true
-ip link del tailscale0 2>/dev/null || true
+ip link del wt0 2>/dev/null || true
 EOF
 
 echo "TẤT CẢ BƯỚC KIỂM THỬ BOX ĐẠT"

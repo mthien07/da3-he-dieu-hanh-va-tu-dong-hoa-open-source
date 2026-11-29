@@ -12,7 +12,7 @@ trong khung xám**, mỗi lần một khung, và đọc dòng kết quả cuối
 | Máy | Là gì | Bao nhiêu máy |
 |---|---|---|
 | **OneBee Box** | Máy chủ nhỏ đặt tại đơn vị, bật suốt ngày đêm. Chứa Trợ lý AI tiếng Việt (chạy tại chỗ, không gửi dữ liệu ra ngoài), đăng nhập một lần (SSO), Sổ điều hành H-P-D-I & sổ kho/kế toán, kho tệp có kiểm dịch, thư mục chung & thư mục phòng ban, kho sao lưu tự động, tự động gửi email | **1 máy** |
-| **Máy trạm OneBee OS** | Máy văn phòng của nhân viên (Linux Mint + bộ cài OneBee): gõ tiếng Việt, mở file Word/Excel, gắn sẵn thư mục phòng ban (`/mnt/phongban`), cài sẵn phần mềm của phòng, tự sao lưu lên Box, hỏi Trợ lý AI, kết nối từ xa qua Tailscale khi đi công tác | Mỗi nhân viên 1 máy |
+| **Máy trạm OneBee OS** | Máy văn phòng của nhân viên (Linux Mint + bộ cài OneBee): gõ tiếng Việt, mở file Word/Excel, gắn sẵn thư mục phòng ban (`/mnt/phongban`), cài sẵn phần mềm của phòng, tự sao lưu lên Box, hỏi Trợ lý AI, kết nối từ xa qua NetBird khi đi công tác | Mỗi nhân viên 1 máy |
 
 ### Hình 1. Sau khi cài xong, văn phòng của bạn trông như thế này
 ```mermaid
@@ -41,7 +41,7 @@ flowchart LR
         end
         USB[("💽 Ổ sao lưu ngoài<br/>tùy chọn (mục 4.1)")]
     end
-    REMOTE["🧳 Máy trạm đi công tác<br/>(ngoài văn phòng · qua Tailscale VPN)"]
+    REMOTE["🧳 Máy trạm đi công tác<br/>(ngoài văn phòng · qua NetBird VPN)"]
 
     NET --- ROUTER
     ROUTER --- TRAM
@@ -50,9 +50,9 @@ flowchart LR
     TRAM -- "sao lưu /home lúc 12:00" --> KHO
     BOX -. "sao lưu Box 23:00 (khi bật ổ ngoài)" .-> USB
     BOX -. "cập nhật & đồng bộ máy trạm qua SSH" .-> TRAM
-    REMOTE -. "duyet-tu-xa: chỉ mở 443, 445, 8000 qua Tailscale" .-> BOX
+    REMOTE -. "chỉ mở 443, 445, 8000 qua NetBird" .-> BOX
 ```
-Điểm cần nhớ: dữ liệu và câu hỏi gửi Trợ lý AI **chỉ đi trong mạng LAN của văn phòng** (hoặc qua đường hầm Tailscale mã hóa cho máy đi công tác đã được Box duyệt — không mở cổng nào trên router). Internet chỉ dùng để tải phần mềm, cập nhật và gửi email báo cáo.
+Điểm cần nhớ: dữ liệu và câu hỏi gửi Trợ lý AI **chỉ đi trong mạng LAN của văn phòng** (hoặc qua đường hầm NetBird mã hóa cho máy đi công tác đã được Box duyệt — không mở cổng nào trên router). Internet chỉ dùng để tải phần mềm, cập nhật và gửi email báo cáo.
 
 **Thứ tự làm:** Phần 1 (chuẩn bị) → Phần 2–3 (cài Box) → Phần 4 (sao lưu Box, in khóa) → Phần 5–6 (tạo phòng ban, cài từng máy trạm) → Phần 7 (kiểm tra) → Phần 8.3 (bật HTTPS & tạo tài khoản SSO để mở AI, Sổ điều hành, Kho tệp) → Phần 8.1–8.2 & 9 (email, SSH khóa, máy đi công tác).
 
@@ -80,7 +80,7 @@ flowchart TD
     P7["<b>Phần 7</b> · Kiểm tra từ Box<br/><code>onebee-box may-tram</code> · <code>cap-nhat-may</code>"]
     P8a["<b>8.3</b> · Bật HTTPS + tạo tài khoản SSO (<code>them-nguoi</code>)<br/>mở khóa Sổ điều hành, Kho tệp, Trợ lý AI <code>hoi</code>"]
     P8b["<b>8.1–8.2</b> · Nên làm thêm<br/>email báo cáo, SSH chỉ bằng khóa"]
-    P9r["<b>Tùy chọn</b> · Máy đi công tác qua Tailscale<br/><code>onebee-cong-tac bat</code> → <code>duyet-tu-xa</code>"]
+    P9r["<b>Tùy chọn</b> · Máy đi công tác qua NetBird<br/>Trung tâm OneBee → Sổ điều hành → <code>duyet-tu-xa</code>"]
 
     P1 --> P2 --> P3 --> P4 --> P6p --> P5 --> P6a --> P6b --> P6c
     P6c -- "còn máy trạm khác" --> P5
@@ -556,7 +556,7 @@ Chưa có khóa nào thì Box giữ nguyên mật khẩu và in cảnh báo, đ�
 
 | Tình huống | Làm gì |
 |---|---|
-| Nhân viên mang laptop đi công tác ngoài văn phòng | Trước khi đi: chạy `sudo onebee-cong-tac bat` trên máy trạm và `sudo onebee-box duyet-tu-xa <tên-máy>` trên Box; khi về chạy `sudo onebee-box thu-hoi-tu-xa <tên-máy>`. Xem [may-tram-di-cong-tac.md](may-tram-di-cong-tac.md) |
+| Nhân viên mang laptop đi công tác ngoài văn phòng | Trước khi đi: mở **Trung tâm OneBee → Làm việc từ xa → Xin làm việc từ xa**, quản lý bấm **Duyệt** ngay trên **Sổ điều hành → `[M] Máy trạm`** (hoặc dòng lệnh `sudo onebee-box duyet-tu-xa <tên-máy>`); khi về bấm **Khóa từ xa ngay**. Xem [may-tram-di-cong-tac.md](may-tram-di-cong-tac.md) |
 | Mất máy, nhân viên nghỉ việc | Trên Box: `sudo onebee-box thu-hoi-may <tên-máy>`. Máy đó mất quyền vào kho sao lưu, Trợ lý AI và kết nối từ xa qua VPN **ngay lập tức**. Máy thuộc một phòng thì đổi luôn mật khẩu thư mục phòng: `sudo onebee-box doi-mat-khau-phong <mã-phòng>` (lệnh tự gửi mật khẩu mới xuống các máy còn lại trong phòng) |
 | Lỡ xóa tài liệu trong thư mục phòng | Trên Box: `sudo onebee-box khoi-phuc-phong <mã-phòng>`. Bản sao lưu đêm gần nhất của riêng phòng đó được chép vào thư mục `khoi-phuc-<ngày-giờ>` ngay trong thư mục phòng, nhân viên tự lấy lại tệp cần dùng |
 | Máy trạm chuyển sang phòng khác | `sudo onebee-box chuyen-phong <tên-máy> <mã-phòng-mới>`, rồi `sudo onebee-box dong-bo-may <tên-máy>`, rồi đổi mật khẩu phòng cũ bằng `doi-mat-khau-phong <mã-phòng-cũ>` |

@@ -109,20 +109,77 @@ box_ip() {
 # ---- Máy trạm đi công tác (ADR 0008, chi tiết ở tu-xa.sh) ----
 TU_XA_DIR="/etc/onebee-box/tu-xa"   # lượt duyệt từng máy — NGOÀI ${SECRETS} nên không vào bản sao lưu (sau khôi phục phải duyệt lại)
 SAMBA_HOSTS_ALLOW="{{ onebee_box_samba_hosts_allow }}"
-TAILSCALE_KY_THUAT=({{ onebee_box_tailscale_cho_phep | join(' ') }})   # địa chỉ/dải máy kỹ thuật qua Tailscale
-# Địa chỉ IPv4 Tailscale (100.x) của chính Box; rỗng khi chưa nối tailnet
-box_ip_tu_xa() {
-  timeout 10 tailscale status --json 2>/dev/null | python3 -c '
-import json, sys
+VPN_KY_THUAT=({{ onebee_box_vpn_ky_thuat | join(' ') }})   # địa chỉ/dải máy kỹ thuật qua NetBird
+NETBIRD_URL="{{ onebee_box_netbird_url }}"                 # trống = NetBird Cloud; có giá trị = máy chủ tự host
+# Đọc "netbird status --json" (10 giây tối đa) và trả lời một câu hỏi qua đối số — MỘT nơi duy nhất hiểu định dạng JSON của NetBird.
+# Định dạng (đã đối chiếu với NetBird 0.84.0, mẫu thật ở tests/box/fixtures/netbird-status-that.json): {"netbirdIp": "100.92.1.5/16", "management": {"connected": true},
+# "daemonStatus": "Connected", "sshServer": {"enabled": false}, "peers": {"details": [{"fqdn": "ketoan-01.netbird.cloud", "netbirdIp": "100.92.1.7", "status": "Connected",
+# "lastStatusUpdate": "2026-11-29T01:00:00Z"}]}}. Trường thiếu hoặc sai kiểu được coi như không có, không làm hỏng lệnh.
+# Tên máy đối chiếu bằng tên ngắn (phần trước dấu chấm đầu của fqdn) nên đúng với cả hậu tố .netbird.cloud lẫn tên miền tự host.
+#   ip-box            in địa chỉ IPv4 của chính Box (bỏ /prefix); rỗng nếu chưa nối
+#   thiet-bi <ip>     in trạng thái thiết bị có địa chỉ <ip> ("đang trực tuyến" | "sẵn sàng …" | "thấy lần cuối …"); rỗng nếu không thấy
+#                     status "Connected" = đang nối; "Idle" = trong mạng nhưng chưa có lưu lượng (NetBird nối lười, mặc định bật); khác = ngoại tuyến
+#   tim <tên>         đúng MỘT thiết bị có tên ngắn <tên> → in "<ip> <trạng thái>"; thoát 1 khi 0 hoặc nhiều hơn
+#   ket-noi           thoát 0 khi daemon chạy (daemonStatus "Connected" nếu có) và Box đã nối máy chủ điều phối
+#   ssh               thoát 0 khi NetBird SSH server đang bật trên Box
+netbird_doc() {
+  timeout 10 netbird status --json 2>/dev/null | python3 -I -c '
+import json, re, sys
+
+def dict_(x):
+    return x if isinstance(x, dict) else {}
+
+def chuoi(x):
+    return x if isinstance(x, str) else ""
+
+def ip4(x):
+    x = chuoi(x).split("/")[0].strip()
+    return x if re.fullmatch(r"(\d{1,3}\.){3}\d{1,3}", x) else ""
+
+def ten_ngan(fqdn):
+    return chuoi(fqdn).strip().lower().split(".")[0]
+
+def trang_thai(p):
+    luc = chuoi(p.get("lastStatusUpdate"))
+    tt = chuoi(p.get("status")).lower()
+    if tt == "connected":
+        return "đang trực tuyến"
+    if tt == "idle":
+        return "sẵn sàng (trong mạng, chưa có lưu lượng)"
+    return "thấy lần cuối " + luc if luc and not luc.startswith("0001-") else "chưa thấy kết nối"
+
 try:
-    d = json.load(sys.stdin)
+    d = dict_(json.load(sys.stdin))
 except ValueError:
-    sys.exit()
-for ip in (d.get("Self") or {}).get("TailscaleIPs") or []:
-    if ip.count(".") == 3:
-        print(ip)
-        break' || true
+    sys.exit(1)
+lenh = sys.argv[1]
+ds = dict_(d.get("peers")).get("details")
+may = [p for p in ds if isinstance(p, dict)] if isinstance(ds, list) else []
+if lenh == "ip-box":
+    print(ip4(d.get("netbirdIp")))
+elif lenh == "thiet-bi":
+    for p in may:
+        if ip4(p.get("netbirdIp")) == sys.argv[2]:
+            print(trang_thai(p))
+            break
+elif lenh == "tim":
+    khop = [p for p in may if ten_ngan(p.get("fqdn")) == sys.argv[2].lower() and ip4(p.get("netbirdIp"))]
+    if len(khop) != 1:
+        sys.exit(1)
+    print(ip4(khop[0].get("netbirdIp")), trang_thai(khop[0]))
+elif lenh == "ket-noi":
+    qt = dict_(d.get("management"))
+    ok = qt.get("connected") is True if "connected" in qt else bool(ip4(d.get("netbirdIp")))
+    if isinstance(d.get("daemonStatus"), str):
+        ok = ok and d["daemonStatus"].lower() == "connected"
+    sys.exit(0 if ok else 1)
+elif lenh == "ssh":
+    sys.exit(0 if dict_(d.get("sshServer")).get("enabled") is True else 1)
+else:
+    sys.exit(2)' "$@"
 }
+# Địa chỉ IPv4 NetBird (100.x) của chính Box; rỗng khi chưa nối mạng NetBird
+box_ip_tu_xa() { netbird_doc ip-box || true; }
 
 # ---- CA riêng của Box (tạo bởi tasks/ca.yml → onebee-ca.sh) ----
 # Số ngày còn lại của chứng chỉ $1 (root | inter) trong ${CA_DIR}; in -1 nếu thiếu/đã hết hạn

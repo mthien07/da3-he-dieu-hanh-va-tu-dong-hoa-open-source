@@ -311,7 +311,8 @@ class ChinhSachTrinhDuyet(unittest.TestCase):
 
 class TenBoxTrongHosts(unittest.TestCase):
     """Dòng <IP> <BOX_TEN> # onebee-box trong /etc/hosts do một chủ duy nhất (onebee-chon-duong-box) quản lý;
-    lối tắt thư mục chung dùng tên Box khi máy có BOX_IP_TU_XA hợp lệ, ngược lại giữ IP LAN."""
+    lối tắt thư mục chung, /mnt/phongban và trình duyệt dùng tên Box khi máy đã bật HTTPS (hoặc có BOX_IP_TU_XA hợp lệ),
+    ngược lại giữ IP LAN."""
 
     @classmethod
     def setUpClass(cls):
@@ -333,11 +334,13 @@ class TenBoxTrongHosts(unittest.TestCase):
                 return yaml.safe_load(kq)
         self.fail("Không tìm thấy set_fact onebee_kn")
 
-    def tinh_dia_chi_smb(self, onebee_kn):
+    def tinh_dia_chi_smb(self, onebee_kn, https=False):
+        stat = type("S", (), {"stat": type("E", (), {"exists": https})()})()
         for t in self.ds_tac_vu:
             sf = t.get("ansible.builtin.set_fact")
             if isinstance(sf, dict) and "onebee_kn_dia_chi_smb" in sf:
-                return self.env.from_string(sf["onebee_kn_dia_chi_smb"]).render(onebee_kn=onebee_kn).strip()
+                return self.env.from_string(sf["onebee_kn_dia_chi_smb"]).render(
+                    onebee_kn=onebee_kn, onebee_kn_https=stat).strip()
         self.fail("Không tìm thấy set_fact onebee_kn_dia_chi_smb")
 
     def test_bo_lineinfile_hosts_va_goi_cong_cu_chon_duong(self):
@@ -357,9 +360,131 @@ class TenBoxTrongHosts(unittest.TestCase):
         # Có BOX_IP_TU_XA hợp lệ trong 100.64.0.0/10 -> dùng tên Box
         kn_vpn = self.doc_onebee_kn("BOX_IP=192.168.1.10\nBOX_TEN=box.anphu.onebee.internal\nBOX_IP_TU_XA=100.64.0.1\n")
         self.assertEqual(self.tinh_dia_chi_smb(kn_vpn), "box.anphu.onebee.internal")
-        # BOX_IP_TU_XA ngoài dải Tailscale -> coi như không có, giữ IP LAN
+        # BOX_IP_TU_XA ngoài dải VPN 100.64.0.0/10 -> coi như không có, giữ IP LAN
         kn_sai = self.doc_onebee_kn("BOX_IP=192.168.1.10\nBOX_TEN=box.anphu.onebee.internal\nBOX_IP_TU_XA=1.2.3.4\n")
         self.assertEqual(self.tinh_dia_chi_smb(kn_sai), "192.168.1.10")
+
+    def test_dia_chi_box_theo_ten_ca_o_lan_khi_da_bat_https(self):
+        # HTTPS bật -> tên Box ngay cả ở LAN, không cần lượt đi công tác (không bị hỏi lại mật khẩu Samba khi chuyển đường)
+        kn_lan = self.doc_onebee_kn("BOX_IP=192.168.1.10\nBOX_TEN=box.anphu.onebee.internal\n")
+        self.assertEqual(self.tinh_dia_chi_smb(kn_lan, https=True), "box.anphu.onebee.internal")
+        # Tên Box sai dạng -> vẫn giữ IP LAN (onebee-chon-duong-box sẽ không ghi dòng /etc/hosts cho tên lạ)
+        kn_ten_sai = self.doc_onebee_kn("BOX_IP=192.168.1.10\nBOX_TEN=evil.example.com\n")
+        self.assertEqual(self.tinh_dia_chi_smb(kn_ten_sai, https=True), "192.168.1.10")
+        # Thiếu BOX_IP -> không có dòng /etc/hosts, không dùng tên
+        kn_thieu_ip = self.doc_onebee_kn("BOX_TEN=box.anphu.onebee.internal\n")
+        self.assertEqual(self.tinh_dia_chi_smb(kn_thieu_ip, https=True), "")
+
+    def test_chinh_sach_trinh_duyet_dung_cung_dia_chi_box(self):
+        # Trang chủ/dấu trang trình duyệt dùng cùng địa chỉ với lối tắt (tên Box khi HTTPS) để mở được cả khi đi công tác
+        vu = []
+        def tim(ds):
+            for t in ds:
+                if isinstance(t, dict):
+                    if t.get("name") == "Chính sách trình duyệt (Firefox, Chromium, Chrome)":
+                        vu.append(t)
+                    tim(t.get("block", []))
+        tim(self.ds_tac_vu)
+        self.assertEqual(len(vu), 1)
+        argv = vu[0]["ansible.builtin.command"]["argv"]
+        self.assertIn("'--https', onebee_kn_dia_chi_smb", argv)
+        self.assertNotIn("onebee_kn.BOX_IP]", argv)
+
+
+class NetBirdTrongRole(unittest.TestCase):
+    """Role ket-noi-box dọn Tailscale cũ và cài sẵn NetBird ở trạng thái tắt, nhưng không cắt kết nối máy đang đi công tác."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(TASKS, encoding="utf-8") as f:
+            cls.tat_ca = list(cls.duyet(yaml.safe_load(f)))
+        cls.env = jinja2.Environment()
+        cls.env.tests["match"] = lambda val, pat: bool(re.match(pat, str(val)))
+        cls.env.tests["search"] = lambda val, pat: bool(re.search(pat, str(val)))
+        cls.env.filters["bool"] = lambda val: str(val).strip().lower() in ("true", "1", "yes")
+
+    @classmethod
+    def duyet(cls, ds):
+        for t in ds:
+            if isinstance(t, dict):
+                yield t
+                for khoa in ("block", "rescue", "always"):
+                    yield from cls.duyet(t.get(khoa, []))
+
+    def tac_vu(self, module, **loc):
+        kq = [t for t in self.tat_ca if module in t and all(str(v) in str(t.get(k)) + str(t[module]) for k, v in loc.items())]
+        self.assertEqual(len(kq), 1, f"{module} {loc}: tìm thấy {len(kq)} task")
+        return kq[0]
+
+    def test_go_tailscale_cu_du_cac_buoc_theo_thu_tu(self):
+        ten = [t.get("name", "") for t in self.tat_ca]
+        i_dang_xuat = next(i for i, n in enumerate(ten) if n.startswith("Đăng xuất Tailscale"))
+        i_dich_vu = next(i for i, n in enumerate(ten) if "dịch vụ tailscaled" in n)
+        i_goi = next(i for i, n in enumerate(ten) if n == "Gỡ gói tailscale")
+        i_kho = next(i for i, n in enumerate(ten) if "Xóa kho APT và khóa ký của Tailscale" in n)
+        self.assertLess(i_dang_xuat, i_dich_vu)
+        self.assertLess(i_dich_vu, i_goi)
+        self.assertLess(i_goi, i_kho)
+        lg = self.tac_vu("ansible.builtin.command", name="Đăng xuất Tailscale")
+        self.assertEqual(lg["ansible.builtin.command"], "/usr/bin/tailscale logout")
+        self.assertIs(lg["failed_when"], False, "lỗi đăng xuất không được chặn việc gỡ gói")
+        apt = self.tac_vu("ansible.builtin.apt", name="Gỡ gói tailscale")["ansible.builtin.apt"]
+        self.assertEqual((apt["name"], apt["state"], apt["purge"]), ("tailscale", "absent", True))
+        kho = self.tac_vu("ansible.builtin.file", name="Xóa kho APT và khóa ký của Tailscale")
+        self.assertEqual(kho["ansible.builtin.file"]["state"], "absent")
+        self.assertEqual(set(kho["loop"]), {"/etc/apt/sources.list.d/tailscale.list",
+                                              "/usr/share/keyrings/tailscale-archive-keyring.gpg"})
+        dv = self.tac_vu("ansible.builtin.systemd_service", name="dịch vụ tailscaled")
+        self.assertIn("onebee_kn_systemd.stat.exists", dv["when"], "chroot/container không có systemd thì bỏ qua")
+
+    def test_them_kho_netbird_chinh_thuc_va_cai_goi_cli(self):
+        khoa = self.tac_vu("ansible.builtin.get_url")["ansible.builtin.get_url"]
+        self.assertEqual(khoa["url"], "https://pkgs.netbird.io/debian/public.key")
+        self.assertEqual(khoa["dest"], "/usr/share/keyrings/netbird-archive-keyring.asc")
+        kho = self.tac_vu("ansible.builtin.copy", dest="netbird.list")["ansible.builtin.copy"]
+        self.assertIn("deb [signed-by=/usr/share/keyrings/netbird-archive-keyring.asc] https://pkgs.netbird.io/debian stable main\n",
+                      kho["content"])
+        apt = self.tac_vu("ansible.builtin.apt", name="Cài gói netbird")
+        self.assertEqual(apt["ansible.builtin.apt"]["name"], "netbird")
+        self.assertEqual(apt["ansible.builtin.apt"]["state"], "present")
+        self.assertIn("not onebee_kn_nb.stat.exists", apt["when"], "đã cài rồi thì không đụng tới mạng")
+        self.assertNotIn("netbird-ui", str(self.tat_ca))
+
+    def test_cai_netbird_loi_chi_canh_bao_khong_lam_hong_role(self):
+        khoi = self.tac_vu("ansible.builtin.get_url")
+        goc = next(t for t in self.tat_ca if khoi in t.get("block", []))
+        self.assertTrue(goc.get("rescue"), "thiếu rescue: lỗi mạng sẽ làm hỏng cả việc cài CA khi Box đẩy cấu hình")
+        self.assertIn("ansible.builtin.debug", goc["rescue"][0])
+
+    def test_khong_tat_netbird_khi_may_dang_trong_luot_cong_tac(self):
+        tat = self.tac_vu("ansible.builtin.stat", name="Kiểm NetBird đang được bật cùng máy không")
+        khoi = next(t for t in self.tat_ca if tat in t.get("block", []))
+        dieu_kien = self.env.compile_expression("".join(khoi["when"].split("\n")))
+        dang_ct = self.env.from_string(
+            self.tac_vu("ansible.builtin.set_fact", name="Máy đang trong lượt đi công tác")["ansible.builtin.set_fact"]["onebee_kn_dang_cong_tac"])
+
+        def tat_duoc(box_ip_tu_xa, trang_thai):
+            ct = dang_ct.render(onebee_kn={"BOX_IP_TU_XA": box_ip_tu_xa} if box_ip_tu_xa else {}).strip()
+            nb = type("R", (), {"stdout": f'{{"daemonStatus":"{trang_thai}","netbirdIp":""}}'})()
+            return dieu_kien(onebee_kn_dang_cong_tac=ct, onebee_kn_nb_tt=nb)
+
+        self.assertTrue(tat_duoc("", "NeedsLogin"), "chưa công tác, chưa nối -> tắt")
+        self.assertTrue(tat_duoc("", "Idle"))
+        self.assertTrue(tat_duoc("1.2.3.4", "Idle"), "BOX_IP_TU_XA ngoài dải VPN không tính là đang công tác")
+        self.assertFalse(tat_duoc("100.64.0.1", "Idle"), "có lượt công tác hợp lệ -> không đụng")
+        self.assertFalse(tat_duoc("", "Connected"), "đang nối NetBird -> không cắt")
+        self.assertFalse(tat_duoc("100.100.5.9", "Connected"))
+        lenh = self.tac_vu("ansible.builtin.command", name="Không tự chạy cùng máy")
+        self.assertEqual(lenh["ansible.builtin.command"], "systemctl disable netbird.service")
+        dung = self.tac_vu("ansible.builtin.systemd_service", name="Dừng dịch vụ NetBird")
+        self.assertIn("onebee_kn_systemd.stat.exists", dung["when"])
+
+    def test_chi_nhac_tailscale_trong_buoc_don_dep(self):
+        with open(TASKS, encoding="utf-8") as f:
+            dong = f.read().splitlines()
+        moc = next(i for i, d in enumerate(dong) if d.startswith("# ---- Dọn Tailscale cũ"))
+        con_lai = [d for d in dong[:moc] if "ailscale" in d]
+        self.assertEqual(con_lai, [], "ngoài phần dọn dẹp, role không được nhắc Tailscale")
 
 
 if __name__ == "__main__":

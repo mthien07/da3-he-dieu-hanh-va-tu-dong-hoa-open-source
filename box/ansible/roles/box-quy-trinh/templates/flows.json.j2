@@ -15,6 +15,9 @@
   ('xin-vao-ket-qua', '/onebee-xin-vao-ket-qua', 'post', 'Máy trạm hỏi kết quả xin vào'),
   ('may-xin-vao', '/onebee-may-xin-vao', 'get', 'Danh sách máy xin vào (Sổ điều hành)'),
   ('duyet-may', '/onebee-duyet-may', 'post', 'Duyệt hoặc từ chối máy xin vào (Sổ điều hành)'),
+  ('tu-xa-trang-thai', '/onebee-tu-xa-trang-thai', 'get', 'Trạng thái máy làm việc từ xa (Sổ điều hành, quản lý/kỹ thuật)'),
+  ('tu-xa-xin', '/onebee-tu-xa-xin', 'post', 'Xin làm việc từ xa (mọi người đã đăng nhập)'),
+  ('tu-xa-quyet-dinh', '/onebee-tu-xa-quyet-dinh', 'post', 'Duyệt, từ chối, khóa làm việc từ xa (quản lý/kỹ thuật)'),
 ] %}
 [
   {
@@ -60,7 +63,7 @@
     "once": false,
     "topic": "",
     "x": 200,
-    "y": 1200,
+    "y": 1500,
     "wires": [["fn_nhac_han_theo_lich"]]
   },
   {
@@ -71,7 +74,7 @@
     "func": "const m = await global.get('onebee').xuLy('nhac-han-theo-lich', msg);\nreturn m;",
     "outputs": 1,
     "x": 460,
-    "y": 1200,
+    "y": 1500,
     "wires": []
   },
   {
@@ -91,7 +94,7 @@
     "name": "Không thêm gói ngoài: Box có thể không có Internet. Trình soạn luồng có mật khẩu riêng (xem onebee-box in-khoa).",
     "info": "",
     "x": 330,
-    "y": 1290,
+    "y": 1590,
     "wires": []
   }
 ]

@@ -333,6 +333,7 @@ class OnebeeBoxShell(unittest.TestCase):
         kv = self.kv()
         self.assertEqual(kv["BOX_HTTPS"], "0")
         self.assertTrue(kv["RESTIC_REPOSITORY"].startswith("rest:http://"))
+        self.assertNotIn("box.kiem-thu.onebee.internal", kv["RESTIC_REPOSITORY"])   # HTTPS chưa bật: kho theo IP LAN
         # Trợ lý AI chỉ chạy qua HTTPS trên tên Box (tuyến lõi), không phụ thuộc chế độ cổng Caddy
         self.assertEqual(kv["HOI_URL"], "https://box.kiem-thu.onebee.internal")
         self.assertTrue(kv["TINH_TRANG_URL"].startswith("http://"))
@@ -340,6 +341,9 @@ class OnebeeBoxShell(unittest.TestCase):
         kv = self.kv()
         self.assertEqual(kv["BOX_HTTPS"], "1")
         self.assertTrue(kv["RESTIC_REPOSITORY"].startswith("rest:https://ketoan-01:"))
+        # HTTPS bật: kho LUÔN theo tên Box kể cả khi máy không đi công tác (chuyển LAN <-> VPN không đổi địa chỉ kho)
+        self.assertIn("@box.kiem-thu.onebee.internal:8000/ketoan-01/", kv["RESTIC_REPOSITORY"])
+        self.assertNotIn("BOX_IP_TU_XA", kv)
         self.assertEqual(kv["HOI_URL"], "https://box.kiem-thu.onebee.internal")
         self.assertEqual(kv["TINH_TRANG_URL"], "https://box.kiem-thu.onebee.internal/webhook/onebee-tinh-trang")
 

@@ -1,106 +1,80 @@
 # Máy trạm đi công tác kết nối OneBee Box từ xa
 
-Một máy trạm OneBee mang ra ngoài văn phòng vẫn dùng được thư mục chung (Samba), kho tệp (`/files/`), Sổ điều hành (`/so-dieu-hanh/`), Trợ lý AI (`hoi`), sao lưu (`restic`) và báo tình trạng qua mạng VPN Tailscale của đơn vị mà **không mở cổng nào trên router**. Box duyệt **theo từng máy, từng cổng** (`443, 445, 8000`) và thu hồi có hiệu lực ngay cả với kết nối đang mở. Thiết kế chi tiết: [ADR 0008](../adr/0008-may-tram-di-cong-tac-qua-vpn.md).
+Một máy trạm OneBee mang ra ngoài văn phòng vẫn dùng được thư mục chung (Samba), kho tệp (`/files/`), Sổ điều hành (`/so-dieu-hanh/`), Trợ lý AI (`hoi`), sao lưu (`restic`) và báo tình trạng qua mạng VPN **NetBird** (`wt0`) mà **không mở cổng nào trên router**. Nhân viên (không cần `sudo`) và quản lý thao tác hoàn toàn trên **giao diện đồ họa**; Box tự kiểm soát tường lửa theo từng máy, từng cổng (`443, 445, 8000`) và cắt ngay kết nối đang mở khi khóa. Thiết kế chi tiết: [ADR 0008](../adr/0008-may-tram-di-cong-tac-qua-vpn.md).
 
-## 1. Khi nào dùng và cần chuẩn bị gì trước
+## 1. Chuẩn bị một lần cho đơn vị (kỹ thuật thực hiện)
 
-Chỉ dùng cho laptop/máy trạm do đơn vị quản lý đã cài OneBee OS Desktop. Trước khi duyệt máy đầu tiên, đơn vị cần:
-1. **Box đã bật HTTPS** (`onebee_box_https: true` trong `box/ansible/group_vars/all.yml`, xem [cai-dat-onebee-box.md](cai-dat-onebee-box.md)). Không có HTTPS thì Trợ lý AI không mở và máy trạm không có cách xác thực Box khi ở mạng lạ.
-2. **Box đã vào tailnet của đơn vị** (`tailscale up`, gắn nhãn `tag:box`).
-3. **Máy trạm đã được cấp trên Box** bằng `sudo onebee-box them-may <tên-máy>` và đã chạy bộ cài OneBee OS.
-
-## 2. Đặt ACL của tailnet (làm một lần trên bảng điều khiển Tailscale)
-
-Tường lửa trên Box là lớp quyết định chính (lọc theo từng IP và từng cổng ở bảng `mangle` trước cả quy tắc của `tailscaled`). Tuy nhiên, đơn vị vẫn nên đặt ACL trên bảng điều khiển Tailscale làm lớp bảo vệ thứ hai — đặc biệt để **không mở Tailscale SSH** từ máy công tác vào Box:
-
-```json
-{
-  "tagOwners": {
-    "tag:box": ["autogroup:admin"],
-    "tag:kythuat": ["autogroup:admin"],
-    "tag:congtac": ["autogroup:admin"]
-  },
-  "acls": [
-    {"action": "accept", "src": ["tag:kythuat"], "dst": ["tag:box:22,80,443,445,3001,8000"]},
-    {"action": "accept", "src": ["tag:congtac"], "dst": ["tag:box:443,445,8000"]}
-  ]
-}
-```
-
-Chính sách này cố ý **không có mục `ssh`**: không thiết bị nào được Tailscale SSH vào Box. Máy kỹ thuật vẫn SSH thường qua cổng 22 (đã mở ở dòng đầu của `acls`), và lệnh SSH đó vẫn đi qua tường lửa Box. Đừng thêm mục `ssh` kiểu `"action": "check"` với nguồn là tag: Tailscale từ chối lưu chính sách (`"check" action does not support tags in src`).
-
-## 3. Bốn luồng vận hành
-
-### 3.1. Trước chuyến đi, tại văn phòng (kỹ thuật thực hiện, khoảng 10 phút)
-1. **Trên máy trạm:**
+Trước khi duyệt máy đầu tiên:
+1. **Bật HTTPS trên Box** (`onebee_box_https: true` trong `box/ansible/group_vars/all.yml`, xem [cai-dat-onebee-box.md](cai-dat-onebee-box.md)).
+2. **Đưa Box vào mạng NetBird của đơn vị** (NetBird Cloud Free hỗ trợ tới 5 người dùng / 100 thiết bị miễn phí cho doanh nghiệp/HTX, hoặc điền `onebee_box_netbird_url` nếu đơn vị tự host NetBird Community):
+   - Tạo 3 nhóm trong bảng điều khiển NetBird: `box`, `kythuat`, `congtac`.
+   - Tạo Access Control Policy làm lớp bảo vệ thứ hai (tường lửa `ONEBEE-VPN` trên Box vẫn là lớp chặn quyết định):
+     - `kythuat` → `box` TCP `22, 80, 443, 445, 3001, 8000`.
+     - `congtac` → `box` TCP `443, 445, 8000` (không mở SSH).
+   - Nối Box vào mạng (gắn nhóm `box`), khai IP NetBird của máy kỹ thuật vào `onebee_box_vpn_ky_thuat`, tắt NetBird SSH trên Box khi không dùng (`sudo netbird down && sudo netbird up --allow-server-ssh=false`).
+3. **Bật tự động hóa NetBird API trên Box (khuyến nghị):**
+   Tạo Personal Access Token trên NetBird rồi chạy một lần trên Box (token được kiểm tra và lưu ở `/etc/onebee-box/secrets/netbird-api` quyền `0600`):
    ```bash
-   sudo onebee-cong-tac bat
+   sudo onebee-box dat-khoa-netbird
    ```
-   Lệnh tự cài Tailscale (nếu chưa có), chạy `tailscale up --reset --hostname=<tên-máy> --accept-dns=false --accept-routes=false --shields-up --ssh=false` và in đường link đăng nhập để kỹ thuật duyệt vào tailnet (gắn `tag:congtac`). Có thể truyền `--khoa tskey-auth-…` (khóa dùng một lần đã gắn sẵn `tag:congtac`) để không phải mở link; nên ghi khóa vào một tệp chỉ root đọc được rồi truyền `--khoa file:/đường/dẫn/tệp`, để khóa không hiện trong danh sách tiến trình.
-2. **Trên Box:**
+   Làm xong bước này, quản lý chỉ cần bấm **Duyệt** hoặc **Khóa từ xa ngay** trên web Sổ điều hành — Box tự tạo Setup Key 1 lần (hạn 10 phút) và tự xóa thiết bị trên NetBird khi khóa hoặc hết hạn.
+4. *(Nếu nâng cấp Box từ bản 2.1.1 từng dùng Tailscale)*:
+   Máy trạm tự gỡ Tailscale và cài `netbird` ở trạng thái tắt khi `dong-bo-may` hoặc chạy lại bộ cài. Trên Box, chạy lệnh dọn Tailscale cũ khi đang kết nối bằng LAN hoặc NetBird (lệnh sẽ từ chối nếu phiên SSH hiện tại đi qua `tailscale0`):
    ```bash
-   sudo onebee-box duyet-tu-xa ketoan-01
+   sudo onebee-box don-tailscale
    ```
-   (Thêm `--ngay 14` nếu muốn lượt duyệt tự hết hạn sau 14 ngày; không truyền `--ngay` thì lượt duyệt không hạn cho tới khi thu hồi). Box tìm IP Tailscale theo tên máy, in thông tin thiết bị và hỏi gõ `duyet` để xác nhận, mở đúng 3 cổng TCP `443, 445, 8000` cho IP đó, rồi tự chạy `dong-bo-may` để đẩy `BOX_IP_TU_XA` và địa chỉ kho sao lưu theo tên Box xuống máy trạm.
-3. **Thử ngay trước khi giao máy:** Tắt Wi-Fi văn phòng, phát 4G từ điện thoại. Chạy `onebee-cong-tac xem` thấy báo `Đường tới Box: từ xa qua VPN`; thử `hoi xin chào` và mở lối tắt **Chia sẻ nội bộ (OneBee Box)** (nhập lại mật khẩu thư mục chung một lần).
 
-### 3.2. Trong lúc đi công tác
-Nhân viên **không phải gõ lệnh nào**. Mỗi khi đổi mạng (Wi-Fi khách sạn, 4G, quán cà phê) hoặc định kỳ mỗi 5 phút, công cụ `onebee-chon-duong-box` tự thử bắt tay TLS (với CA riêng của Box) tới địa chỉ LAN của Box:
-- Nếu không thấy Box thật ở mạng hiện tại, dòng `/etc/hosts` tự trỏ tên `box.<mã>.onebee.internal` sang IP Tailscale của Box.
-- Mọi dịch vụ (`hoi`, Sổ điều hành, kho tệp, thư mục chung, sao lưu, báo tình trạng) đều đi theo tên Box nên hoạt động bình thường.
+## 2. Cách dùng hằng ngày — 0 dòng lệnh cho nhân viên & quản lý
 
-### 3.3. Khi máy về lại văn phòng
-- Nhân viên cắm mạng văn phòng (hoặc nối Wi-Fi văn phòng): máy thấy Box thật trong LAN và tự trả `/etc/hosts` về IP LAN trong vòng 5 phút (hoặc ngay khi đổi mạng).
-- Kỹ thuật thu hồi quyền từ xa trên Box:
+### 2.1. Trước chuyến đi (khi laptop còn ở văn phòng)
+1. **Nhân viên (không cần `sudo`)**: mở **Trung tâm OneBee** (`onebee-trung-tam`) → bấm thẻ **Làm việc từ xa** → bấm **Xin làm việc từ xa**.
+   Trình duyệt mở thẳng Sổ điều hành (điền sẵn tên máy); nhân viên đăng nhập tài khoản SSO của mình, nhập lý do ngắn và bấm **Gửi yêu cầu**.
+2. **Quản lý hoặc kỹ thuật**: mở **Sổ điều hành → `[M] Máy trạm`** (đăng nhập SSO hai lớp TOTP) → mục **Quản lý làm việc từ xa → Máy đang xin làm việc từ xa** → chọn thời hạn (**7 / 14 / 30 ngày**, mặc định **14 ngày**) rồi bấm **Duyệt**.
+   - Nếu Box đã cấu hình NetBird API: Box tự tạo Setup Key dùng 1 lần, đẩy cấu hình qua LAN xuống laptop (xóa khóa tạm ngay trong RAM sau khi `netbird up`), mở cổng `443, 445, 8000` cho IP `wt0` của máy và đồng bộ địa chỉ Box VPN (`BOX_IP_TU_XA`).
+3. **Thử nhanh**: tắt Wi-Fi văn phòng, phát 4G thử mở thẻ **Làm việc từ xa** trong Trung tâm OneBee — trạng thái chuyển thành *"Đang làm việc từ xa — còn 14 ngày"*, 3 nút mở nhanh (**Thư mục phòng ban**, **Sổ điều hành**, **Trợ lý AI**) hoạt động bình thường. Lưu ý: kết nối đầu tiên vừa ra ngoài có thể đợi ~8 giây để NetBird dựng đường truyền.
+
+### 2.2. Máy đã mang ra ngoài văn phòng trước khi xin duyệt
+Box không SSH qua LAN xuống laptop được để tự đẩy Setup Key:
+1. Nhân viên xin qua Sổ điều hành (hoặc báo quản lý); quản lý bấm **Duyệt** trên Sổ điều hành.
+2. Khi đã bật NetBird API, khung **Mã kích hoạt từ xa** trên Sổ điều hành hiện **Mã kích hoạt** và **IP Box VPN** (hạn 10 phút, dùng 1 lần). Quản lý gửi 2 thông tin này cho nhân viên.
+3. Trên laptop, nhân viên mở **Trung tâm OneBee → Làm việc từ xa → Kích hoạt bằng mã**, dán mã + IP Box VPN rồi nhập mật khẩu quản trị máy (`pkexec`).
+4. Sau khi máy hiện đã vào NetBird, quản lý bấm **Duyệt** lại một lần nữa trên Sổ điều hành để Box mở tường lửa cho IP `wt0` vừa cấp. *(Nếu chưa bật NetBird API, chạy theo mục 3 bằng dòng lệnh).*
+
+### 2.3. Khi về văn phòng hoặc khi mất máy
+- **Về văn phòng**: cắm mạng hoặc vào Wi-Fi LAN văn phòng — máy tự nhận Box thật trong LAN và chuyển `/etc/hosts` về IP LAN (tối đa 5 phút hoặc ngay khi đổi mạng). Quản lý bấm **Khóa từ xa ngay** trên Sổ điều hành (hoặc chờ hết hạn 14 ngày tự thu hồi).
+- **Khóa giữa chuyến đi / gia hạn**: trên Sổ điều hành bấm **Gia hạn** (7 / 14 / 30 ngày) hoặc **Khóa từ xa ngay** (hỏi xác nhận ngay trong hàng bảng; cắt đứt phiên HTTPS/SMB đang mở trong vài giây và tự xóa peer trên NetBird).
+- **Mất máy đang đi công tác**: kỹ thuật chạy ngay trên Box:
   ```bash
-  sudo onebee-box thu-hoi-tu-xa ketoan-01
+  sudo onebee-box thu-hoi-may <tên-máy>
   ```
-  Và trên máy trạm (khi không còn đi công tác):
+  Lệnh đóng tường lửa `ONEBEE-VPN`, cắt mọi kết nối đang mở qua `conntrack -D`, xóa peer NetBird (khi có API), khóa kho sao lưu HTTP và `hoi` của máy; sau đó chạy thêm `sudo onebee-box xoa-nguoi <tên-đăng-nhập>` và đổi mật khẩu Samba chung (`/etc/onebee-box/secrets/samba-onebee`).
+
+## 3. Lệnh dòng lệnh dự phòng (khi chưa cấu hình NetBird API hoặc xử lý sự cố)
+
+- **Duyệt trên Box:**
   ```bash
+  sudo onebee-box duyet-tu-xa ketoan-01               # mặc định 14 ngày (--ngay 0 = không hạn, --ip <IPv4> khi cần)
+  sudo onebee-box tu-xa                                # xem danh sách lượt duyệt hiện có
+  sudo onebee-box thu-hoi-tu-xa ketoan-01              # thu hồi và cắt kết nối ngay
+  ```
+- **Trên máy trạm (khi bật/tắt tay không qua giao diện):**
+  ```bash
+  sudo onebee-cong-tac bat --khoa-tep /run/khoa.txt --box-tu-xa <IP-NetBird-Box>
   sudo onebee-cong-tac tat
-  sudo onebee-box dong-bo-may ketoan-01   # chạy trên Box để gỡ BOX_IP_TU_XA khỏi máy trạm
+  onebee-cong-tac xem                                  # xem đường tới Box và trạng thái wt0 (không cần sudo)
   ```
 
-### 3.4. Khi mất máy đang đi công tác
-Chạy ngay trên Box:
-```bash
-sudo onebee-box thu-hoi-may ketoan-01
-```
-Lệnh này tự động gọi luôn `thu-hoi-tu-xa` (đóng tường lửa, gỡ khỏi `hosts allow` của Samba, chạy `conntrack -D` cắt đứt ngay lập tức mọi kết nối HTTPS/SMB đang mở), đồng thời khóa tài khoản kho sao lưu HTTP và khóa `hoi` của máy.
-Sau đó kỹ thuật thực hiện thêm:
-1. Xóa thiết bị khỏi tailnet trên bảng điều khiển Tailscale.
-2. Thu hồi tài khoản đăng nhập một lần của người dùng trên máy đó: `sudo onebee-box xoa-nguoi <tên-đăng-nhập>` và `sudo onebee-box go-khoa-hoi <tên-đăng-nhập>`.
-3. Đổi mật khẩu thư mục chung Samba (`sudo smbpasswd -a onebee` và cập nhật `/etc/onebee-box/secrets/samba-onebee`).
+## 4. Giới hạn cần lưu ý
+- **Không đồng bộ / cập nhật máy đang ở ngoài LAN:** SSH quản trị (`onebee-quantri`) vẫn ghim theo `BOX_IP` LAN. Tránh chạy `xoay-khoa` trong lúc có máy đang đi công tác dài ngày nếu không chờ máy về LAN được.
+- **Không dùng `onebee-ho-tro` (VNC) tới máy đang đi công tác:** `onebee-cong-tac` bật `--block-inbound` nên chặn mọi kết nối đi vào máy trạm để chống lộ cổng ở mạng công cộng.
+- **Khuyến nghị bật mã hóa ổ đĩa (LUKS)** cho mọi laptop mang ra ngoài văn phòng.
+- **Sao lưu lúc 12:00 qua 4G** tiêu thụ dung lượng di động; nếu cần tiết kiệm 4G khi di chuyển ngắn ngày, người dùng có thể tạm hoãn bằng cách dùng mạng Wi-Fi trước giờ sao lưu.
 
-## 4. Máy đã đi xa mà chưa kịp chuẩn bị ở văn phòng
-
-Cần người cầm máy biết mật khẩu tài khoản quản trị (`quantri`) trên máy trạm (hoặc kỹ thuật vào tạm qua [truy-cap-tu-xa-khi-cai-may.md](truy-cap-tu-xa-khi-cai-may.md)):
-1. Trên Box, xem địa chỉ Tailscale của Box (`tailscale ip -4`, ví dụ `100.64.0.1`).
-2. Trên máy trạm:
-   ```bash
-   sudo onebee-cong-tac bat --box-tu-xa 100.64.0.1
-   ```
-   Ghi lại địa chỉ IP Tailscale của máy trạm in ra trên màn hình (ví dụ `100.64.0.7`). Lệnh này cũng đổi kho sao lưu của máy sang tên Box,
-   vì Box không đẩy được cấu hình mới xuống máy đang ở xa; nhờ vậy `onebee-sao-luu` chạy được qua VPN.
-3. Trên Box:
-   ```bash
-   sudo onebee-box duyet-tu-xa ketoan-01 --ip 100.64.0.7 --ngay 14
-   ```
-
-## 5. Giới hạn cần lưu ý
-
-- **Lượt duyệt mặc định không hạn:** Nếu không truyền `--ngay N`, lượt duyệt giữ nguyên cho tới khi kỹ thuật thu hồi tay. `sudo onebee-box chan-doan` sẽ cảnh báo khi có lượt không hạn mở quá 30 ngày; xem danh sách đang mở bằng `sudo onebee-box tu-xa`.
-- **Không cập nhật / đồng bộ / xoay khóa từ Box tới máy đang ở xa:** SSH quản trị trên máy trạm chỉ nhận từ IP LAN của Box (`from="<BOX_IP>"`). Nếu chạy `xoay-khoa` trên Box trong lúc máy đang đi công tác, máy đó sẽ tạm mất sao lưu và `hoi` theo máy cho tới khi về lại LAN và chạy `dong-bo-may`.
-- **Không dùng `onebee-ho-tro` (VNC) tới máy đang đi công tác:** Máy công tác chạy Tailscale với `--shields-up` để chặn mọi kết nối đi vào từ mạng ngoài.
-- **Dung lượng 4G và tốc độ thư mục chung:** Sao lưu lúc 12:00 và mở tệp lớn trong thư mục chung qua 4G sẽ tốn dung lượng di động và chậm hơn trong LAN.
-- **Mật khẩu thư mục chung dùng chung:** Samba dùng chung tài khoản `onebee`, nên việc chặn từng máy công tác dựa vào tường lửa Box và `hosts allow`.
-- **Khuyến nghị mã hóa ổ đĩa (LUKS):** Laptop mang ra ngoài văn phòng nên bật mã hóa ổ đĩa lúc cài hệ điều hành để bảo vệ dữ liệu nếu mất máy.
-
-## 6. Bảng xử lý sự cố thường gặp
+## 5. Xử lý sự cố thường gặp
 
 | Triệu chứng | Nguyên nhân thường gặp | Cách xử lý |
 |---|---|---|
-| `hoi` hoặc trình duyệt báo không kết nối được Box khi ở ngoài LAN | Tailscale trên máy chưa nối, hoặc Box chưa `duyet-tu-xa`, hoặc máy chưa có `BOX_IP_TU_XA` | Trên máy trạm chạy `onebee-cong-tac xem` và `onebee-chan-doan`. Nếu chưa có `BOX_IP_TU_XA`, chạy `sudo onebee-cong-tac bat --box-tu-xa <IP-Tailscale-Box>`; trên Box kiểm `sudo onebee-box tu-xa` |
-| Bấm lối tắt "Chia sẻ nội bộ" hỏi lại mật khẩu một lần | Lối tắt chuyển từ `smb://<IP-LAN>/chung` sang `smb://box.<mã>.onebee.internal/chung` | Nhập tài khoản `onebee` và mật khẩu thư mục chung như lần đầu, đánh dấu nhớ mật khẩu |
-| Lượt duyệt có `--ngay N` hết hạn giữa chuyến đi | Quá thời hạn đã cấp, bộ hẹn giờ trên Box đã tự thu hồi | Trên Box chạy lại `sudo onebee-box duyet-tu-xa <tên-máy> --ngay <số-ngày-mới>` (không cần thao tác gì trên máy trạm) |
-| `duyet-tu-xa` báo không tìm thấy hoặc có hơn một thiết bị trùng tên | Máy trạm chưa vào tailnet, hoặc có thiết bị cũ trùng tên trong tailnet | Mở bảng điều khiển Tailscale kiểm tra đúng IP của máy, xóa thiết bị thừa, rồi chạy `sudo onebee-box duyet-tu-xa <tên-máy> --ip <IPv4>` |
+| Trung tâm OneBee báo *"Chưa bật"* hoặc không nối được Box ngoài LAN | Chưa duyệt trên Box, NetBird trên laptop chưa nối, hoặc thiếu `BOX_IP_TU_XA` | Trên laptop chạy `onebee-chan-doan` và `onebee-cong-tac xem`; trên Box kiểm tra `sudo onebee-box tu-xa` và `sudo onebee-box chan-doan` |
+| Mở trình duyệt / lệnh vừa chuyển sang VPN bị chậm ~8 giây ở lần đầu | NetBird nối lười (`Idle`) và thiết lập relay lần đầu | Chờ hoàn tất lần đầu, các yêu cầu sau ổn định |
+| Bấm **Duyệt** báo không thấy thiết bị | Máy chưa từng nối NetBird và Box chưa cấu hình `dat-khoa-netbird`, hoặc máy tắt ngoài LAN | Chạy `sudo onebee-box dat-khoa-netbird` trên Box, hoặc gửi mã kích hoạt 1 lần cho người dùng bấm **Kích hoạt bằng mã** |
+| Lượt duyệt hết hạn giữa chuyến đi | Đã quá thời hạn (mặc định 14 ngày) và bộ hẹn giờ trên Box tự thu hồi + xóa peer | Nhân viên gửi xin lại hoặc quản lý cấp lại bằng mã kích hoạt / **Duyệt** trên Sổ điều hành |
