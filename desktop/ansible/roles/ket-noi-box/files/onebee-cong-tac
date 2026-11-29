@@ -1,17 +1,37 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
-# onebee-cong-tac — bật / tắt / xem kết nối VPN Tailscale cho máy trạm đi công tác (ADR 0008).
+# onebee-cong-tac — bật / tắt / xem kết nối VPN NetBird cho máy trạm đi công tác (ADR 0008).
 # Cách dùng:
-#   sudo onebee-cong-tac bat [--khoa <tskey-auth-…>] [--box-tu-xa <IPv4>]
+#   sudo onebee-cong-tac bat [--khoa-tep <tệp-setup-key>] [--khoa <setup-key>] [--box-tu-xa <IPv4>]
 #   sudo onebee-cong-tac tat
 #   onebee-cong-tac xem
+# Setup key là khóa dùng một lần: luôn đi qua tệp (--setup-key-file) để không lọt vào tham số của tiến trình netbird,
+# và tệp bị xóa ngay sau khi 'netbird up' xong (kể cả khi lỗi). Máy chủ điều phối tự dựng: NETBIRD_URL=https://… trong may-tram.env.
 set -euo pipefail
 
 CONF="${ONEBEE_CONF:-/etc/onebee/may-tram.env}"
 OS_RELEASE="${ONEBEE_TEST_OS_RELEASE:-/etc/os-release}"
+GOC="${ONEBEE_TEST_GOC:-}"                       # tiền tố đường dẫn gốc, chỉ để kiểm thử
+THU_MUC_RUN="${ONEBEE_TEST_RUN_DIR:-/run}"       # tmpfs: setup key không chạm ổ đĩa
+NETBIRD_SOCK="${ONEBEE_NETBIRD_SOCK:-/var/run/netbird.sock}"   # socket của daemon; không có socket thì 'netbird status' chờ ~10 giây rồi mới lỗi
+KHO_KHOA_URL="https://pkgs.netbird.io/debian/public.key"
+KHO_KHOA="/usr/share/keyrings/netbird-archive-keyring.asc"
+KHO_DANH_SACH="/etc/apt/sources.list.d/netbird.list"
+# Cùng nội dung với task cài kho NetBird trong role ket-noi-box: bên nào ghi trước, bên kia thấy giống hệt và bỏ qua
+KHO_DONG_APT="deb [signed-by=${KHO_KHOA}] https://pkgs.netbird.io/debian stable main"
+KHO_CHU_THICH="# Quản lý bởi OneBee OS — kho NetBird chính thức"
+
+KHOA_TEP_XOA=""   # tệp setup key phải xóa khi xong (do script tạo hoặc do --khoa-tep đưa vào)
 
 die() { printf 'LỖI: %s\n' "$*" >&2; exit 1; }
+
+xoa_khoa() {
+  [[ -z "${KHOA_TEP_XOA}" ]] || rm -f -- "${KHOA_TEP_XOA}"
+  KHOA_TEP_XOA=""
+}
+trap xoa_khoa EXIT
+trap 'exit 1' INT TERM HUP
 
 can_root() {
   if [[ "${ONEBEE_TEST_ROOT:-}" == "0" ]]; then
@@ -27,16 +47,32 @@ doc_khoa() {
   sed -n "s/^$2=//p" "$1" | head -n 1 | tr -d '\r"'
 }
 
-kiem_ip_tailscale() {
+kiem_ip_vpn() {
   local ip="$1" o
   [[ "${ip}" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || die "Địa chỉ ${ip} không phải IPv4 hợp lệ"
   IFS=. read -r -a o <<<"${ip}"
   (( o[0] == 100 && o[1] >= 64 && o[1] <= 127 && o[2] <= 255 && o[3] <= 255 )) \
-    || die "Địa chỉ ${ip} nằm ngoài dải Tailscale 100.64.0.0/10"
+    || die "Địa chỉ ${ip} nằm ngoài dải VPN 100.64.0.0/10"
 }
 
-cai_tailscale_neu_chua_co() {
-  command -v tailscale >/dev/null && return 0
+# Thêm kho APT chính thức của NetBird nếu chưa có (role ket-noi-box thường đã thêm sẵn khi cài máy)
+them_kho_netbird() {
+  local khoa="${GOC}${KHO_KHOA}" ds="${GOC}${KHO_DANH_SACH}"
+  install -d -m 0755 "$(dirname "${khoa}")" "$(dirname "${ds}")"
+  if [[ ! -s "${khoa}" ]]; then
+    curl -fsSL --max-time 60 "${KHO_KHOA_URL}" -o "${khoa}.tmp" \
+      || { rm -f "${khoa}.tmp"; die "Không tải được khóa ký của kho NetBird (${KHO_KHOA_URL}) — kiểm tra kết nối Internet"; }
+    chmod 0644 "${khoa}.tmp"
+    mv -f "${khoa}.tmp" "${khoa}"
+  fi
+  if [[ ! -s "${ds}" ]]; then
+    printf '%s\n%s\n' "${KHO_CHU_THICH}" "${KHO_DONG_APT}" >"${ds}"
+    chmod 0644 "${ds}"
+  fi
+}
+
+cai_netbird_neu_chua_co() {
+  command -v netbird >/dev/null && return 0
   [[ -r "${OS_RELEASE}" ]] || die "Không đọc được ${OS_RELEASE}"
   # shellcheck disable=SC1090
   . "${OS_RELEASE}"
@@ -47,13 +83,14 @@ cai_tailscale_neu_chua_co() {
   [[ "$(dpkg --print-architecture)" == amd64 ]] || die "Chỉ hỗ trợ máy 64-bit (amd64)"
   export DEBIAN_FRONTEND=noninteractive
   local apt_opts=(-q -o DPkg::Lock::Timeout=600)
-  echo "Đang cài Tailscale từ kho chính thức..."
-  apt-get "${apt_opts[@]}" install -y --no-install-recommends curl ca-certificates >/dev/null
-  install -d -m 0755 /usr/share/keyrings
-  curl -fsSL "https://pkgs.tailscale.com/stable/ubuntu/noble.noarmor.gpg" -o /usr/share/keyrings/tailscale-archive-keyring.gpg
-  curl -fsSL "https://pkgs.tailscale.com/stable/ubuntu/noble.tailscale-keyring.list" -o /etc/apt/sources.list.d/tailscale.list
-  apt-get "${apt_opts[@]}" update >/dev/null
-  apt-get "${apt_opts[@]}" install -y tailscale >/dev/null
+  echo "Đang cài NetBird từ kho chính thức..."
+  if ! command -v curl >/dev/null; then
+    apt-get "${apt_opts[@]}" install -y --no-install-recommends curl ca-certificates >/dev/null \
+      || die "Không cài được curl — kiểm tra kết nối Internet"
+  fi
+  them_kho_netbird
+  apt-get "${apt_opts[@]}" update >/dev/null || die "Không cập nhật được danh mục gói — kiểm tra kết nối Internet"
+  apt-get "${apt_opts[@]}" install -y netbird >/dev/null || die "Không cài được gói netbird"
 }
 
 # Ghi BOX_IP_TU_XA. Kho sao lưu https đang theo IP LAN của Box thì đổi sang tên Box (dạng Box đẩy xuống khi duyệt):
@@ -88,57 +125,119 @@ goi_chon_duong() {
   fi
 }
 
+# NETBIRD_URL tự dựng (máy chủ điều phối riêng của đơn vị); trống = NetBird Cloud. Có giá trị mà sai dạng thì dừng, không âm thầm nối nhầm sang Cloud
+doc_url_netbird() {
+  local url
+  url="$(doc_khoa "${CONF}" NETBIRD_URL)"
+  [[ -z "${url}" ]] && return 0
+  [[ "${url}" =~ ^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$ ]] \
+    || die "NETBIRD_URL trong ${CONF} không hợp lệ (cần dạng https://máy-chủ[:cổng]) — sửa hoặc xóa dòng này"
+  printf '%s\n' "${url}"
+}
+
+# In "<trạng-thái-daemon>|<IPv4 NetBird, không kèm /tiền-tố>" từ 'netbird status --json'; không đọc được thì không in gì và trả mã 1
+doc_netbird() {
+  local json
+  command -v netbird >/dev/null || return 1
+  [[ -e "${NETBIRD_SOCK}" ]] || return 1
+  json="$(netbird status --json 2>/dev/null)" || return 1
+  python3 -c 'import json, re, sys
+try:
+    d = json.load(sys.stdin)
+    trang_thai = str(d.get("daemonStatus") or "")
+    ip = str(d.get("netbirdIp") or "").split("/")[0]
+except Exception:
+    sys.exit(1)
+if not trang_thai:
+    sys.exit(1)
+print(trang_thai + "|" + (ip if re.fullmatch(r"[0-9]{1,3}(\.[0-9]{1,3}){3}", ip) else ""))' <<<"${json}" 2>/dev/null
+}
+
 cmd_bat() {
   can_root bat "$@"
-  local khoa="" box_tu_xa="" a may_tram ip_ts
+  local khoa="" khoa_tep="" box_tu_xa="" a may_tram url ip_vpn rc=0 tep_moi
   while [[ $# -gt 0 ]]; do
     a="$1"; shift
     case "${a}" in
       --khoa) [[ $# -gt 0 ]] || die "Thiếu giá trị cho --khoa"; khoa="$1"; shift ;;
+      --khoa-tep) [[ $# -gt 0 ]] || die "Thiếu giá trị cho --khoa-tep"; khoa_tep="$1"; shift ;;
       --box-tu-xa) [[ $# -gt 0 ]] || die "Thiếu giá trị cho --box-tu-xa"; box_tu_xa="$1"; shift ;;
-      *) die "Cách dùng: sudo onebee-cong-tac bat [--khoa <tskey-auth-…>] [--box-tu-xa <IPv4>]" ;;
+      *) die "Cách dùng: sudo onebee-cong-tac bat [--khoa-tep <tệp-setup-key>] [--khoa <setup-key>] [--box-tu-xa <IPv4>]" ;;
     esac
   done
-  [[ -z "${box_tu_xa}" ]] || kiem_ip_tailscale "${box_tu_xa}"
+  [[ -z "${khoa}" || -z "${khoa_tep}" ]] || die "Chỉ dùng một trong hai: --khoa hoặc --khoa-tep"
+  [[ -z "${box_tu_xa}" ]] || kiem_ip_vpn "${box_tu_xa}"
+  [[ -z "${khoa}" || "${khoa}" =~ ^[A-Za-z0-9._=-]{8,255}$ ]] || die "Setup key sai dạng (chỉ gồm chữ, số, dấu . _ = -)"
+  [[ -z "${khoa_tep}" ]] || [[ -f "${khoa_tep}" && -r "${khoa_tep}" ]] || die "Không đọc được tệp setup key: ${khoa_tep}"
   may_tram="$(doc_khoa "${CONF}" MAY_TRAM)"
   [[ "${may_tram}" =~ ^[a-z0-9][a-z0-9-]{0,31}$ ]] \
     || die "Chưa có tên máy hợp lệ (MAY_TRAM) trong ${CONF} — cấp máy trên Box trước: sudo onebee-box them-may <tên-máy>"
+  url="$(doc_url_netbird)"
 
-  cai_tailscale_neu_chua_co
-  systemctl enable --now tailscaled >/dev/null 2>&1 || true
-
-  local ts_args=(up --reset "--hostname=${may_tram}" --accept-dns=false --accept-routes=false --shields-up --ssh=false)
-  if [[ -n "${khoa}" ]]; then
-    ts_args+=("--authkey=${khoa}")
-  else
-    echo "Nếu máy chưa đăng nhập Tailscale, mở đường link hiện ra bên dưới bằng tài khoản quản trị tailnet của đơn vị:"
+  # Tệp khóa dùng một lần: từ giờ đến hết lệnh 'netbird up' luôn nằm trong danh sách xóa (trap EXIT lo cả đường lỗi)
+  if [[ -n "${khoa_tep}" ]]; then
+    KHOA_TEP_XOA="${khoa_tep}"
+  elif [[ -n "${khoa}" ]]; then
+    tep_moi="$(umask 077; mktemp "${THU_MUC_RUN}/onebee-setup-key.XXXXXX")" || die "Không tạo được tệp tạm trong ${THU_MUC_RUN}"
+    KHOA_TEP_XOA="${tep_moi}"
+    (umask 077; printf '%s\n' "${khoa}" >"${tep_moi}")
+    khoa_tep="${tep_moi}"
   fi
-  tailscale "${ts_args[@]}"
+
+  cai_netbird_neu_chua_co
+  systemctl enable --now netbird >/dev/null 2>&1 || true
+
+  # Luôn hạ xuống trước: 'netbird up' trên daemon đang chạy giữ cấu hình cũ, bỏ qua cờ bảo mật mới
+  netbird down >/dev/null 2>&1 || true
+
+  local nb_args=(up "--hostname=${may_tram}" --disable-dns --disable-client-routes --disable-server-routes --block-inbound)
+  [[ -z "${url}" ]] || nb_args+=(--management-url "${url}")
+  if [[ -n "${khoa_tep}" ]]; then
+    nb_args+=(--setup-key-file "${khoa_tep}")
+  else
+    echo "Nếu máy chưa đăng nhập NetBird, mở đường link hiện ra bên dưới bằng tài khoản quản trị NetBird của đơn vị:"
+  fi
+  netbird "${nb_args[@]}" || rc=$?
+  xoa_khoa
+  [[ ${rc} -eq 0 ]] || die "Không nối được NetBird (mã ${rc}) — kiểm tra Internet và setup key còn hạn, rồi thử lại"
 
   if [[ -n "${box_tu_xa}" ]]; then
     ghi_box_tu_xa "${box_tu_xa}"
   fi
   goi_chon_duong >/dev/null || true
-  ip_ts="$(tailscale ip -4 2>/dev/null | head -n 1 || true)"
-  echo "Máy ${may_tram} — IP Tailscale: ${ip_ts:-chưa có}"
+  ip_vpn="$(doc_netbird || true)"
+  ip_vpn="${ip_vpn#*|}"
+  echo "Máy ${may_tram} — IP NetBird: ${ip_vpn:-chưa có}"
   echo "Đường tới Box: $(goi_chon_duong --xem)"
 }
 
 cmd_tat() {
   can_root tat "$@"
-  if command -v tailscale >/dev/null; then
-    tailscale logout || true
+  if command -v netbird >/dev/null; then
+    netbird down >/dev/null 2>&1 || true
   fi
+  systemctl disable --now netbird >/dev/null 2>&1 || true
   goi_chon_duong >/dev/null || true
-  echo "Đã đăng xuất Tailscale. Đường tới Box: $(goi_chon_duong --xem)"
+  echo "Đã ngắt NetBird. Đường tới Box: $(goi_chon_duong --xem)"
 }
 
 cmd_xem() {
+  local nb trang_thai ip
   echo "Đường tới Box: $(goi_chon_duong --xem)"
-  if ! command -v tailscale >/dev/null; then
-    echo "Tailscale: chưa cài"
-  elif ! tailscale status 2>/dev/null; then
-    echo "Tailscale: chưa nối"
+  if ! command -v netbird >/dev/null; then
+    echo "NetBird: chưa cài"
+  elif [[ ! -e "${NETBIRD_SOCK}" ]]; then
+    echo "NetBird: chưa nối (dịch vụ đang tắt)"
+  elif ! nb="$(doc_netbird)"; then
+    echo "NetBird: không đọc được trạng thái (thử lại bằng: sudo onebee-cong-tac xem)"
+  else
+    trang_thai="${nb%%|*}"
+    ip="${nb#*|}"
+    case "${trang_thai}" in
+      Connected) echo "NetBird: đã nối${ip:+ — IP ${ip}}" ;;
+      NeedsLogin|LoginFailed|SessionExpired) echo "NetBird: cần đăng nhập lại (chạy: sudo onebee-cong-tac bat)" ;;
+      *) echo "NetBird: chưa nối" ;;
+    esac
   fi
 }
 

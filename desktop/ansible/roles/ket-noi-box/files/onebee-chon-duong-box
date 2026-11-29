@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
-"""onebee-chon-duong-box — tự chọn đường tới OneBee Box (IP LAN hoặc IP VPN Tailscale) trên máy trạm (ADR 0008).
+"""onebee-chon-duong-box — tự chọn đường tới OneBee Box (IP LAN hoặc IP VPN NetBird) trên máy trạm (ADR 0008).
 
 Đọc MAY_TRAM, BOX_IP, BOX_TEN, BOX_IP_TU_XA từ /etc/onebee/may-tram.env (tách dòng + kiểm dạng, không source).
 Quy tắc quyết định dòng `<IP> <BOX_TEN> # onebee-box` trong /etc/hosts:
@@ -26,7 +26,7 @@ CA_MAC_DINH = "/usr/local/share/ca-certificates/onebee-box-ca.crt"
 DAU_HOSTS = "# onebee-box"
 RX_BOX_TEN = re.compile(r"^box\.[a-z0-9-]+\.onebee\.internal$")
 RX_IPV4 = re.compile(r"^([0-9]{1,3}\.){3}[0-9]{1,3}$")
-DAI_TAILSCALE = ipaddress.IPv4Network("100.64.0.0/10")
+DAI_VPN = ipaddress.IPv4Network("100.64.0.0/10")
 
 
 def la_ipv4(chuoi):
@@ -39,10 +39,10 @@ def la_ipv4(chuoi):
         return False
 
 
-def la_ip_tailscale(chuoi):
+def la_ip_vpn(chuoi):
     if not la_ipv4(chuoi):
         return False
-    return ipaddress.IPv4Address(chuoi) in DAI_TAILSCALE
+    return ipaddress.IPv4Address(chuoi) in DAI_VPN
 
 
 def doc_conf(duong_dan):
@@ -85,7 +85,7 @@ def xem_duong(hosts_path):
         if dong.rstrip().endswith(DAU_HOSTS):
             phan = dong.split()
             if len(phan) >= 2 and la_ipv4(phan[0]) and RX_BOX_TEN.match(phan[1]):
-                return "từ xa qua VPN" if la_ip_tailscale(phan[0]) else "mạng văn phòng"
+                return "từ xa qua VPN" if la_ip_vpn(phan[0]) else "mạng văn phòng"
     return "chưa nối Box"
 
 
@@ -128,7 +128,7 @@ def main(argv):
 
     if not (la_ipv4(box_ip) and RX_BOX_TEN.match(box_ten)):
         dong_dich = None
-    elif not la_ip_tailscale(box_ip_tu_xa):
+    elif not la_ip_vpn(box_ip_tu_xa):
         dong_dich = f"{box_ip} {box_ten} {DAU_HOSTS}"
     elif bat_tay_tls(box_ip, cong, box_ten, ca_file):
         dong_dich = f"{box_ip} {box_ten} {DAU_HOSTS}"
