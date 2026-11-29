@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+## [2.2.0] — 29/11/2026 — Máy trạm đi công tác qua NetBird và giao diện 0 dòng lệnh
+
+### Thay đổi
+- **Chuyển kết nối máy trạm đi công tác từ Tailscale (`tailscale0`) sang NetBird (`wt0`, dải `100.64.0.0/10`)**:
+  - Hợp lệ dùng thương mại với chi phí 0 đồng; chuỗi tường lửa `ONEBEE-VPN` trên `wt0` thay thế và tự dọn sạch `ONEBEE-TAILSCALE` cũ.
+  - Thống nhất địa chỉ Box theo `BOX_TEN` (`box.<mã>.onebee.internal`) cho cả LAN lẫn VPN khi đã bật HTTPS: chuyển LAN ↔ VPN không hỏi lại mật khẩu Samba; `/mnt/phongban`, lối tắt chia sẻ, kho sao lưu `RESTIC_REPOSITORY` và lệnh `hoi` giữ nguyên một địa chỉ.
+  - Hạn duyệt mặc định là **14 ngày** (chọn nhanh `7 / 14 / 30` ngày trên web; CLI vẫn giữ `--ngay 0` khi cần không hạn); bổ sung lệnh `sudo onebee-box don-tailscale` để gỡ Tailscale cũ khỏi Box (từ chối chạy nếu phiên hiện tại đang đi qua `tailscale0`).
+  - Chuyển script hỗ trợ cài máy từ xa `scripts/mo-truy-cap-tu-xa.sh` sang NetBird (`netbird ssh` cổng `22022` + GNOME RDP cổng `3389`, `--tat` gỡ sạch khi xong).
+
+### Thêm
+- **Giao diện 0 dòng lệnh cho nhân viên và quản lý**:
+  - **Trung tâm OneBee (`onebee-trung-tam`)** thêm thẻ **Làm việc từ xa**: nhân viên không có `sudo` xem được đường kết nối (LAN / VPN), trạng thái NetBird và số ngày còn lại (từ `TU_XA_HET_HAN` qua `/var/lib/onebee/tu-xa-trang-thai.json` quyền `0644`), bấm *Xin làm việc từ xa* (mở thẳng Sổ điều hành `?khu=tu-xa&may=<tên>`) hoặc *Kích hoạt bằng mã* (chạy qua `pkexec`, khóa chỉ qua tệp `0600`).
+  - **Sổ điều hành → `[M] Máy trạm`**: nhân viên gửi yêu cầu làm việc từ xa tại khu riêng; quản lý/kỹ thuật sau đăng nhập 2 lớp TOTP xem danh sách máy công tác, duyệt (`7 / 14 / 30` ngày), gia hạn, từ chối và bấm *Khóa từ xa ngay* thông qua Authelia → Caddy (`/tu-xa/webhook/onebee-tu-xa-xin`, `/quy-trinh/webhook/*`) → Node-RED → dịch vụ root `onebee-tu-xa-xu-ly.{path,service,timer}`.
+- **Tự động hóa NetBird REST API**:
+  - `sudo onebee-box dat-khoa-netbird` và mô-đun `onebee-netbird-api.py`: khi duyệt máy, Box tự cấp Setup Key dùng 1 lần đẩy qua LAN (`dong-bo-may-tram.yml`, lưu tạm `/run/onebee-tu-xa-khoa.key` quyền `0600` và xóa ngay sau `netbird up` kể cả khi lỗi) hoặc hiển thị mã kích hoạt 1 lần trên Sổ điều hành khi máy ở ngoài LAN.
+  - Khi thu hồi hoặc quá hạn, Box luôn áp dụng tường lửa, nạp lại Samba và cắt kết nối đang mở (`conntrack -D`) **trước** khi gọi API xóa peer (fail-closed).
+- Cập nhật [ADR 0008](docs/adr/0008-may-tram-di-cong-tac-qua-vpn.md) và 6 tài liệu hướng dẫn ([may-tram-di-cong-tac.md](docs/huong-dan/may-tram-di-cong-tac.md), [truy-cap-tu-xa-khi-cai-may.md](docs/huong-dan/truy-cap-tu-xa-khi-cai-may.md), [cai-dat-onebee-box.md](docs/huong-dan/cai-dat-onebee-box.md), [huong-dan-cai-dat-tu-a-den-z.md](docs/huong-dan/huong-dan-cai-dat-tu-a-den-z.md), [quan-ly-may-tram.md](docs/huong-dan/quan-ly-may-tram.md), [16-workflow-2-phan-he.svg](docs/huong-dan/anh/16-workflow-2-phan-he.svg)).
+
+### Lưu ý khi nâng cấp từ 2.1.x
+- Khi chạy `sudo onebee-box dong-bo-may`, máy trạm tự đăng xuất/gỡ Tailscale cũ và cài sẵn NetBird ở trạng thái tắt mặc định (`disabled`/`inactive`), không ngắt kết nối máy đang đi công tác.
+- Trên Box nâng cấp, tường lửa tạm giữ lọc cả `tailscale0` song song với `wt0` cho tới khi kỹ thuật nối LAN hoặc NetBird rồi chạy `sudo onebee-box don-tailscale`.
+- Biến cấu hình máy kỹ thuật đổi sang `onebee_box_vpn_ky_thuat` (vẫn đọc tương thích `onebee_box_tailscale_cho_phep` kèm cảnh báo).
+
+### Đã kiểm
+- Trong container `onebee-kiem-thu:24.04`: `tests/box` 517 bài ĐẠT (`skipped=101` bài Node/Caddy chạy riêng), `tests/desktop` 292 bài ĐẠT (`skipped=4`), `check-diagnosis.sh` và `check-chan-doan-may-tram.sh` 0 mục không đạt; Node.js v24.12.0 + Python 3.11: 122 bài ĐẠT (0 bỏ qua); Jinja (35 mẫu), SPDX MIT (232 tệp), `shellcheck`, `yamllint`, `ansible-lint` (`box`: 20 tệp, `desktop`: 24 tệp) đều 0 lỗi.
+- Trên hai VM VMware Fusion thật (`Ubuntu Server 24.04.5` + `Linux Mint 22.3` `kt-01`): nâng cấp Box & `dong-bo-may kt-01` lần 2 đạt `changed=0 failed=0`; `don-tailscale` 2 lần sạch; luồng E2E thật qua Authelia 1 lớp/2 lớp TOTP + Caddy + Node-RED + `systemd.path` (`XIN`/`TU_CHOI`/`DUYET` 7→14 ngày/`THU_HOI` cắt ngay cổng `443`/`445` trên `wt0`), `onebee-trung-tam --tu-kiem`, và bộ lệnh P5 cài thật trên Box đều đạt (`plans/reports/261129-kiem-thu-netbird-ket-noi-tu-xa.md`).
+
 ## [2.1.1] — 20/11/2026 — Box nâng cấp từ 2.0.x nhận đủ luồng xin vào
 
 ### Sửa

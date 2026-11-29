@@ -42,7 +42,7 @@
     <!-- Khung phải: HĐH Box -->
     <rect x="690" y="20" width="570" height="715" rx="8" fill="#221f1d" stroke="#78716c" stroke-width="1.5" />
     <text x="975" y="44" text-anchor="middle" fill="#e7e5e4" font-size="13.5" font-weight="600">
-      USB Box · hệ điều hành (OneBee Box 2.1.1)
+      USB Box · hệ điều hành (OneBee Box 2.2.0)
     </text>
 
     <!-- ========== KHUNG TRÁI: CLIENT MINT ========== -->
