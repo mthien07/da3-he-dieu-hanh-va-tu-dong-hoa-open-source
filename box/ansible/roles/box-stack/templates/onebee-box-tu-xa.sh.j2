@@ -11,6 +11,7 @@
 # tạo lại mục conntrack mới khi luật cũ vẫn còn IP đó, và kết nối sống tiếp.
 TU_XA_TEP_TUONG_LUA="/etc/onebee-box/tuong-lua-tu-xa.conf"
 TU_XA_TEP_SAMBA="/etc/onebee-box/samba-tu-xa.conf"
+TU_XA_NGAY_MAC_DINH=14   # hạn lượt duyệt khi không nêu --ngay (--ngay 0 = không hạn)
 
 # Đọc lượt duyệt: in "<ip> <het_han> <duyet_luc> <nguoi_duyet>"; thoát 1 khi thiếu tệp hoặc sai dạng
 doc_luot_tu_xa() {
@@ -49,12 +50,12 @@ PY
 # (duyệt lại để đổi hạn ghi đè lượt đó).
 kiem_ip_tu_xa() {
   local ip="$1" ten="$2" o k f ten_k ip_k
-  [[ "${ip}" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || die "IP ${ip} không phải IPv4 đơn — xem bảng điều khiển Tailscale"
+  [[ "${ip}" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || die "IP ${ip} không phải IPv4 đơn — xem bảng điều khiển NetBird"
   IFS=. read -r -a o <<<"${ip}"
   (( o[0] == 100 && o[1] >= 64 && o[1] <= 127 && o[2] <= 255 && o[3] <= 255 )) \
-    || die "IP ${ip} nằm ngoài dải Tailscale 100.64.0.0/10"
+    || die "IP ${ip} nằm ngoài dải NetBird 100.64.0.0/10"
   [[ "${ip}" != "$(box_ip_tu_xa)" ]] || die "IP ${ip} là địa chỉ của chính Box — phải là địa chỉ của máy trạm"
-  for k in "${TAILSCALE_KY_THUAT[@]}"; do
+  for k in "${VPN_KY_THUAT[@]}"; do
     if [[ "${k}" == "${ip}" ]] || { [[ "${k}" == */* ]] && ip_trong_dai "${ip}" "${k}"; }; then
       die "IP ${ip} thuộc địa chỉ/dải máy kỹ thuật (${k}) — máy công tác phải dùng địa chỉ riêng"
     fi
@@ -69,42 +70,14 @@ kiem_ip_tu_xa() {
   done
 }
 
-# Thiết bị trong tailnet có địa chỉ $1 → in "hệ-điều-hành lần-thấy-cuối"; in rỗng khi không thấy
-thong_tin_thiet_bi() {
-  tailscale status --json 2>/dev/null | python3 -I -c '
-import json, sys
-ip = sys.argv[1]
-try:
-    d = json.load(sys.stdin)
-except ValueError:
-    sys.exit()
-for p in (d.get("Peer") or {}).values():
-    if ip in (p.get("TailscaleIPs") or []):
-        ls = p.get("LastSeen") or "?"
-        print(p.get("OS", "?"), "đang trực tuyến" if p.get("Online") or ls.startswith("0001-") else "thấy lần cuối " + ls)
-        break' "$1" || true
-}
+# Thiết bị trong mạng NetBird có địa chỉ $1 → in trạng thái ("đang trực tuyến" | "thấy lần cuối …"); in rỗng khi không thấy
+thong_tin_thiet_bi() { netbird_doc thiet-bi "$1" || true; }
 
-# Đúng MỘT thiết bị trong tailnet có HostName bằng $1 → in "<ip> <hệ-điều-hành> <lần-thấy-cuối>"; thoát 1 khi 0 hoặc nhiều hơn
-tim_ip_tu_xa() {
-  tailscale status --json 2>/dev/null | python3 -I -c '
-import json, sys
-ten = sys.argv[1]
-try:
-    d = json.load(sys.stdin)
-except ValueError:
-    sys.exit(1)
-khop = [p for p in (d.get("Peer") or {}).values() if p.get("HostName") == ten]
-if len(khop) != 1:
-    sys.exit(1)
-p = khop[0]
-v4 = next((i for i in p.get("TailscaleIPs") or [] if i.count(".") == 3), "")
-ls = p.get("LastSeen") or "?"
-print(v4, p.get("OS", "?"), "đang trực tuyến" if p.get("Online") or ls.startswith("0001-") else "thấy lần cuối " + ls)' "$1"
-}
+# Đúng MỘT thiết bị trong mạng NetBird có tên ngắn $1 → in "<ip> <trạng thái>"; thoát 1 khi 0 hoặc nhiều hơn
+tim_ip_tu_xa() { netbird_doc tim "$1"; }
 
 cmd_duyet_tu_xa() {
-  local ten="${1:-}" ip="" ngay="" dong_y=0 a kq box_ts het luc os_ts="" tra_loi ip_cu=""
+  local ten="${1:-}" ip="" ngay="${TU_XA_NGAY_MAC_DINH}" dong_y=0 a kq box_ts het luc tt_may="" tra_loi ip_cu=""
   shift || true
   while [[ $# -gt 0 ]]; do
     a="$1"; shift
@@ -112,31 +85,29 @@ cmd_duyet_tu_xa() {
       --ip) [[ $# -gt 0 ]] || die "Thiếu giá trị --ip"; ip="$1"; shift ;;
       --ngay) [[ $# -gt 0 ]] || die "Thiếu giá trị --ngay"; ngay="$1"; shift ;;
       --dong-y) dong_y=1 ;;
-      *) die "Cách dùng: sudo onebee-box duyet-tu-xa <tên-máy> [--ip <IPv4>] [--ngay 1-365] [--dong-y]" ;;
+      *) die "Cách dùng: sudo onebee-box duyet-tu-xa <tên-máy> [--ip <IPv4>] [--ngay 0-365] [--dong-y]" ;;
     esac
   done
   [[ "${ten}" =~ ^[a-z0-9][a-z0-9-]{0,31}$ ]] \
-    || die "Cách dùng: sudo onebee-box duyet-tu-xa <tên-máy> [--ip <IPv4>] [--ngay 1-365] [--dong-y] (tên máy: chữ thường, số, gạch)"
+    || die "Cách dùng: sudo onebee-box duyet-tu-xa <tên-máy> [--ip <IPv4>] [--ngay 0-365] [--dong-y] (tên máy: chữ thường, số, gạch)"
   la_may_da_cap "${ten}" || die "Máy ${ten} chưa được cấp — cấp trước: sudo onebee-box them-may ${ten}"
   https_bat || die "HTTPS chưa bật trên Box — duyệt máy công tác cần HTTPS (onebee_box_https: true rồi chạy lại bộ cài)"
   box_ts="$(box_ip_tu_xa)"
-  [[ -n "${box_ts}" ]] || die "Box chưa nối Tailscale (không có địa chỉ 100.x) — nối tailnet của đơn vị rồi thử lại"
-  if [[ -n "${ngay}" ]]; then
-    [[ "${ngay}" =~ ^[1-9][0-9]*$ && "${ngay}" -le 365 ]] || die "--ngay phải là số từ 1 đến 365"
-  fi
+  [[ -n "${box_ts}" ]] || die "Box chưa nối NetBird (không có địa chỉ 100.x) — nối Box vào mạng NetBird của đơn vị rồi thử lại"
+  [[ "${ngay}" =~ ^(0|[1-9][0-9]*)$ && "${ngay}" -le 365 ]] || die "--ngay phải là số từ 0 đến 365 (0 = không hạn)"
   if [[ -z "${ip}" ]]; then
     kq="$(tim_ip_tu_xa "${ten}")" \
-      || die "Không tìm thấy đúng MỘT thiết bị tên ${ten} trong tailnet — tìm địa chỉ trên bảng điều khiển Tailscale rồi chạy: sudo onebee-box duyet-tu-xa ${ten} --ip <IPv4>"
-    read -r ip os_ts <<<"${kq}"
+      || die "Không tìm thấy đúng MỘT thiết bị tên ${ten} trong mạng NetBird — tìm địa chỉ trên bảng điều khiển NetBird rồi chạy: sudo onebee-box duyet-tu-xa ${ten} --ip <IPv4>"
+    read -r ip tt_may <<<"${kq}"
   else
-    os_ts="$(thong_tin_thiet_bi "${ip}")"
+    tt_may="$(thong_tin_thiet_bi "${ip}")"
   fi
   kiem_ip_tu_xa "${ip}" "${ten}"
   luc="$(date +%s)"
   het=0
-  [[ -z "${ngay}" ]] || het=$(( luc + ngay * 86400 ))
+  (( ngay == 0 )) || het=$(( luc + ngay * 86400 ))
   echo "Sắp duyệt:"
-  echo "  Máy ${ten} — IP Tailscale ${ip}$([[ -n "${os_ts}" ]] && printf ' (%s)' "${os_ts}")"
+  echo "  Máy ${ten} — IP NetBird ${ip}$([[ -n "${tt_may}" ]] && printf ' (%s)' "${tt_may}")"
   if [[ ${het} -eq 0 ]]; then
     echo "  Hạn: không hạn (nhớ thu hồi khi máy về: sudo onebee-box thu-hoi-tu-xa ${ten})"
   else
@@ -159,7 +130,7 @@ EOF
   tu_xa_ap_dung >/dev/null
   [[ -z "${ip_cu}" || "${ip_cu}" == "${ip}" ]] || cat_ket_noi_tu_xa "${ip_cu}"
   logger -t onebee-tu-xa "duyệt máy công tác ${ten} (${ip}), hạn $([[ ${het} -eq 0 ]] && echo "không hạn" || echo "${ngay} ngày")" || true
-  echo "Đã duyệt máy ${ten} (${ip}) qua Tailscale — cổng 443, 445, 8000."
+  echo "Đã duyệt máy ${ten} (${ip}) qua NetBird — cổng 443, 445, 8000."
   if ! "$0" dong-bo-may "${ten}" >/dev/null 2>&1; then
     echo "Máy ${ten} chưa nhận được cấu hình (không SSH được — máy đang ở ngoài LAN?). Trên máy trạm chạy:"
     echo "  sudo onebee-cong-tac bat --box-tu-xa ${box_ts}"
@@ -190,7 +161,7 @@ thu_hoi_tu_xa_thuc() {
   cat_ket_noi_tu_xa "${ip}"
   logger -t onebee-tu-xa "thu hồi máy công tác ${ten} (${ip})" || true
   echo "Đã thu hồi quyền từ xa của ${ten} (${ip}): tường lửa đóng lại, kết nối đang mở bị cắt."
-  echo "Còn lại: xoá thiết bị khỏi tailnet trên bảng điều khiển Tailscale; khi máy về LAN: sudo onebee-box dong-bo-may ${ten}"
+  echo "Còn lại: xóa thiết bị khỏi bảng điều khiển NetBird; khi máy về LAN: sudo onebee-box dong-bo-may ${ten}"
 }
 
 cmd_thu_hoi_tu_xa() {
@@ -234,7 +205,7 @@ tu_xa_ap_dung() {
     doi=1
   fi
   { printf 'hosts allow = %s' "${SAMBA_HOSTS_ALLOW}"
-    for ip_k in "${TAILSCALE_KY_THUAT[@]}"; do printf ' %s' "${ip_k}"; done
+    for ip_k in "${VPN_KY_THUAT[@]}"; do printf ' %s' "${ip_k}"; done
     [[ -z "${ds_samba}" ]] || printf '%s' "${ds_samba}"
     printf '\n'
   } >"${tmp}"

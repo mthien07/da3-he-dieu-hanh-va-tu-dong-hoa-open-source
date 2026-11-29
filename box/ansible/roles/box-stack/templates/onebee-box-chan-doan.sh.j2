@@ -43,6 +43,12 @@ lon_hon() { awk -v a="$1" -v b="$2" 'BEGIN {exit !(a + 0 > b + 0)}'; }
 # Thời gian trả lời trung bình (ms) khi ping $1 ($2 gói, mặc định 3); rỗng khi không trả lời
 thoi_gian_ping() { timeout 15 ping -c "${2:-3}" -W 2 -q "$1" 2>/dev/null | awk -F/ '/^(rtt|round-trip)/ {print $5}' || true; }
 
+# NetBird SSH đang nhận kết nối trên Box? Hỏi trạng thái NetBird trước, không rõ thì xem cổng 22022 có đang lắng nghe không
+netbird_ssh_bat() {
+  netbird_doc ssh && return 0
+  ss -ltn 2>/dev/null | awk '$4 ~ /:22022$/ {tim = 1} END {exit !tim}'
+}
+
 kiem_mang() {
   local gw ms dns
   gw="$(ip -4 route show default 2>/dev/null | awk '{print $3; exit}')" || true
@@ -69,16 +75,21 @@ kiem_mang() {
     ghi_kq mang internet canh_bao "Internet" "Không ping được 1.1.1.1 và 8.8.8.8" \
       "Box vẫn phục vụ trong LAN, nhưng không cập nhật, không gửi được email và kỹ thuật không hỗ trợ từ xa được: kiểm tra modem/đường truyền nhà mạng"
   fi
-  local ts_duoc_cai=0 ts_da_noi=0
-  if ! command -v tailscale >/dev/null; then
-    ghi_kq mang tailscale ok "Tailscale (hỗ trợ từ xa)" "Không dùng (chưa cài Tailscale)"
-  elif timeout 10 tailscale status >/dev/null 2>&1; then
-    ghi_kq mang tailscale ok "Tailscale (hỗ trợ từ xa)" "Đã nối — kỹ thuật vào hỗ trợ từ xa được"
-    ts_da_noi=1
+  local nb_chua_noi=0
+  if ! command -v netbird >/dev/null; then
+    ghi_kq mang netbird ok "NetBird (hỗ trợ từ xa)" "Không dùng (chưa cài NetBird)"
+  elif netbird_doc ket-noi; then
+    ghi_kq mang netbird ok "NetBird (hỗ trợ từ xa)" "Đã nối — kỹ thuật vào hỗ trợ từ xa được"
   else
-    ghi_kq mang tailscale canh_bao "Tailscale (hỗ trợ từ xa)" "Đã cài nhưng chưa nối — kỹ thuật không vào hỗ trợ từ xa được" \
-      "sudo systemctl restart tailscaled && sudo tailscale up"
-    ts_duoc_cai=1
+    ghi_kq mang netbird canh_bao "NetBird (hỗ trợ từ xa)" "Đã cài nhưng chưa nối — kỹ thuật không vào hỗ trợ từ xa được" \
+      "sudo systemctl restart netbird && sudo netbird up"
+    nb_chua_noi=1
+  fi
+  # Tailscale của bản cũ còn trên Box: không gỡ tự động (kỹ thuật có thể đang SSH qua nó) — gỡ bằng lệnh riêng
+  if command -v tailscale >/dev/null || command -v tailscaled >/dev/null; then
+    ghi_kq mang tailscale_cu canh_bao "Tailscale cũ còn trên Box" \
+      "Box đã chuyển sang NetBird nhưng vẫn còn Tailscale — không cần nữa, và tường lửa OneBee không còn lọc riêng đường vào qua nó" \
+      "Nối lại bằng LAN hoặc NetBird rồi gỡ: sudo onebee-box don-tailscale"
   fi
   # ---- Lượt duyệt máy đi công tác (ADR 0008, chi tiết ở tu-xa.sh) ----
   local f_l ten_l kq_l ip_l het_l luc_l nguoi_l dem_tu=0 sap_het=""
@@ -104,15 +115,15 @@ kiem_mang() {
   if (( dem_tu > 0 )); then
     ghi_kq mang tu_xa ok "Máy công tác đang được duyệt" \
       "${dem_tu} máy$([[ -n "${sap_het}" ]] && echo " — sắp hết hạn trong 24 giờ: ${sap_het}")"
-    if (( ts_duoc_cai == 1 )); then
-      ghi_kq mang tu_xa_tailscale canh_bao "Tailscale chưa nối" \
-        "Còn ${dem_tu} lượt duyệt từ xa nhưng Box chưa nối Tailscale — máy công tác không vào được Box" \
-        "sudo systemctl restart tailscaled && sudo tailscale up"
+    if (( nb_chua_noi == 1 )); then
+      ghi_kq mang tu_xa_netbird canh_bao "NetBird chưa nối" \
+        "Còn ${dem_tu} lượt duyệt từ xa nhưng Box chưa nối NetBird — máy công tác không vào được Box" \
+        "sudo systemctl restart netbird && sudo netbird up"
     fi
-    if command -v tailscale >/dev/null && timeout 10 tailscale debug prefs 2>/dev/null | grep -q '"RunSSH": *true'; then
-      ghi_kq mang tu_xa_ssh canh_bao "Tailscale SSH đang bật" \
-        "Máy công tác SSH vào được Box đi vòng tường lửa (tailscaled nhận cổng 22 trước iptables)" \
-        "Tắt trên Box: sudo tailscale set --ssh=false (ACL mẫu trong docs/huong-dan/may-tram-di-cong-tac.md không có mục ssh)"
+    if netbird_ssh_bat; then
+      ghi_kq mang tu_xa_ssh canh_bao "NetBird SSH đang bật" \
+        "Box đang nhận SSH của NetBird (cổng 22022) trong khi còn máy công tác — tường lửa chặn cổng này với máy công tác, nhưng không nên để mở" \
+        "Tắt trên Box: sudo netbird down && sudo netbird up --allow-server-ssh=false"
     fi
   fi
 }

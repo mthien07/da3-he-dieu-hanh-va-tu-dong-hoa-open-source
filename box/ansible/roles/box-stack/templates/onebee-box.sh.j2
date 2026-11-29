@@ -9,10 +9,11 @@
 #   onebee-box cap-nhat-may <ten-may>|--tat-ca   Cập nhật phần mềm máy trạm từ Box (qua SSH; máy phải chứng minh được là máy đã cấp)
 #   onebee-box dong-bo-may <ten-may>|--tat-ca    Đẩy lại cấu hình (may-tram.env) từ Box xuống máy trạm (qua SSH, như trên)
 #   onebee-box thu-hoi-may <ten-may> [--dong-y]  Thu hồi máy trạm (khóa Trợ lý AI, kho sao lưu HTTP, ghim SSH, chỗ báo tình trạng)
-#   onebee-box duyet-tu-xa <ten-may> [--ip <IPv4>] [--ngay 1-365] [--dong-y]  Cho máy đi công tác vào Box qua Tailscale (cổng 443, 445, 8000)
+#   onebee-box duyet-tu-xa <ten-may> [--ip <IPv4>] [--ngay 0-365] [--dong-y]  Cho máy đi công tác vào Box qua NetBird (cổng 443, 445, 8000); mặc định 14 ngày, --ngay 0 = không hạn
 #   onebee-box thu-hoi-tu-xa <ten-may>  Thu hồi quyền từ xa của máy công tác (cắt cả kết nối đang mở)
 #   onebee-box tu-xa                    Bảng các lượt duyệt máy công tác đang có
 #   onebee-box tu-xa-ap-dung            Áp dụng danh sách vào tường lửa + Samba, thu hồi lượt hết hạn (bộ hẹn giờ gọi)
+#   onebee-box don-tailscale            Gỡ sạch Tailscale cũ khỏi Box (từ chối khi phiên hiện tại đang đi qua Tailscale); chạy lại không lỗi
 #   onebee-box ghim-lai-may <ten-may>            Máy cài lại hệ điều hành: bỏ khóa SSH đã ghim để ghim lại
 #   onebee-box them-phong <mã> "<tên>" [gói…]   Tạo hoặc sửa phòng ban: thư mục riêng + chia sẻ Samba [pb-<mã>] chỉ máy của phòng vào được, phần mềm riêng
 #   onebee-box xoa-phong <mã>        Xóa phòng (từ chối khi còn máy); giữ dữ liệu ở thư mục .da-xoa-<mã>-<thời điểm>
@@ -678,6 +679,37 @@ cmd_bat_sso_lai() {
   echo "Đã bật lại đăng nhập một lần: /api/, /files/, /ai/ và trang giám sát lại đòi đăng nhập qua https://box.${BOX_MA_DON_VI}.onebee.internal/dangnhap/"
 }
 
+# Phiên đang chạy lệnh này có đi qua tailscale0 không (gỡ Tailscale lúc đó là tự cắt phiên của chính mình).
+# Nguồn phiên lấy từ SSH_CONNECTION; sudo thường xoá biến này nên dự phòng bằng "who -m" (địa chỉ trong ngoặc cuối dòng).
+phien_qua_tailscale() {
+  local nguon="${SSH_CONNECTION:-}" dich dev
+  dich="$(awk '{print $3}' <<<"${nguon}")"
+  nguon="${nguon%% *}"
+  [[ -n "${nguon}" ]] || nguon="$(who -m 2>/dev/null | sed -n 's/.*(\([0-9.]*\))[[:space:]]*$/\1/p')"
+  [[ -n "${nguon}" ]] || return 1
+  dev="$(ip route get "${nguon}" 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i + 1); exit}}')"
+  [[ "${dev}" != tailscale0 ]] || return 0
+  # Đường vào là địa chỉ của Box trên tailscale0 (nguồn có thể đi vòng nhưng phiên vẫn đi qua Tailscale)
+  [[ -n "${dich}" ]] || return 1
+  ip -4 -o addr show dev tailscale0 2>/dev/null | awk -v d="${dich}" '{split($4, a, "/"); if (a[1] == d) tim = 1} END {exit !tim}'
+}
+
+# Gỡ sạch Tailscale của bản cũ: đăng xuất tailnet, dừng và tắt tailscaled, gỡ gói + kho APT + khóa kho, dựng lại tường lửa (gỡ chuỗi cũ).
+# Không bao giờ chạy tự động trong bộ cài (kỹ thuật có thể đang SSH qua Tailscale để nâng cấp Box). Chạy lại lần hai không lỗi.
+cmd_don_tailscale() {
+  phien_qua_tailscale && die "Phiên hiện tại đang đi qua tailscale0 — gỡ Tailscale sẽ cắt phiên này. Nối lại bằng LAN hoặc NetBird rồi chạy lại: sudo onebee-box don-tailscale"
+  if command -v tailscale >/dev/null; then timeout 30 tailscale logout >/dev/null 2>&1 || true; fi
+  systemctl disable --now tailscaled >/dev/null 2>&1 || true
+  if [[ "$(dpkg-query -W -f='${Status}' tailscale 2>/dev/null)" == *"install ok installed"* ]]; then
+    DEBIAN_FRONTEND=noninteractive apt-get purge -y tailscale >/dev/null || die "Không gỡ được gói tailscale — chạy tay: sudo apt-get purge tailscale"
+  fi
+  rm -f /etc/apt/sources.list.d/tailscale.list /usr/share/keyrings/tailscale-archive-keyring.gpg
+  if systemctl is-active --quiet onebee-tuong-lua.service 2>/dev/null; then
+    /usr/local/sbin/onebee-tuong-lua bat >/dev/null || warn "Không dựng lại được tường lửa — chạy tay: sudo onebee-tuong-lua bat"
+  fi
+  echo "Đã gỡ Tailscale khỏi Box (đăng xuất, tắt dịch vụ, gỡ gói và kho APT, dọn chuỗi tường lửa cũ)."
+}
+
 # Không cho 2 lệnh sao lưu / xoay khóa chạy chồng nhau (lịch tự động + chạy tay)
 lay_khoa_thu() { exec 9>/run/onebee-box.lock; flock -n 9; }
 lay_khoa() { lay_khoa_thu || die "Đang có lệnh sao lưu / xoay khóa khác chạy — thử lại sau"; }
@@ -706,6 +738,7 @@ case "${1:-}" in
   thu-hoi-tu-xa) shift; cmd_thu_hoi_tu_xa "$@" ;;
   tu-xa) shift; cmd_tu_xa "$@" ;;
   tu-xa-ap-dung) tu_xa_ap_dung ;;
+  don-tailscale) cmd_don_tailscale ;;
   ghim-lai-may) shift; cmd_ghim_lai_may "$@" ;;
   them-phong) shift; cmd_them_phong "$@" ;;
   xoa-phong) shift; cmd_xoa_phong "$@" ;;

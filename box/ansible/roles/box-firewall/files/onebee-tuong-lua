@@ -6,20 +6,22 @@
 # Docker mở cổng bằng iptables riêng, đi vòng qua ufw → chặn ở chuỗi DOCKER-USER (gói đi tới container)
 # và INPUT (dịch vụ trên Box). Chỉ xét kết nối MỚI từ bên ngoài; Box gọi ra ngoài, trả lời, gọi nội bộ không bị ảnh hưởng.
 # Phạm vi (rà soát bảo mật F5): MỌI cổng mạng trừ lo, docker*, br-* (mạng Docker). Qua cổng mạng chính chỉ mạng LAN cho phép;
-# qua tailscale0 chỉ các địa chỉ trong TAILSCALE_CHO_PHEP (máy kỹ thuật); cổng mạng khác (card phụ, wg0, tun0…) bị chặn hết.
-# Tailscale: tailscaled chèn -j ts-input / ts-forward vào ĐẦU INPUT/FORWARD mỗi lần khởi động và ts-input ACCEPT mọi gói từ tailscale0
-# (util/linuxfw, bản 1.104) → lọc ở filter thì thứ tự khởi động quyết định. Nên kết nối MỚI từ tailscale0 bị lọc ở mangle/PREROUTING
-# (chạy trước mọi chuỗi filter; tailscaled chỉ thêm ở đó quy tắc CONNMARK không chặn/không nhận gói) — đúng bất kể ai khởi động trước.
+# qua wt0 (NetBird) chỉ các địa chỉ trong VPN_CHO_PHEP (máy kỹ thuật) và máy công tác đã duyệt (đúng cổng khai báo);
+# cổng mạng khác (card phụ, wg0, tun0…) bị chặn hết.
+# NetBird tự quản lý bộ lọc của nó và có thể chèn quy tắc nhận gói từ wt0 vào đầu chuỗi filter → lọc ở filter thì thứ tự khởi động
+# quyết định. Nên kết nối MỚI từ wt0 bị lọc ở mangle/PREROUTING (chạy trước mọi chuỗi filter) — đúng bất kể ai khởi động trước.
+# Mọi cổng không khai báo (kể cả NetBird SSH 22022) bị DROP ở đó với máy công tác và thiết bị chưa duyệt. Chưa thử trên máy thật.
+# Bản cũ dùng Tailscale: chuỗi mangle ONEBEE-TAILSCALE (và bản tạm -MOI) được gỡ mỗi lần bat/tat.
 # IPv6: SSH/Samba ngoài mạng nội bộ bị REJECT (không DROP) để Windows lùi về IPv4 ngay, không treo chờ hết giờ.
 # Cách dùng: onebee-tuong-lua [bat|tat|xem|kiem-mang]   (bat: dựng lại toàn bộ, chạy nhiều lần không sao, không có lúc nào hở — xem doi_bo)
 set -euo pipefail
 
 CONF="${ONEBEE_TUONG_LUA_CONF:-/etc/onebee-box/tuong-lua.conf}"
 LAN_CHO_PHEP=""              # để trống: tự lấy mạng của cổng mạng chính
-TAILSCALE_CHO_PHEP=""        # địa chỉ/dải được vào qua tailscale0 (cách nhau dấu phẩy); để trống: chặn hết kết nối qua Tailscale
+VPN_CHO_PHEP=""              # địa chỉ/dải được vào qua wt0 (cách nhau dấu phẩy); để trống: chặn hết kết nối mới qua NetBird
 CONG_TREN_BOX="22,139,445"   # TCP: SSH, Samba
 CONG_UDP_TREN_BOX="137,138"  # UDP: Samba tìm máy trong mạng (NetBIOS)
-CONG_TU_XA="443,445,8000"    # TCP: cổng máy công tác qua tailscale0 được dùng (số cổng TRƯỚC DNAT)
+CONG_TU_XA="443,445,8000"    # TCP: cổng máy công tác qua wt0 được dùng (số cổng TRƯỚC DNAT)
 TU_XA_CHO_PHEP=""            # IP của máy công tác đã duyệt (cách nhau dấu phẩy) — trạng thái vận hành, nạp từ tuong-lua-tu-xa.conf
 # shellcheck source=/dev/null
 [[ -f "${CONF}" ]] && . "${CONF}"
@@ -30,7 +32,8 @@ CONF_TU_XA="${ONEBEE_TU_XA_CONF:-/etc/onebee-box/tuong-lua-tu-xa.conf}"
 
 C_DOCKER=ONEBEE-LAN-DOCKER
 C_BOX=ONEBEE-LAN-BOX
-C_TS=ONEBEE-TAILSCALE   # bảng mangle
+C_VPN=ONEBEE-VPN        # bảng mangle
+C_TAILSCALE_CU=ONEBEE-TAILSCALE   # chuỗi mangle của bản dùng Tailscale — chỉ còn để gỡ
 
 cong_mang() { ip -4 route show default | awk '{print $5; exit}'; }
 
@@ -57,8 +60,16 @@ go_filter() {
   go_chuoi "$1" filter "${C_BOX}$2"
 }
 go_mangle() {
-  go_buoc_nhay "$1" mangle PREROUTING "${C_TS}$2"
-  go_chuoi "$1" mangle "${C_TS}$2"
+  go_buoc_nhay "$1" mangle PREROUTING "${C_VPN}$2"
+  go_chuoi "$1" mangle "${C_VPN}$2"
+}
+# Gỡ chuỗi mangle của bản dùng Tailscale (bộ chính và bộ tạm) — chạy được trên máy chưa từng có chúng
+go_mangle_tailscale_cu() {
+  local h
+  for h in "" "${HAU_TAM}"; do
+    go_buoc_nhay "$1" mangle PREROUTING "${C_TAILSCALE_CU}${h}"
+    go_chuoi "$1" mangle "${C_TAILSCALE_CU}${h}"
+  done
 }
 
 # Họ địa chỉ có dùng được không (máy tắt IPv6 thì ip6tables -S lỗi)
@@ -70,14 +81,15 @@ tat() {
   for ipt in iptables ip6tables; do
     co_ho "${ipt}" || continue
     for h in "" "${HAU_TAM}"; do go_filter "${ipt}" "${h}"; go_mangle "${ipt}" "${h}"; done
+    go_mangle_tailscale_cu "${ipt}"
   done
 }
 
 # Dựng bộ chuỗi filter hậu tố $2 và chèn bước nhảy tới nó lên ĐẦU DOCKER-USER/INPUT.
 # $1 = iptables|ip6tables, $3 = cổng mạng chính, $4 = mạng LAN cho phép (cách nhau dấu phẩy),
-# $5 = địa chỉ cho phép qua Tailscale (cùng họ địa chỉ), $6 = IP máy công tác (IPv4, chỉ dùng khi $1 = iptables)
+# $5 = địa chỉ cho phép qua wt0 (cùng họ địa chỉ), $6 = IP máy công tác (IPv4, chỉ dùng khi $1 = iptables)
 dung_filter() {
-  local ipt="$1" h="$2" ifc="$3" mang="$4" ts="$5" tu="${6:-}" c net ip cong
+  local ipt="$1" h="$2" ifc="$3" mang="$4" vpn="$5" tu="${6:-}" c net ip cong
   for c in "${C_DOCKER}${h}" "${C_BOX}${h}"; do
     "${ipt}" -N "${c}"
     # Giao diện nội bộ: loopback và mạng Docker (container gọi ra ngoài/gọi nhau) không bị lọc
@@ -85,17 +97,17 @@ dung_filter() {
     "${ipt}" -A "${c}" -i 'docker+' -j RETURN
     "${ipt}" -A "${c}" -i 'br-+' -j RETURN
     for net in ${mang//,/ }; do "${ipt}" -A "${c}" -i "${ifc}" -s "${net}" -j RETURN; done
-    for net in ${ts//,/ }; do "${ipt}" -A "${c}" -i tailscale0 -s "${net}" -j RETURN; done
+    for net in ${vpn//,/ }; do "${ipt}" -A "${c}" -i wt0 -s "${net}" -j RETURN; done
     # Máy công tác (chỉ IPv4): đúng cổng khai báo, đặt SAU dòng máy kỹ thuật để IP nằm trong cả hai danh sách thì quyền máy kỹ thuật thắng
     if [[ "${ipt}" == iptables && -n "${tu}" ]]; then
       for ip in ${tu//,/ }; do
         if [[ "${c}" == "${C_DOCKER}${h}" ]]; then
           # Sau DNAT cổng đích đã đổi: khớp theo cổng gốc (giả định U2 — trượt thì thay vòng lặp này bằng một dòng "-p tcp -j RETURN")
           for cong in ${CONG_TU_XA//,/ }; do
-            "${ipt}" -A "${c}" -i tailscale0 -s "${ip}" -p tcp -m conntrack --ctorigdstport "${cong}" -j RETURN
+            "${ipt}" -A "${c}" -i wt0 -s "${ip}" -p tcp -m conntrack --ctorigdstport "${cong}" -j RETURN
           done
         else
-          "${ipt}" -A "${c}" -i tailscale0 -s "${ip}" -p tcp -m multiport --dports "${CONG_TU_XA}" -j RETURN
+          "${ipt}" -A "${c}" -i wt0 -s "${ip}" -p tcp -m multiport --dports "${CONG_TU_XA}" -j RETURN
         fi
       done
     fi
@@ -113,20 +125,20 @@ dung_filter() {
   "${ipt}" -I INPUT 1 -p udp -m multiport --dports "${CONG_UDP_TREN_BOX}" -m conntrack --ctstate NEW -j "${C_BOX}${h}"
 }
 
-# Dựng chuỗi mangle hậu tố $2 và chèn bước nhảy lên đầu PREROUTING. $3 = địa chỉ Tailscale máy kỹ thuật, $4 = IP máy công tác.
-# Kết nối mới qua tailscale0: chỉ địa chỉ khai báo (máy kỹ thuật), mọi cổng — chặn trước cả ts-input/ts-forward của tailscaled
+# Dựng chuỗi mangle hậu tố $2 và chèn bước nhảy lên đầu PREROUTING. $3 = địa chỉ NetBird máy kỹ thuật, $4 = IP máy công tác.
+# Kết nối mới qua wt0: chỉ địa chỉ khai báo (máy kỹ thuật, mọi cổng) và máy công tác (đúng cổng) — chặn trước cả bộ lọc của NetBird
 dung_mangle() {
-  local ipt="$1" h="$2" ts="$3" tu="${4:-}" net ip
-  "${ipt}" -t mangle -N "${C_TS}${h}"
-  for net in ${ts//,/ }; do "${ipt}" -t mangle -A "${C_TS}${h}" -s "${net}" -j RETURN; done
+  local ipt="$1" h="$2" vpn="$3" tu="${4:-}" net ip
+  "${ipt}" -t mangle -N "${C_VPN}${h}"
+  for net in ${vpn//,/ }; do "${ipt}" -t mangle -A "${C_VPN}${h}" -s "${net}" -j RETURN; done
   # Máy công tác: lớp quyết định, cổng còn là cổng trước DNAT (đặt sau dòng máy kỹ thuật, trước DROP cuối)
   if [[ "${ipt}" == iptables && -n "${tu}" ]]; then
     for ip in ${tu//,/ }; do
-      "${ipt}" -t mangle -A "${C_TS}${h}" -s "${ip}" -p tcp -m multiport --dports "${CONG_TU_XA}" -j RETURN
+      "${ipt}" -t mangle -A "${C_VPN}${h}" -s "${ip}" -p tcp -m multiport --dports "${CONG_TU_XA}" -j RETURN
     done
   fi
-  "${ipt}" -t mangle -A "${C_TS}${h}" -j DROP
-  "${ipt}" -t mangle -I PREROUTING 1 -i tailscale0 -m conntrack --ctstate NEW -j "${C_TS}${h}"
+  "${ipt}" -t mangle -A "${C_VPN}${h}" -j DROP
+  "${ipt}" -t mangle -I PREROUTING 1 -i wt0 -m conntrack --ctstate NEW -j "${C_VPN}${h}"
 }
 
 # Thay bộ chuỗi đang chạy bằng bộ mới mà không lúc nào thiếu lọc ($1 = filter|mangle, $2 = iptables|ip6tables, còn lại = tham số dựng):
@@ -177,18 +189,23 @@ xac_dinh_mang() {
 }
 
 bat() {
-  local ifc mang mang6 tu_xa
+  local ifc mang mang6 tu_xa ipt
   xac_dinh_mang || exit 1
   ifc="${IFC}"; mang="${MANG}"
   tu_xa="$(loc_ip_tu_xa)"
   # IPv6: các cổng Docker chỉ mở IPv4 (docker-compose.yml) → chỉ cần giữ SSH/Samba trong mạng nội bộ (ngoài mạng nội bộ: REJECT)
   co_ho ip6tables && mang6="fe80::/10,fc00::/7"
   # filter (cả hai họ) dựng TRƯỚC mangle: mangle lỗi (set -e dừng ở đây) thì LAN vẫn được lọc, không mở toang
-  doi_bo filter iptables "${ifc}" "${mang}" "$(loc_ho 4 "${TAILSCALE_CHO_PHEP}")" "${tu_xa}"
-  [[ -z "${mang6:-}" ]] || doi_bo filter ip6tables "${ifc}" "${mang6}" "$(loc_ho 6 "${TAILSCALE_CHO_PHEP}")"
-  doi_bo mangle iptables "$(loc_ho 4 "${TAILSCALE_CHO_PHEP}")" "${tu_xa}"
-  [[ -z "${mang6:-}" ]] || doi_bo mangle ip6tables "$(loc_ho 6 "${TAILSCALE_CHO_PHEP}")"
-  echo "Tường lửa OneBee: mọi cổng mạng trừ lo/docker/br; ${ifc}: chỉ ${mang} (IPv6: ${mang6:-tắt}); tailscale0: ${TAILSCALE_CHO_PHEP:-chặn hết}; máy công tác: ${tu_xa:-không có}"
+  doi_bo filter iptables "${ifc}" "${mang}" "$(loc_ho 4 "${VPN_CHO_PHEP}")" "${tu_xa}"
+  [[ -z "${mang6:-}" ]] || doi_bo filter ip6tables "${ifc}" "${mang6}" "$(loc_ho 6 "${VPN_CHO_PHEP}")"
+  doi_bo mangle iptables "$(loc_ho 4 "${VPN_CHO_PHEP}")" "${tu_xa}"
+  [[ -z "${mang6:-}" ]] || doi_bo mangle ip6tables "$(loc_ho 6 "${VPN_CHO_PHEP}")"
+  # Bản cũ dùng Tailscale để lại chuỗi mangle ONEBEE-TAILSCALE: gỡ sau khi bộ mới đã dựng xong
+  for ipt in iptables ip6tables; do
+    co_ho "${ipt}" || continue
+    go_mangle_tailscale_cu "${ipt}"
+  done
+  echo "Tường lửa OneBee: mọi cổng mạng trừ lo/docker/br; ${ifc}: chỉ ${mang} (IPv6: ${mang6:-tắt}); wt0: ${VPN_CHO_PHEP:-chặn hết}; máy công tác: ${tu_xa:-không có}"
 }
 
 # Box đổi mạng khi đang chạy (đổi router, DHCP sang dải khác, chuyển VM sang mạng khác) mà không khởi động lại: quy tắc vẫn giữ
@@ -205,7 +222,7 @@ kiem_mang() {
   dang_ap="$(iptables -S "${C_BOX}" | awk '$NF == "RETURN" {
       i = ""; s = ""
       for (k = 3; k < NF; k++) { if ($k == "-i") i = $(k + 1); if ($k == "-s") s = $(k + 1) }
-      if (i != "" && i != "tailscale0" && s != "") { sub(/\/32$/, "", s); print i, s }
+      if (i != "" && i != "wt0" && s != "") { sub(/\/32$/, "", s); print i, s }
     }' | sort -u)"
   can_co="$(for net in ${MANG//,/ }; do echo "${IFC} ${net%/32}"; done | sort -u)"
   [[ "${dang_ap}" == "${can_co}" ]] && return 0
@@ -214,7 +231,7 @@ kiem_mang() {
 }
 
 xem() {
-  iptables -S "${C_DOCKER}" 2>/dev/null && iptables -S "${C_BOX}" && iptables -t mangle -S "${C_TS}" || echo "Tường lửa OneBee đang tắt"
+  iptables -S "${C_DOCKER}" 2>/dev/null && iptables -S "${C_BOX}" && iptables -t mangle -S "${C_VPN}" || echo "Tường lửa OneBee đang tắt"
 }
 
 # Một lần chạy tại một thời điểm: bộ hẹn giờ kiem-mang, tu-xa-ap-dung và bộ cài đều có thể gọi bat cùng lúc

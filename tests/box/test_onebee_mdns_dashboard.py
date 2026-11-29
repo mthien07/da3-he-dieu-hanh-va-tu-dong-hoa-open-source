@@ -338,7 +338,7 @@ class TrienKhai(unittest.TestCase):
 
     def test_dich_vu_tren_trang_chu_mo_bang_ip_box_trung_loi_tat_may_tram(self):
         # Trang chủ mở bằng onebee.local mà Trợ lý AI cũng theo tên đó thì là origin khác với biểu tượng máy trạm (HOI_URL theo IP)
-        # → người dùng phải đăng nhập lại. Mọi thẻ dịch vụ phải theo IP Box, chỉ giữ tên Tailscale của kỹ thuật.
+        # → người dùng phải đăng nhập lại. Mọi thẻ dịch vụ phải theo IP Box, chỉ giữ tên Box qua NetBird của kỹ thuật.
         js = ve("box-stack/templates/index.html.j2").split("<script>", 1)[1]
         self.assertIn('var hostDichVu = host === "box.anphu.onebee.internal" ? host : "192.168.1.10";', js)
         self.assertNotRegex(js, r'"//"\s*\+\s*host\s*\+')                # không còn dựng dịch vụ theo tên đang gõ

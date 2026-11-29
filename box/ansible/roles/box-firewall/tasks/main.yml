@@ -38,18 +38,32 @@
     path: /etc/systemd/system/docker.service.wants/onebee-tuong-lua.service
     state: absent
 
-- name: Kiểm tra Box có nối Tailscale không
-  ansible.builtin.stat:
-    path: /sys/class/net/tailscale0
-  register: onebee_tailscale_if
+# Bản cũ khai máy kỹ thuật ở onebee_box_tailscale_cho_phep: còn dùng được tới khi đổi tên biến
+# (gán lại để mọi role sau — samba, box-stack — đọc một biến duy nhất)
+- name: Đọc tương thích biến cũ onebee_box_tailscale_cho_phep
+  ansible.builtin.set_fact:
+    onebee_box_vpn_ky_thuat: "{{ onebee_box_tailscale_cho_phep }}"
+  when: (onebee_box_vpn_ky_thuat | length == 0) and (onebee_box_tailscale_cho_phep | length > 0)
 
-- name: Cảnh báo Tailscale chưa khai máy kỹ thuật được vào
+- name: Nhắc đổi tên biến máy kỹ thuật
   ansible.builtin.debug:
     msg: >-
-      CẢNH BÁO: Box đang nối Tailscale (tailscale0) nhưng onebee_box_tailscale_cho_phep còn trống —
-      mọi kết nối qua Tailscale tới Box bị tường lửa chặn.
-      Khai địa chỉ Tailscale của máy kỹ thuật (vd ["100.64.1.2"]) trong group_vars/all.yml rồi chạy lại bộ cài.
-  when: onebee_tailscale_if.stat.exists and onebee_box_tuong_lua_bat and (onebee_box_tailscale_cho_phep | length == 0)
+      CẢNH BÁO: onebee_box_tailscale_cho_phep là tên cũ (thời dùng Tailscale) và sẽ bị bỏ.
+      Đổi tên thành onebee_box_vpn_ky_thuat trong group_vars/all.yml, và thay địa chỉ Tailscale bằng địa chỉ NetBird của máy kỹ thuật.
+  when: onebee_box_tailscale_cho_phep | length > 0
+
+- name: Kiểm tra Box có nối NetBird không
+  ansible.builtin.stat:
+    path: /sys/class/net/wt0
+  register: onebee_netbird_if
+
+- name: Cảnh báo NetBird chưa khai máy kỹ thuật được vào
+  ansible.builtin.debug:
+    msg: >-
+      CẢNH BÁO: Box đang nối NetBird (wt0) nhưng onebee_box_vpn_ky_thuat còn trống —
+      mọi kết nối mới qua NetBird tới Box bị tường lửa chặn.
+      Khai địa chỉ NetBird của máy kỹ thuật (vd ["100.92.1.2"]) trong group_vars/all.yml rồi chạy lại bộ cài.
+  when: onebee_netbird_if.stat.exists and onebee_box_tuong_lua_bat and (onebee_box_vpn_ky_thuat | length == 0)
 
 - name: Bật tường lửa cùng máy (áp dụng lại khi cấu hình đổi)
   ansible.builtin.systemd_service:
