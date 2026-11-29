@@ -1,0 +1,241 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
+"""onebee-lay-lai-tep — nhân viên tự lấy lại tệp của CHÍNH MÌNH từ bản sao lưu trên OneBee Box (quản lý bởi OneBee OS).
+
+Trung tâm OneBee gọi qua pkexec (chính sách vn.onebee.lay-lai-tep: người đang ngồi tại máy, không cần mật khẩu quản trị).
+Người được phục vụ lấy từ PKEXEC_UID (pkexec đặt), KHÔNG BAO GIỜ từ tham số: chỉ đọc và lấy được tệp trong thư mục nhà của người đó.
+Kết quả in dạng JSON một dòng.
+
+  onebee-lay-lai-tep ban                        Các bản sao lưu của máy (mới nhất trước, tối đa 60)
+  onebee-lay-lai-tep tim <mã-bản> [chuỗi]       Tệp, thư mục của người dùng trong bản đó (lọc theo tên, tối đa 500)
+  onebee-lay-lai-tep lay <mã-bản> <đường-dẫn>…  Lấy lại (đường dẫn tương đối với thư mục nhà, tối đa 200) về
+                                                ~/Đã lấy lại/<ngày giờ bản sao lưu>/ — không ghi đè tệp đang có
+
+Chống tấn công liên kết mềm khi root ghi vào thư mục nhà: root chỉ khôi phục vào thư mục tạm 0700 của root, đổi chủ phần vừa khôi phục
+về người dùng, rồi CHÉP SANG thư mục nhà dưới danh tính của chính người dùng (setpriv) — nhân hệ điều hành chặn mọi đường ghi ra ngoài
+quyền của họ."""
+import datetime
+import json
+import os
+import pwd
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+# Các biến ONEBEE_* dưới đây chỉ để bài kiểm thay đường dẫn. Chạy thật qua pkexec thì môi trường bị pkexec thay bằng bộ tối thiểu an
+# toàn, người dùng không đặt được các biến này.
+CONF = os.environ.get("ONEBEE_LAY_LAI_CONF", "/etc/onebee/may-tram.env")
+GOC_NHA = os.environ.get("ONEBEE_LAY_LAI_GOC_NHA", "/home")
+TAM = os.environ.get("ONEBEE_LAY_LAI_TAM", "/var/tmp")
+CA = "/usr/local/share/ca-certificates/onebee-box-ca.crt"
+THU_MUC_LAY_LAI = "Đã lấy lại"
+BO_QUA = ("/.cache/", "/.local/share/Trash/")
+TOI_DA_BAN, TOI_DA_TIM, TOI_DA_LAY = 60, 500, 200
+RE_BAN = re.compile(r"[0-9a-f]{8,64}")
+
+
+class Loi(Exception):
+    pass
+
+
+def in_json(v):
+    print(json.dumps(v, ensure_ascii=False))
+
+
+def nguoi_dung():
+    """(uid, gid, thư mục nhà) của người gọi pkexec; từ chối tài khoản hệ thống và thư mục nhà ngoài /home."""
+    gia_tri = os.environ.get("PKEXEC_UID", "")
+    if not gia_tri.isdigit():
+        raise Loi("Công cụ này chỉ chạy từ Trung tâm OneBee.")
+    uid = int(gia_tri)
+    if uid < 1000:
+        raise Loi("Tài khoản hệ thống không dùng được chức năng này.")
+    try:
+        pw = pwd.getpwuid(uid)
+    except KeyError:
+        raise Loi("Không tìm thấy tài khoản của bạn trên máy.")
+    nha = os.path.normpath(pw.pw_dir)
+    if os.path.dirname(nha) != os.path.normpath(GOC_NHA) or not os.path.isdir(nha):
+        raise Loi("Thư mục của bạn không nằm trong /home — báo kỹ thuật OneBee.")
+    return uid, pw.pw_gid, nha
+
+
+def moi_truong_restic():
+    """Đọc RESTIC_REPOSITORY/RESTIC_PASSWORD như onebee-sao-luu: từng dòng KHÓA=giá trị, không chạy tệp như mã shell."""
+    env = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8",
+           "RESTIC_CACHE_DIR": "/var/cache/onebee-sao-luu"}
+    try:
+        with open(CONF, encoding="utf-8") as f:
+            for dong in f:
+                dong = dong.rstrip("\r\n")
+                if "=" not in dong:
+                    continue
+                k, v = dong.split("=", 1)
+                if k in ("RESTIC_REPOSITORY", "RESTIC_PASSWORD"):
+                    env[k] = v[1:-1] if len(v) >= 2 and v[0] == v[-1] == '"' else v
+    except OSError:
+        raise Loi("Máy chưa được nối sao lưu với OneBee Box — báo kỹ thuật OneBee.")
+    if not env.get("RESTIC_REPOSITORY") or not env.get("RESTIC_PASSWORD"):
+        raise Loi("Máy chưa được nối sao lưu với OneBee Box — báo kỹ thuật OneBee.")
+    if env["RESTIC_REPOSITORY"].startswith("rest:https://"):
+        env["RESTIC_CACERT"] = CA
+    return env
+
+
+def restic(env, *tham_so):
+    lenh = [os.environ.get("ONEBEE_RESTIC", "restic"), *tham_so]
+    try:
+        return subprocess.run(lenh, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=600)
+    except FileNotFoundError:
+        raise Loi("Máy chưa cài công cụ sao lưu — báo kỹ thuật OneBee.")
+    except subprocess.TimeoutExpired:
+        raise Loi("OneBee Box trả lời quá lâu — thử lại sau.")
+
+
+def loi_restic(r):
+    t = (r.stderr or "").lower()
+    if "no such host" in t or "connection refused" in t or "network is unreachable" in t or "timeout" in t or "dial tcp" in t:
+        return Loi("Máy chưa nối được OneBee Box — kiểm tra mạng, hoặc bấm Kiểm tra máy trong Trung tâm OneBee.")
+    return Loi("Chưa đọc được bản sao lưu trên OneBee Box — thử lại sau, nếu vẫn lỗi hãy bấm Báo cần hỗ trợ.")
+
+
+def thoi_gian(chuoi):
+    s = re.sub(r"(\.\d{6})\d+", r"\1", str(chuoi)).replace("Z", "+00:00")
+    return datetime.datetime.fromisoformat(s).astimezone()
+
+
+def cmd_ban(env):
+    r = restic(env, "snapshots", "--json", "--tag", "onebee-may-tram")
+    if r.returncode != 0:
+        raise loi_restic(r)
+    try:
+        ds = json.loads(r.stdout or "[]")
+    except ValueError:
+        raise Loi("OneBee Box trả danh sách bản sao lưu lạ — báo kỹ thuật OneBee.")
+    ban = []
+    for x in ds if isinstance(ds, list) else []:
+        if isinstance(x, dict) and RE_BAN.fullmatch(str(x.get("id", ""))):
+            try:
+                t = thoi_gian(x.get("time"))
+            except ValueError:
+                continue
+            ban.append({"ma": x["id"], "luc": int(t.timestamp()), "hien": t.strftime("%H:%M %d/%m/%Y")})
+    ban.sort(key=lambda b: -b["luc"])
+    in_json({"ban": ban[:TOI_DA_BAN]})
+
+
+def kiem_ban(ma):
+    if not RE_BAN.fullmatch(ma or ""):
+        raise Loi("Mã bản sao lưu sai dạng.")
+    return ma
+
+
+def cmd_tim(env, nha, ma, chuoi):
+    kiem_ban(ma)
+    chuoi = (chuoi or "").strip().lower()[:100]
+    r = restic(env, "ls", "--json", ma, nha)
+    if r.returncode != 0:
+        raise loi_restic(r)
+    ra, tien_to = [], nha + "/"
+    for dong in (r.stdout or "").splitlines():
+        try:
+            n = json.loads(dong)
+        except ValueError:
+            continue
+        duong = n.get("path") if isinstance(n, dict) else None
+        if not isinstance(duong, str) or not duong.startswith(tien_to) or n.get("type") not in ("file", "dir"):
+            continue
+        if any(b in duong + "/" for b in BO_QUA) or any(ord(c) < 32 for c in duong):
+            continue
+        tuong_doi = duong[len(tien_to):]
+        if chuoi and chuoi not in os.path.basename(tuong_doi).lower():
+            continue
+        ra.append({"duong": tuong_doi, "loai": n["type"], "co": int(n.get("size") or 0), "sua_luc": str(n.get("mtime", ""))[:19]})
+        if len(ra) >= TOI_DA_TIM:
+            break
+    in_json({"muc": ra, "het": len(ra) < TOI_DA_TIM})
+
+
+def kiem_duong(tuong_doi):
+    if (not isinstance(tuong_doi, str) or not tuong_doi or tuong_doi.startswith("/") or any(ord(c) < 32 for c in tuong_doi)
+            or os.path.normpath(tuong_doi) != tuong_doi or tuong_doi == "." or ".." in tuong_doi.split("/")):
+        raise Loi("Đường dẫn tệp không hợp lệ.")
+    return tuong_doi
+
+
+def chay_nhu(uid, gid, lenh):
+    """Chạy lệnh dưới danh tính người dùng (root mới cần; bài kiểm không chạy bằng root thì chạy thẳng)."""
+    if os.geteuid() == 0:
+        lenh = ["setpriv", f"--reuid={uid}", f"--regid={gid}", "--init-groups", "--reset-env", *lenh]
+    return subprocess.run(lenh, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=1800)
+
+
+def doi_chu(goc, uid, gid):
+    if os.geteuid() != 0:
+        return
+    os.lchown(goc, uid, gid)
+    for cha, dirs, files in os.walk(goc):
+        for x in dirs + files:
+            os.lchown(os.path.join(cha, x), uid, gid)
+
+
+def cmd_lay(env, uid, gid, nha, ma, cac_duong):
+    kiem_ban(ma)
+    if not cac_duong or len(cac_duong) > TOI_DA_LAY:
+        raise Loi(f"Chọn từ 1 đến {TOI_DA_LAY} mục để lấy lại.")
+    cac_duong = [kiem_duong(d) for d in cac_duong]
+    r = restic(env, "snapshots", "--json", ma)
+    try:
+        luc = thoi_gian(json.loads(r.stdout)[0]["time"]) if r.returncode == 0 else datetime.datetime.now().astimezone()
+    except (ValueError, IndexError, KeyError, TypeError):
+        luc = datetime.datetime.now().astimezone()
+    tam = tempfile.mkdtemp(prefix="onebee-lay-lai.", dir=TAM)   # 0700, của root
+    try:
+        bao_gom = []
+        for d in cac_duong:
+            bao_gom += ["--include", nha + "/" + d]
+        r = restic(env, "restore", ma, "--target", tam, *bao_gom)
+        if r.returncode != 0:
+            raise loi_restic(r)
+        nguon = os.path.join(tam, nha.lstrip("/"))
+        if not os.path.isdir(nguon):
+            raise Loi("Bản sao lưu này không có các mục đã chọn.")
+        doi_chu(tam, uid, gid)
+        dich = os.path.join(nha, THU_MUC_LAY_LAI, luc.strftime("%Y-%m-%d %H%M"))
+        r = chay_nhu(uid, gid, ["mkdir", "-p", "--", dich])
+        if r.returncode != 0:
+            raise Loi("Không tạo được thư mục “Đã lấy lại” trong thư mục của bạn (ổ đầy?).")
+        r = chay_nhu(uid, gid, ["cp", "-a", "--update=none", "--", nguon + "/.", dich + "/"])
+        if r.returncode != 0:
+            raise Loi("Chưa chép được hết tệp về thư mục của bạn (ổ đầy?) — phần đã chép nằm trong “Đã lấy lại”.")
+        in_json({"thu_muc": dich, "so_muc": len(cac_duong)})
+    finally:
+        shutil.rmtree(tam, ignore_errors=True)
+
+
+def main(a):
+    if not a or a[0] not in ("ban", "tim", "lay"):
+        print(__doc__, file=sys.stderr)
+        return 2
+    try:
+        uid, gid, nha = nguoi_dung()
+        env = moi_truong_restic()
+        if a[0] == "ban" and len(a) == 1:
+            cmd_ban(env)
+        elif a[0] == "tim" and len(a) in (2, 3):
+            cmd_tim(env, nha, a[1], a[2] if len(a) == 3 else "")
+        elif a[0] == "lay" and len(a) >= 3:
+            cmd_lay(env, uid, gid, nha, a[1], a[2:])
+        else:
+            raise Loi("Tham số không hợp lệ.")
+    except Loi as e:
+        in_json({"loi": str(e)})
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
