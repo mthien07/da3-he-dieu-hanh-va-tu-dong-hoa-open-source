@@ -494,6 +494,71 @@ class TuXa(unittest.TestCase):
         self.assertIn("chưa thấy kết nối", r.stdout)
         self.assertNotIn("0001-01-01", r.stdout)
 
+    def test_trang_thai_idle_la_san_sang_khong_phai_ngoai_tuyen(self):
+        """NetBird nối lười: peer chưa có lưu lượng báo status "Idle" kèm lastStatusUpdate 0001-… — vẫn nằm trong mạng, không phải ngoại tuyến."""
+        self.tao_may(nb=nb_status(may_nb(status="Idle", lastStatusUpdate="0001-01-01T07:06:30+07:06")))
+        r = self.chay(*self.DUYET, "--dong-y")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("sẵn sàng", r.stdout)
+        self.assertNotIn("thấy lần cuối", r.stdout)
+        self.assertNotIn("0001-01-01", r.stdout)
+        os.remove(self.tep("tu-xa/ketoan-01"))
+        r = self.chay(*self.DUYET, "--ip", IP_MAY, "--dong-y")       # theo --ip: cùng cách đọc
+        self.assertIn("sẵn sàng", r.stdout)
+
+    def test_ba_trang_thai_peer_connected_idle_va_ngoai_tuyen(self):
+        mong = {"Connected": "đang trực tuyến", "Idle": "sẵn sàng", "Disconnected": "thấy lần cuối 2026-11-17T01:00:00Z",
+                "Connecting": "thấy lần cuối 2026-11-17T01:00:00Z"}
+        for status, cau in mong.items():
+            self.tao_may(nb=nb_status(may_nb(status=status, lastStatusUpdate="2026-11-17T01:00:00Z")))
+            r = self.chay(*self.DUYET, "--dong-y")
+            self.assertEqual(r.returncode, 0, (status, r.stdout + r.stderr))
+            self.assertIn(cau, r.stdout, status)
+            os.remove(self.tep("tu-xa/ketoan-01"))
+
+    # ---- Mẫu "netbird status --json" thật (NetBird 0.84.0) ----
+    def netbird_doc(self, *args, mau="netbird-status-that.json"):
+        """Chạy hàm netbird_doc của thư viện dựng từ mẫu, với netbird giả trả đúng tệp mẫu thật."""
+        shutil.copy(f"{ROOT}/tests/box/fixtures/{mau}", self.tep("sim/nb-status.json"))
+        return subprocess.run([BASH, "-c", f'. "{self.t}/lib/common.sh"; netbird_doc "$@"', "x", *args], capture_output=True, text=True,
+                              encoding="utf-8", env=self.env, cwd=self.t, timeout=60)
+
+    def test_netbird_doc_tren_mau_json_that(self):
+        r = self.netbird_doc("ip-box")
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "100.119.152.205"), r.stderr)
+        r = self.netbird_doc("tim", "ketoan-01")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(r.stdout.startswith("100.119.236.134 sẵn sàng"), r.stdout)
+        r = self.netbird_doc("thiet-bi", "100.119.236.134")
+        self.assertEqual((r.returncode, r.stdout.startswith("sẵn sàng")), (0, True), r.stdout)
+        self.assertEqual(self.netbird_doc("ket-noi").returncode, 0)             # management.connected true, daemonStatus Connected
+        self.assertEqual(self.netbird_doc("ssh").returncode, 1)                 # sshServer.enabled false
+        self.assertEqual(self.netbird_doc("tim", "khong-co").returncode, 1)
+
+    def test_netbird_doc_ket_noi_phu_thuoc_daemon_status(self):
+        mau = json.load(open(f"{ROOT}/tests/box/fixtures/netbird-status-that.json", encoding="utf-8"))
+        for ds, mong in (("Connected", 0), ("NeedsLogin", 1), ("Connecting", 1), ("LoginFailed", 1)):
+            json.dump(dict(mau, daemonStatus=ds), open(self.tep("sim/nb-status.json"), "w"))
+            r = subprocess.run([BASH, "-c", f'. "{self.t}/lib/common.sh"; netbird_doc ket-noi'], capture_output=True, text=True,
+                               env=self.env, cwd=self.t, timeout=60)
+            self.assertEqual(r.returncode, mong, ds)
+        mau["management"]["connected"] = False
+        json.dump(mau, open(self.tep("sim/nb-status.json"), "w"))
+        r = subprocess.run([BASH, "-c", f'. "{self.t}/lib/common.sh"; netbird_doc ket-noi'], capture_output=True, text=True,
+                           env=self.env, cwd=self.t, timeout=60)
+        self.assertEqual(r.returncode, 1)
+
+    def test_duyet_may_tren_mau_json_that(self):
+        self.tao_may()
+        shutil.copy(f"{ROOT}/tests/box/fixtures/netbird-status-that.json", self.tep("sim/nb-status.json"))
+        r = self.chay(*self.DUYET, "--dong-y")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("IP=100.119.236.134", open(self.tep("tu-xa/ketoan-01"), encoding="utf-8").read())
+        self.assertIn("sudo onebee-cong-tac bat --box-tu-xa 100.119.152.205", r.stdout)
+        self.assertIn("sẵn sàng", r.stdout)
+        b = self.chay("tu-xa")
+        self.assertIn("ketoan-01", b.stdout)
+
     def test_ip_cua_chinh_box_va_dai_netbird(self):
         self.tao_may()
         for ip_sai in (IP_BOX_VPN, "100.128.0.1", "100.63.255.1"):

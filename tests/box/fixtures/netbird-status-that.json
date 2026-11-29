@@ -1,0 +1,93 @@
+{
+  "peers": {
+    "total": 1,
+    "connected": 0,
+    "details": [
+      {
+        "fqdn": "ketoan-01.netbird.cloud",
+        "netbirdIp": "100.119.236.134",
+        "netbirdIpv6": "fd29:f323:474f:df15:b2bc:3e00:4f7e:371",
+        "publicKey": "KHOA-CONG-KHAI-MAY",
+        "status": "Idle",
+        "lastStatusUpdate": "0001-01-01T07:06:30+07:06",
+        "connectionType": "-",
+        "iceCandidateType": {
+          "local": "",
+          "remote": ""
+        },
+        "iceCandidateEndpoint": {
+          "local": "",
+          "remote": ""
+        },
+        "relayAddress": "",
+        "lastWireguardHandshake": "0001-01-01T00:00:00Z",
+        "transferReceived": 0,
+        "transferSent": 0,
+        "latency": 0,
+        "quantumResistance": false,
+        "networks": null
+      }
+    ]
+  },
+  "cliVersion": "0.84.0",
+  "daemonVersion": "0.84.0",
+  "daemonStatus": "Connected",
+  "management": {
+    "url": "https://api.netbird.io:443",
+    "connected": true,
+    "error": ""
+  },
+  "signal": {
+    "url": "https://signal.netbird.io:443",
+    "connected": true,
+    "error": ""
+  },
+  "relays": {
+    "total": 4,
+    "available": 4,
+    "details": [
+      {
+        "uri": "stun:stun.netbird.io:443",
+        "available": true,
+        "error": ""
+      },
+      {
+        "uri": "stun:stun.netbird.io:5555",
+        "available": true,
+        "error": ""
+      },
+      {
+        "uri": "turns:turn.netbird.io:443?transport=tcp",
+        "available": true,
+        "error": ""
+      },
+      {
+        "uri": "rels://streamline-sg-sin1-1.relay.netbird.io:443",
+        "available": true,
+        "error": "",
+        "transport": "quic"
+      }
+    ]
+  },
+  "netbirdIp": "100.119.152.205/16",
+  "netbirdIpv6": "fd29:f323:474f:df15:46fb:5998:8d7d:f212/64",
+  "publicKey": "KHOA-CONG-KHAI-BOX",
+  "usesKernelInterface": true,
+  "wireguardPort": 51820,
+  "fqdn": "onebee-box.netbird.cloud",
+  "quantumResistance": false,
+  "quantumResistancePermissive": false,
+  "networks": null,
+  "dnsServers": [],
+  "events": [],
+  "lazyConnectionEnabled": true,
+  "profileName": "default",
+  "sshServer": {
+    "enabled": false,
+    "sessions": []
+  },
+  "vncServer": {
+    "enabled": false,
+    "sessions": []
+  }
+}

@@ -65,7 +65,8 @@ gia ip '[[ -s "${SIM}/gateway" ]] && echo "default via $(cat "${SIM}/gateway") d
 gia netbird '[[ "$1 $2" == "status --json" ]] || exit 2
 [[ ! -e "${SIM}/netbird-dung" ]] || { echo "Error: failed to connect to daemon" >&2; exit 1; }
 b=false; [[ ! -e "${SIM}/nb-ssh" ]] || b=true
-printf "{\"netbirdIp\":\"100.92.1.5/16\",\"management\":{\"connected\":true},\"sshServer\":{\"enabled\":%s},\"peers\":{\"details\":[]}}\n" "${b}"'
+d=Connected; [[ ! -e "${SIM}/nb-can-dang-nhap" ]] || d=NeedsLogin
+printf "{\"netbirdIp\":\"100.92.1.5/16\",\"daemonStatus\":\"%s\",\"management\":{\"connected\":true},\"sshServer\":{\"enabled\":%s},\"peers\":{\"details\":[]}}\n" "${d}" "${b}"'
 # ss -ltn: $SIM/cong-22022 = có tiến trình đang lắng nghe cổng 22022 (NetBird SSH)
 gia ss 'echo "State  Recv-Q Send-Q Local Address:Port Peer Address:Port"; echo "LISTEN 0 128 0.0.0.0:445 0.0.0.0:*"
 [[ ! -e "${SIM}/cong-22022" ]] || echo "LISTEN 0 4096 100.92.1.5:22022 0.0.0.0:*"'
@@ -246,6 +247,8 @@ rm -f "${SIM}/ping-8.8.8.8"
 kich_ban "Không ping được 1.1.1.1 lẫn 8.8.8.8 → Internet CẢNH BÁO (Box vẫn phục vụ LAN)" 1 "mang/internet=canh_bao"
 moi_thu_khoe; : >"${SIM}/netbird-dung"
 kich_ban "Đã cài NetBird nhưng chưa nối → CẢNH BÁO" 1 "mang/netbird=canh_bao"
+moi_thu_khoe; : >"${SIM}/nb-can-dang-nhap"
+kich_ban "NetBird daemon chạy nhưng cần đăng nhập (daemonStatus NeedsLogin) → CẢNH BÁO" 1 "mang/netbird=canh_bao"
 moi_thu_khoe; mv "${T}/bin/netbird" "${T}/bin/netbird.tat"
 kich_ban "Chưa cài NetBird → không dùng, vẫn OK" 0 ""
 mv "${T}/bin/netbird.tat" "${T}/bin/netbird"

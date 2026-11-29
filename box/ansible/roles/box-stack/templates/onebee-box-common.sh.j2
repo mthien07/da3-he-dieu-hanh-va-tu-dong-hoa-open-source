@@ -111,14 +111,15 @@ TU_XA_DIR="/etc/onebee-box/tu-xa"   # lượt duyệt từng máy — NGOÀI ${S
 SAMBA_HOSTS_ALLOW="{{ onebee_box_samba_hosts_allow }}"
 VPN_KY_THUAT=({{ onebee_box_vpn_ky_thuat | join(' ') }})   # địa chỉ/dải máy kỹ thuật qua NetBird
 # Đọc "netbird status --json" (10 giây tối đa) và trả lời một câu hỏi qua đối số — MỘT nơi duy nhất hiểu định dạng JSON của NetBird.
-# Định dạng giả định (chưa đối chiếu với NetBird thật): {"netbirdIp": "100.92.1.5/16", "management": {"connected": true},
-# "sshServer": {"enabled": false}, "peers": {"details": [{"fqdn": "ketoan-01.netbird.cloud", "netbirdIp": "100.92.1.7", "status": "Connected",
+# Định dạng (đã đối chiếu với NetBird 0.84.0, mẫu thật ở tests/box/fixtures/netbird-status-that.json): {"netbirdIp": "100.92.1.5/16", "management": {"connected": true},
+# "daemonStatus": "Connected", "sshServer": {"enabled": false}, "peers": {"details": [{"fqdn": "ketoan-01.netbird.cloud", "netbirdIp": "100.92.1.7", "status": "Connected",
 # "lastStatusUpdate": "2026-11-29T01:00:00Z"}]}}. Trường thiếu hoặc sai kiểu được coi như không có, không làm hỏng lệnh.
 # Tên máy đối chiếu bằng tên ngắn (phần trước dấu chấm đầu của fqdn) nên đúng với cả hậu tố .netbird.cloud lẫn tên miền tự host.
 #   ip-box            in địa chỉ IPv4 của chính Box (bỏ /prefix); rỗng nếu chưa nối
-#   thiet-bi <ip>     in trạng thái thiết bị có địa chỉ <ip> ("đang trực tuyến" | "thấy lần cuối …"); rỗng nếu không thấy
+#   thiet-bi <ip>     in trạng thái thiết bị có địa chỉ <ip> ("đang trực tuyến" | "sẵn sàng …" | "thấy lần cuối …"); rỗng nếu không thấy
+#                     status "Connected" = đang nối; "Idle" = trong mạng nhưng chưa có lưu lượng (NetBird nối lười, mặc định bật); khác = ngoại tuyến
 #   tim <tên>         đúng MỘT thiết bị có tên ngắn <tên> → in "<ip> <trạng thái>"; thoát 1 khi 0 hoặc nhiều hơn
-#   ket-noi           thoát 0 khi daemon chạy và Box đã nối máy chủ điều phối
+#   ket-noi           thoát 0 khi daemon chạy (daemonStatus "Connected" nếu có) và Box đã nối máy chủ điều phối
 #   ssh               thoát 0 khi NetBird SSH server đang bật trên Box
 netbird_doc() {
   timeout 10 netbird status --json 2>/dev/null | python3 -I -c '
@@ -139,8 +140,11 @@ def ten_ngan(fqdn):
 
 def trang_thai(p):
     luc = chuoi(p.get("lastStatusUpdate"))
-    if chuoi(p.get("status")).lower() == "connected":
+    tt = chuoi(p.get("status")).lower()
+    if tt == "connected":
         return "đang trực tuyến"
+    if tt == "idle":
+        return "sẵn sàng (trong mạng, chưa có lưu lượng)"
     return "thấy lần cuối " + luc if luc and not luc.startswith("0001-") else "chưa thấy kết nối"
 
 try:
@@ -164,7 +168,10 @@ elif lenh == "tim":
     print(ip4(khop[0].get("netbirdIp")), trang_thai(khop[0]))
 elif lenh == "ket-noi":
     qt = dict_(d.get("management"))
-    sys.exit(0 if (qt.get("connected") is True if "connected" in qt else bool(ip4(d.get("netbirdIp")))) else 1)
+    ok = qt.get("connected") is True if "connected" in qt else bool(ip4(d.get("netbirdIp")))
+    if isinstance(d.get("daemonStatus"), str):
+        ok = ok and d["daemonStatus"].lower() == "connected"
+    sys.exit(0 if ok else 1)
 elif lenh == "ssh":
     sys.exit(0 if dict_(d.get("sshServer")).get("enabled") is True else 1)
 else:
