@@ -161,7 +161,11 @@ qt_luu_phong() {
   cmd_them_phong "${ma}" "${ten}" "${ds_goi[@]}" >/dev/null
   mapfile -t CHON_MAY < <(may_cua_phong "${ma}")
   kq="$(qt_day_xuong_may)"
-  bao "Đã lưu phòng ${ten} (${ma}). Cấu hình mới đã tới ${kq} máy của phòng; máy đang tắt nhận khi bật và bấm Đẩy lại cấu hình."
+  case "${kq}" in
+    0/0) bao "Đã lưu phòng ${ten} (${ma}). Phòng chưa có máy nào — đưa máy vào phòng ở bảng bên dưới." ;;
+    "${kq#*/}/${kq#*/}") bao "Đã lưu phòng ${ten} (${ma}) và đẩy cấu hình mới xuống cả ${kq#*/} máy của phòng." ;;
+    *) bao "Đã lưu phòng ${ten} (${ma}). Cấu hình mới đã tới ${kq} máy của phòng; máy đang tắt sẽ nhận khi bật lên và bấm Đẩy lại cấu hình." ;;
+  esac
 }
 
 qt_chuyen_phong() {

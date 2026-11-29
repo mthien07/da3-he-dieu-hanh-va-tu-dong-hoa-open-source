@@ -145,6 +145,13 @@ class CauHinhAuthelia(unittest.TestCase):
             self.assertEqual(chinh_sach(cfg, ["ky_thuat"], duong_dan), "two_factor", duong_dan)
             self.assertEqual(chinh_sach(cfg, ["nhan_vien"], duong_dan), "deny", duong_dan)
             self.assertEqual(chinh_sach(cfg, ["quan_ly"], duong_dan), "deny", duong_dan)
+        # Trang Quản trị đơn vị (kể cả JS/CSS của trang): chỉ quản lý và kỹ thuật, hai lớp; nhân viên, thủ kho, kế toán bị chặn
+        for duong_dan in ("/so-dieu-hanh/quan-tri/", "/so-dieu-hanh/quan-tri", "/so-dieu-hanh/quan-tri/so-dieu-hanh-quan-tri.js"):
+            self.assertEqual(chinh_sach(cfg, ["quan_ly"], duong_dan), "two_factor", duong_dan)
+            self.assertEqual(chinh_sach(cfg, ["ky_thuat"], duong_dan), "two_factor", duong_dan)
+            for nhom in (["nhan_vien"], ["thu_kho"], ["ke_toan"], []):
+                self.assertEqual(chinh_sach(cfg, nhom, duong_dan), "deny", (nhom, duong_dan))
+        self.assertEqual(chinh_sach(cfg, ["nhan_vien"], "/so-dieu-hanh/quan-tri-gia"), "one_factor")   # chỉ đúng thư mục quan-tri
         # Luật Authelia không phân biệt cổng: đường dẫn lạ (vd /api/... của Kuma khi chưa gắn tiền tố) không mở cho ai ngoài tuyến lõi
         self.assertEqual(chinh_sach(cfg, ["nhan_vien"], "/dashboard"), "deny")
         # Tên miền khác (IP, tên lạ) không có luật nào → từ chối

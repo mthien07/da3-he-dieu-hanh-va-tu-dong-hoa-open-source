@@ -823,7 +823,9 @@ class LuatAuthelia(unittest.TestCase):
     def test_luat_cho_trang(self):
         with tempfile.TemporaryDirectory():
             cfg = yaml.safe_load(render(os.path.join(ROLES, "box-dinh-danh/templates/configuration.yml.j2")))
-        luat = [r for r in cfg["access_control"]["rules"] if any("so-dieu-hanh" in x for x in r.get("resources", []))]
+        # Luật riêng của trang Quản trị đơn vị kiểm ở test_onebee_dinh_danh (theo thứ tự luật)
+        luat = [r for r in cfg["access_control"]["rules"]
+                if any("so-dieu-hanh" in x and "quan-tri" not in x for x in r.get("resources", []))]
         self.assertEqual(len(luat), 2)
         theo_nhom = {tuple(r["subject"]): r["policy"] for r in luat}
         self.assertEqual(theo_nhom, {("group:ky_thuat", "group:quan_ly", "group:thu_kho", "group:ke_toan"): "two_factor",

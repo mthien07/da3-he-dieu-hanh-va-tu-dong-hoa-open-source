@@ -431,6 +431,8 @@ class KenhQuanTriRoot(unittest.TestCase):
         nen = json.load(open(f"{self.t}/data/quan-tri-trang-thai/viec-nen.json", encoding="utf-8"))
         self.assertEqual((nen["id"], nen["viec"], nen["nguoi"], nen["trang_thai"], nen["thanh_cong"]), (id_, "luu-phong", "binh", "xong", True))
         self.assertIn("Đã lưu phòng Kho hàng", nen["thong_bao"])
+        self.assertIn("Phòng chưa có máy nào", nen["thong_bao"])   # phòng mới: không báo kiểu "0/0 máy"
+        self.assertNotIn("0/0", nen["thong_bao"])
         dong = self.nhat_ky()
         self.assertEqual([(d["viec"], d["thanh_cong"]) for d in dong], [("luu-phong", True)])   # một dòng, lúc việc xong
         self.assertFalse(os.path.exists(f"{self.t}/run/onebee-quan-tri/viec-nen.dang-chay"))
