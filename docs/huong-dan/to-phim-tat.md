@@ -1,3 +1,4 @@
+<!-- doi-tuong: dung-hang-ngay -->
 # Tờ phím tắt OneBee OS (in khổ A4, dán cạnh màn hình)
 
 > Kỹ thuật: kiểm lại từng dòng trên máy thật của đơn vị trước khi in (chưa kiểm trên phiên Cinnamon thật).
@@ -29,6 +30,6 @@
 | Kỹ thuật cần xem màn hình | Menu → **"Cho phép hỗ trợ từ xa (OneBee)"** → đọc địa chỉ + mã → máy hỏi thì bấm **Cho phép** |
 | Mở thư mục chung của đơn vị | Biểu tượng **"Chia sẻ nội bộ (OneBee Box)"** trên màn hình nền |
 | Lỡ xóa file | Báo hỗ trợ loại "Sao lưu / mất file" — máy tự sao lưu lên Box 12:00 hằng ngày |
-| Hỏi Trợ lý AI | Mở cửa sổ dòng lệnh, gõ `hoi <câu hỏi>` (AI có thể sai — đọc lại nguồn tham khảo) |
+| Hỏi Trợ lý AI | Bấm **Trợ lý AI** trong Trung tâm OneBee: trình duyệt mở khu Trợ lý (AI có thể sai — đọc lại nguồn tham khảo) |
 
 **Không** bấm "Cho phép hỗ trợ từ xa" khi có người lạ gọi điện yêu cầu. Kỹ thuật OneBee không bao giờ hỏi mật khẩu của bạn.

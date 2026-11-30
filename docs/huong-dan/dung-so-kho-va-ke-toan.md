@@ -1,3 +1,4 @@
+<!-- doi-tuong: dung-hang-ngay -->
 # Dùng sổ kho và sổ kế toán trên OneBee Box
 
 Tài liệu này hướng dẫn thủ kho, kế toán và quản lý dùng hai khu **Kho** và **Kế toán** trong Sổ điều hành
@@ -12,15 +13,12 @@ Tài liệu này hướng dẫn thủ kho, kế toán và quản lý dùng hai k
 | `ke_toan` | Có (chỉ đọc) | Không | Không | Có | Sổ kho, nhật ký, cân đối |
 | `quan_ly` | Có | Có | Có | Có | Tất cả |
 
-Tạo tài khoản (trên Box, cần quyền quản trị):
+Tạo tài khoản: quản lý mở **Sổ điều hành → Quản trị đơn vị → Người dùng**, mục **Thêm người**: gõ tên đăng nhập (ví dụ thu-kho-1),
+chọn nhóm **Thủ kho** hoặc **Kế toán**, bấm **Tạo tài khoản**. Mật khẩu tạm chỉ hiện một lần, đưa tận tay người đó.
+Cách làm chi tiết: [quan-tri-don-vi.md](quan-tri-don-vi.md).
 
-```bash
-sudo onebee-box them-nguoi thu-kho-1 thu_kho
-sudo onebee-box them-nguoi ke-toan-1 ke_toan
-```
-
-Hai nhóm này đăng nhập hai lớp như kỹ thuật và quản lý: lần đầu tự ghi danh mã TOTP trên điện thoại,
-mã xác minh lấy bằng `sudo onebee-box ma-xac-nhan`.
+Hai nhóm này đăng nhập hai lớp như kỹ thuật và quản lý: lần đầu tự ghi danh mã trên ứng dụng điện thoại. Khi trang đăng nhập hỏi
+mã xác minh, quản lý bấm **Xem mã xác minh mới nhất** (thẻ **Người dùng**) rồi đọc cho người đó.
 
 ## 2. Quy trình bán hàng đầy đủ
 

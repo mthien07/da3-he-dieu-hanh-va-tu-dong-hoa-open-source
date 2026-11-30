@@ -1,4 +1,7 @@
+<!-- doi-tuong: ky-thuat -->
 # Hướng dẫn cài OneBee OS Desktop
+
+> Tài liệu kỹ thuật. Nhân viên dùng máy hằng ngày theo [dao-tao-buoi-1-3.md](dao-tao-buoi-1-3.md) và [to-phim-tat.md](to-phim-tat.md).
 
 Dành cho kỹ thuật viên OneBee. Thời gian: phụ thuộc tốc độ mạng (tải LibreOffice tiếng Việt, font, bộ gõ).
 
@@ -24,7 +27,7 @@ Nhật ký cài đặt nằm ở `/var/log/onebee/`.
 
 **Đơn vị có OneBee Box:** thay lệnh cuối bằng lệnh xin vào Box, ví dụ `sudo ./desktop/onebee-xin-vao --ten ketoan-01 --phong ke-toan`.
 Máy hiện mã 6 số. Quản trị so mã rồi duyệt trên Box; sau đó máy tự nhận cấu hình và tự chạy bộ cài như trên.
-Xem [phong-ban-va-may-xin-vao.md](phong-ban-va-may-xin-vao.md).
+Xem [ky-thuat-phong-ban-va-may-xin-vao.md](ky-thuat-phong-ban-va-may-xin-vao.md).
 
 ## 4. Sau khi cài, máy có gì
 | Hạng mục | Kết quả |
@@ -39,7 +42,7 @@ Xem [phong-ban-va-may-xin-vao.md](phong-ban-va-may-xin-vao.md).
 | Thư mục và phần mềm của phòng | Máy thuộc một phòng ban: thư mục riêng của phòng ở `/mnt/phongban` (lối tắt "Thư mục phòng" trong menu), phần mềm của phòng cài sẵn |
 | Múi giờ | Asia/Ho_Chi_Minh |
 | Trợ lý AI | Lệnh `hoi <câu hỏi>` (cần khóa do quản trị Box cấp: `hoi --dan-khoa`) |
-| Quản lý từ Box | Báo tình trạng mỗi giờ; Box cập nhật máy qua SSH — xem [quan-ly-may-tram.md](quan-ly-may-tram.md) |
+| Quản lý từ Box | Báo tình trạng mỗi giờ; Box cập nhật máy qua SSH — xem [ky-thuat-may-tram.md](ky-thuat-may-tram.md) |
 | Menu OneBee | "Báo cần hỗ trợ (OneBee)" (mở biểu mẫu trên Box), "Cho phép hỗ trợ từ xa (OneBee)" |
 | Trợ lý file Windows | Tự động bắt file `.exe` / `.msi` khi bấm đúp; gợi ý ứng dụng Linux tương đương (Zalo Web, Chromium, IBus Bamboo, PDF Viewer, VLC, hỗ trợ từ xa) hoặc hỗ trợ chạy WINE / máy ảo kế toán |
 

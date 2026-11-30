@@ -1,3 +1,4 @@
+<!-- doi-tuong: ky-thuat -->
 # Cài OneBee OS từ A đến Z — cho người không chuyên
 
 Tài liệu dẫn từng bước, từ lúc chuẩn bị máy đến khi nhân viên dùng được. Áp dụng cho bản **2.3.0**.
@@ -352,7 +353,7 @@ Sau khi khởi động lại, bạn thấy lần lượt (ảnh chụp từ máy
 | ![Trung tâm OneBee](anh/12-trung-tam-onebee-lan-dau.png) | ![Màn hình làm việc OneBee](anh/13-man-hinh-lam-viec.png) |
 
 - Màn hình đăng nhập vẫn là của Mint? Bạn đang xem **trước khi khởi động lại** ([ảnh](anh/14-dang-nhap-cu-truoc-khi-khoi-dong-lai.png)). Khởi động lại là hết.
-- Trung tâm OneBee có các thẻ **Bắt đầu, Làm việc từ xa, Lấy lại tệp, Phím tắt, Kiểm tra máy, Cần giúp đỡ** (ảnh trên chụp từ bản cũ, ít thẻ hơn).
+- Trung tâm OneBee có các thẻ **Bắt đầu, Làm việc từ xa, Lấy lại tệp, Phím tắt, Kiểm tra máy, Cần giúp đỡ**.
 - Bấm nút **Bắt đầu** góc dưới bên trái để mở danh sách ứng dụng ([ảnh](anh/15-menu-bat-dau.png)).
 - Cả quá trình từ lúc cài Mint đến lúc đăng nhập (ảnh động khoảng 20 giây): [may-sach-tu-dau-den-cuoi.gif](anh/may-sach-tu-dau-den-cuoi.gif).
 
@@ -380,6 +381,7 @@ Trên trang **Quản trị đơn vị → Máy trạm**, máy mới hiện tình
 
 Mở **Sổ điều hành** trên máy trạm (`https://box.<mã-đơn-vị>.onebee.internal/so-dieu-hanh/`), đăng nhập bằng tài khoản quản lý → bấm nút
 **Quản trị đơn vị** ở góc trên bên phải. Nút này chỉ hiện với tài khoản **quản lý** và **kỹ thuật**; nhân viên mở thẳng địa chỉ cũng bị chặn.
+Từng việc chi tiết, cho quản lý đọc: [quan-tri-don-vi.md](quan-tri-don-vi.md).
 
 | Việc | Thẻ | Cách làm |
 |---|---|---|
@@ -400,7 +402,7 @@ Mở **Sổ điều hành** trên máy trạm (`https://box.<mã-đơn-vị>.one
 
 Việc **ngoài** trang Quản trị đơn vị, vẫn trong Sổ điều hành:
 - **Duyệt máy trạm mới xin vào:** khu **[M] Máy trạm** (mục 3.4).
-- **Duyệt nhân viên đi công tác:** khu **Làm việc từ xa** — bấm Duyệt, chọn số ngày (7, 14, 30); khi họ về bấm Khóa.
+- **Duyệt nhân viên đi công tác:** khu **[M] Máy trạm**, mục **Quản lý làm việc từ xa** — chọn số ngày (7, 14, 30), bấm **Duyệt**; khi họ về bấm **Khóa từ xa ngay**.
   Xem [may-tram-di-cong-tac.md](may-tram-di-cong-tac.md).
 - **Duyệt đơn hàng, xem bảng điều hành, kho, kế toán:** các khu [P], [D], Kho, Kế toán — [dung-so-kho-va-ke-toan.md](dung-so-kho-va-ke-toan.md).
 
@@ -408,7 +410,7 @@ Việc **ngoài** trang Quản trị đơn vị, vẫn trong Sổ điều hành:
 
 ## Phần 5. Nhân viên tự làm được gì
 
-Mọi việc dưới đây **bấm chuột, không cần gõ lệnh, không cần mật khẩu quản trị**.
+Mọi việc dưới đây **bấm chuột, không cần gõ lệnh, không cần mật khẩu quản trị**. Tài liệu phát cho nhân viên: [dao-tao-buoi-1-3.md](dao-tao-buoi-1-3.md), [to-phim-tat.md](to-phim-tat.md), [dung-tro-ly-ai-va-quy-trinh-tu-dong.md](dung-tro-ly-ai-va-quy-trinh-tu-dong.md).
 
 | Việc | Cách làm |
 |---|---|
@@ -418,6 +420,8 @@ Mọi việc dưới đây **bấm chuột, không cần gõ lệnh, không cầ
 | Đi công tác, cần làm việc từ xa | **Trung tâm OneBee → Làm việc từ xa → Xin làm việc từ xa**, chờ quản lý duyệt. Máy ở ngoài văn phòng và quản lý gửi mã: **Kích hoạt bằng mã** |
 | Máy chạy lạ, không vào được Box | **Trung tâm OneBee → Kiểm tra máy → Kiểm tra ngay**, làm theo gợi ý (→) |
 | Cần kỹ thuật giúp | **Trung tâm OneBee → Cần giúp đỡ → Báo cần hỗ trợ**. Kỹ thuật cần xem màn hình: **Cho phép kỹ thuật xem màn hình**, đọc mã cho kỹ thuật |
+
+![Trang Cần giúp đỡ của Trung tâm OneBee có nút Đổi mật khẩu](anh/21-trung-tam-can-giup-do.png)
 
 Lưu ý khi **lấy lại tệp**: bản sao lưu là **theo máy** (12:00 mỗi ngày). Lấy lại trên **đúng máy đã dùng**; tệp tạo và xóa trong cùng một
 buổi sáng (trước lần sao lưu 12:00) thì không có trong bản sao lưu.
@@ -493,7 +497,7 @@ Muốn quay về mặc định: đặt lại `false` và chạy lại bộ cài.
 ### 7.1. Email báo cáo
 Cách dễ nhất: quản lý điền trên **Quản trị đơn vị → Thông báo** (Phần 4). Chuẩn bị một hộp thư Gmail riêng cho Box, bật xác minh 2 bước rồi
 tạo **"Mật khẩu ứng dụng"** (App password) trong tài khoản Google để dán vào ô mật khẩu.
-Cách bằng lệnh cho kỹ thuật: [dung-tro-ly-ai-va-quy-trinh-tu-dong.md](dung-tro-ly-ai-va-quy-trinh-tu-dong.md) mục 4.
+Cách bằng lệnh cho kỹ thuật: [ky-thuat-tro-ly-ai-va-quy-trinh.md](ky-thuat-tro-ly-ai-va-quy-trinh.md) mục 4.
 
 ### 7.2. SSH vào Box chỉ bằng khóa
 Box giữ quyền quản trị mọi máy trạm, nên không nên cho đăng nhập Box bằng mật khẩu. Trên **máy của kỹ thuật**:
@@ -559,8 +563,8 @@ việc chỉ kỹ thuật được làm.
 | `sudo onebee-box khoi-phuc-phong <mã-phòng>` | Lấy lại bản sao lưu gần nhất của một phòng | **Sao lưu** |
 | `sudo onebee-box khoi-phuc-thu` | Thử khôi phục (kiểm sao lưu còn dùng được) | — |
 | `sudo onebee-box in-khoa` | In khóa bí mật để cất két | — |
-| `sudo onebee-box them-may <tên> [<mã-phòng>]` | Cấp máy theo cách cũ (chép file cấu hình bằng tay, xem [phong-ban-va-may-xin-vao.md](phong-ban-va-may-xin-vao.md)) | — |
+| `sudo onebee-box them-may <tên> [<mã-phòng>]` | Cấp máy theo cách cũ (chép file cấu hình bằng tay, xem [ky-thuat-phong-ban-va-may-xin-vao.md](ky-thuat-phong-ban-va-may-xin-vao.md)) | — |
 | `sudo onebee-box bao-cao-tuan` | Nhật ký tuần: yêu cầu hỗ trợ, tình trạng máy | — |
 
 Tài liệu chi tiết cho kỹ thuật: [cai-dat-onebee-box.md](cai-dat-onebee-box.md) · [cai-dat-onebee-os-desktop.md](cai-dat-onebee-os-desktop.md) ·
-[quan-ly-may-tram.md](quan-ly-may-tram.md) · [phong-ban-va-may-xin-vao.md](phong-ban-va-may-xin-vao.md) · [dung-tro-ly-ai-va-quy-trinh-tu-dong.md](dung-tro-ly-ai-va-quy-trinh-tu-dong.md).
+[ky-thuat-may-tram.md](ky-thuat-may-tram.md) · [ky-thuat-phong-ban-va-may-xin-vao.md](ky-thuat-phong-ban-va-may-xin-vao.md) · [ky-thuat-tro-ly-ai-va-quy-trinh.md](ky-thuat-tro-ly-ai-va-quy-trinh.md).

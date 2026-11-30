@@ -1,3 +1,4 @@
+<!-- doi-tuong: ky-thuat -->
 # Cài OneBee OS cho nhiều máy (và đường lui bằng Clonezilla)
 
 Hai cách:

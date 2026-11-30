@@ -101,19 +101,38 @@ cd onebee && sudo ./desktop/onebee-install.sh
 ```
 
 ## 📚 Tài liệu
+Hai bộ: **dùng hằng ngày** (nhân viên, quản lý: chỉ bấm chuột, không có dòng lệnh) và **kỹ thuật** (cài đặt, lệnh trên Box).
+Bài kiểm `tests/test_khong_dong_lenh.py` chặn dòng lệnh lọt vào bộ dùng hằng ngày.
+
+**Dùng hằng ngày**
+| Việc | Tài liệu |
+|---|---|
+| **Quản trị đơn vị** bằng chuột: người dùng, phòng ban, máy trạm, sao lưu, thông báo | [quan-tri-don-vi.md](docs/huong-dan/quan-tri-don-vi.md) |
+| Trợ lý AI trên web, quy trình tự động, email báo cáo | [dung-tro-ly-ai-va-quy-trinh-tu-dong.md](docs/huong-dan/dung-tro-ly-ai-va-quy-trinh-tu-dong.md) |
+| Xem tình trạng, cập nhật, thu hồi máy trạm; kỹ thuật xem màn hình giúp | [quan-ly-may-tram.md](docs/huong-dan/quan-ly-may-tram.md) |
+| **Phòng ban** (thư mục riêng, phần mềm riêng) và duyệt **máy trạm xin vào** trên web | [phong-ban-va-may-xin-vao.md](docs/huong-dan/phong-ban-va-may-xin-vao.md) |
+| **Máy trạm đi công tác** | [may-tram-di-cong-tac.md](docs/huong-dan/may-tram-di-cong-tac.md) |
+| **Sổ kho và sổ kế toán** (nhập kho, duyệt đơn tự trừ tồn, nhật ký kép, xuất CSV) | [dung-so-kho-va-ke-toan.md](docs/huong-dan/dung-so-kho-va-ke-toan.md) |
+| Cảnh báo qua Telegram | [cai-dat-thong-bao-telegram.md](docs/huong-dan/cai-dat-thong-bao-telegram.md) |
+| Đào tạo nhân viên, tờ phím tắt, kịch bản video | [dao-tao-buoi-1-3.md](docs/huong-dan/dao-tao-buoi-1-3.md) · [to-phim-tat.md](docs/huong-dan/to-phim-tat.md) · [kich-ban-video-huong-dan.md](docs/huong-dan/kich-ban-video-huong-dan.md) |
+
+**Kỹ thuật**
 | Việc | Tài liệu |
 |---|---|
 | **Cài từ A đến Z cho người không chuyên** | [huong-dan-cai-dat-tu-a-den-z.md](docs/huong-dan/huong-dan-cai-dat-tu-a-den-z.md) |
 | Cài máy trạm / Box | [cai-dat-onebee-os-desktop.md](docs/huong-dan/cai-dat-onebee-os-desktop.md) · [cai-dat-onebee-box.md](docs/huong-dan/cai-dat-onebee-box.md) |
 | Cài nhiều máy, sao lưu Windows bằng Clonezilla | [cai-hang-loat.md](docs/huong-dan/cai-hang-loat.md) |
-| Trợ lý AI, quy trình tự động, email | [dung-tro-ly-ai-va-quy-trinh-tu-dong.md](docs/huong-dan/dung-tro-ly-ai-va-quy-trinh-tu-dong.md) |
-| Quản lý, cập nhật máy trạm, hỗ trợ từ xa | [quan-ly-may-tram.md](docs/huong-dan/quan-ly-may-tram.md) |
+| Trợ lý AI (khóa `hoi`, kho tri thức), trình soạn quy trình, email và cảnh báo bằng lệnh | [ky-thuat-tro-ly-ai-va-quy-trinh.md](docs/huong-dan/ky-thuat-tro-ly-ai-va-quy-trinh.md) |
+| Quản lý máy trạm bằng lệnh: SSH, cập nhật, xoay khóa, thu hồi, hỗ trợ từ xa VNC | [ky-thuat-may-tram.md](docs/huong-dan/ky-thuat-may-tram.md) |
+| Phòng ban, máy xin vào bằng lệnh | [ky-thuat-phong-ban-va-may-xin-vao.md](docs/huong-dan/ky-thuat-phong-ban-va-may-xin-vao.md) |
+| Máy đi công tác: NetBird, tường lửa, lệnh dự phòng | [ky-thuat-may-tram-di-cong-tac.md](docs/huong-dan/ky-thuat-may-tram-di-cong-tac.md) |
 | Vào máy từ xa để cài tiếp (máy mới cài hệ điều hành, ở nơi khác) | [truy-cap-tu-xa-khi-cai-may.md](docs/huong-dan/truy-cap-tu-xa-khi-cai-may.md) |
-| **Phòng ban** (thư mục riêng, phần mềm riêng) và **máy trạm xin vào**, duyệt trên web Box | [phong-ban-va-may-xin-vao.md](docs/huong-dan/phong-ban-va-may-xin-vao.md) |
-| **Máy trạm đi công tác** dùng thư mục chung, kho tệp, Trợ lý AI, sao lưu qua VPN | [may-tram-di-cong-tac.md](docs/huong-dan/may-tram-di-cong-tac.md) |
-| **Sổ kho và sổ kế toán** (nhập kho, duyệt đơn tự trừ tồn, nhật ký kép, xuất CSV) | [dung-so-kho-va-ke-toan.md](docs/huong-dan/dung-so-kho-va-ke-toan.md) |
+
+**Khác**
+| Việc | Tài liệu |
+|---|---|
 | Kiểm trải nghiệm trên máy thật (phiên Cinnamon, Trợ lý AI, trang chủ Box) | [kiem-thu-trai-nghiem-may-that.md](docs/kiem-thu-trai-nghiem-may-that.md) · kết quả: [reports/trai-nghiem/](reports/trai-nghiem/) |
-| Chạy thử tại đơn vị, đào tạo, tờ phím tắt | [chay-thu-tai-don-vi.md](docs/huong-dan/chay-thu-tai-don-vi.md) · [dao-tao-buoi-1-3.md](docs/huong-dan/dao-tao-buoi-1-3.md) · [to-phim-tat.md](docs/huong-dan/to-phim-tat.md) |
+| Chạy thử tại đơn vị | [chay-thu-tai-don-vi.md](docs/huong-dan/chay-thu-tai-don-vi.md) |
 | Đo trước/sau | [do-truoc-sau.md](docs/huong-dan/do-truoc-sau.md) |
 | Kinh doanh: cách tính giá, mẫu hợp đồng (nháp), khảo sát khách | [docs/kinh-doanh/](docs/kinh-doanh/) |
 | **Kiến trúc DX-OS Open-Core** (3 tầng, 4 nguyên lý), giao diện API, lộ trình | [kien-truc-dx-os.md](docs/kien-truc-dx-os.md) · [openapi-dxos.md](docs/api/openapi-dxos.md) · [ROADMAP.md](ROADMAP.md) |

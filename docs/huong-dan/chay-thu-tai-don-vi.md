@@ -1,4 +1,7 @@
+<!-- doi-tuong: ky-thuat -->
 # Chạy thử OneBee OS tại đơn vị (mô hình điểm 4 tuần)
+
+> Tài liệu kỹ thuật. Tài liệu phát cho đơn vị: [quan-tri-don-vi.md](quan-tri-don-vi.md) (quản lý), [dao-tao-buoi-1-3.md](dao-tao-buoi-1-3.md) (nhân viên).
 
 Áp dụng trước hết cho HTX OneBee (2–5 máy + 1 Box), sau đó cho khách hàng đầu tiên. Mục tiêu: **số liệu thật** thay mọi
 con số giả định trong hồ sơ, bảng giá, demo.

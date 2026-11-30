@@ -1,3 +1,4 @@
+<!-- doi-tuong: ky-thuat -->
 # Tự thử OneBee OS trên máy ảo (VirtualBox / VMware) — danh sách kiểm tra
 
 Dành cho người thử bản phát hành trước khi cài cho đơn vị thật. Làm theo thứ tự, đánh dấu từng ô; ô nào không đạt ghi lại
@@ -31,7 +32,7 @@ sudo ./box/onebee-box-install.sh          # lần đầu tải vài GB, 15–40 
 [cai-dat-onebee-box.md](cai-dat-onebee-box.md) mục 3, `sudo mount -a`, rồi:
 - [ ] `sudo onebee-box khoi-tao` → `sudo onebee-box in-khoa > ~/khoa.txt` (giả làm bản in) → `sudo onebee-box khoi-phuc-thu` thấy `ĐẠT`.
 
-**Email (tùy chọn, cần tài khoản Gmail có "mật khẩu ứng dụng"):** theo [dung-tro-ly-ai-va-quy-trinh-tu-dong.md](dung-tro-ly-ai-va-quy-trinh-tu-dong.md) mục 4.
+**Email (tùy chọn, cần tài khoản Gmail có "mật khẩu ứng dụng"):** theo [ky-thuat-tro-ly-ai-va-quy-trinh.md](ky-thuat-tro-ly-ai-va-quy-trinh.md) mục 4.
 - [ ] `sudo onebee-box email-thu` → email tới (xem cả mục Spam).
 
 ## 2. Cài máy trạm (máy ảo `ketoan-01`)
