@@ -49,7 +49,7 @@ class TrungTamOneBee(unittest.TestCase):
         with mock.patch.dict(sys.modules, {"gi": None}):
             m = nap_trung_tam()
             self.assertIsNone(sys.modules["gi"], "nạp module không được import gi")
-        self.assertEqual([ma for ma, _ in m.TRANG], ["bat-dau", "tu-xa", "phim-tat", "kiem-tra", "tro-giup"])
+        self.assertEqual([ma for ma, _ in m.TRANG], ["bat-dau", "tu-xa", "lay-lai", "phim-tat", "kiem-tra", "tro-giup"])
 
     def test_nhom_phim_tat_dung_thu_tu_va_du_muc(self):
         cam_nang = self.tt.doc_cam_nang(CAM_NANG)
@@ -332,9 +332,9 @@ class TrungTamOneBee(unittest.TestCase):
     def test_kich_hoat_khong_dua_ma_vao_argv_va_tep_tam_rieng_tu(self):
         (ok, tb), goi = self.chay_kich_hoat(self.MA, "100.64.0.1", lambda argv: mock.Mock(returncode=0, stdout="", stderr=""))
         self.assertTrue(ok, tb)
-        self.assertEqual(goi["argv"][:4], ["pkexec", "/usr/local/bin/onebee-cong-tac", "bat", "--khoa-tep"])
-        self.assertEqual(goi["argv"][5:], ["--box-tu-xa", "100.64.0.1"])
-        self.assertTrue(goi["argv"][4].startswith(self.tam.name + os.sep))
+        self.assertEqual(goi["argv"][:3], ["pkexec", "/usr/local/bin/onebee-kich-hoat-tu-xa", "--khoa-tep"])   # nhân viên không cần mật khẩu quản trị
+        self.assertEqual(goi["argv"][4:], ["--box-tu-xa", "100.64.0.1"])
+        self.assertTrue(goi["argv"][3].startswith(self.tam.name + os.sep))
         self.assertNotIn(self.MA, " ".join(goi["argv"]))
         self.assertNotIn(self.MA, tb)
         self.assertEqual(goi["noi_dung"].strip(), self.MA)
@@ -346,7 +346,7 @@ class TrungTamOneBee(unittest.TestCase):
     def test_kich_hoat_xoa_tep_tam_khi_huy_loi_hoac_ngoai_le(self):
         ma_thoat_va_cum_tu = {
             126: "Đã hủy",
-            127: "quyền quản trị",
+            127: "đăng nhập trực tiếp trên máy",
         }
         for ma_thoat, cum_tu in ma_thoat_va_cum_tu.items():
             (ok, tb), goi = self.chay_kich_hoat(self.MA, "100.64.0.1", lambda argv, m=ma_thoat: mock.Mock(returncode=m, stdout="", stderr=""))
@@ -403,6 +403,55 @@ class TrungTamOneBee(unittest.TestCase):
             self.assertFalse(ok, thu_muc)
             self.assertIn("tệp tạm", tb)
         da_goi.assert_not_called()
+
+    # ---- Lấy lại tệp ----
+    def chay_lay_lai(self, tham_so, tra):
+        goi = []
+
+        def pkexec_gia(argv, **tuy_chon):
+            goi.append((argv, tuy_chon))
+            return tra(argv)
+
+        return self.tt.goi_lay_lai(tham_so, chay=pkexec_gia), goi
+
+    def test_lay_lai_goi_dung_cong_cu_bang_danh_sach_tham_so(self):
+        (du_lieu, loi), goi = self.chay_lay_lai(
+            ["tim", "ab12cd34", "báo cáo; rm -rf /"], lambda a: mock.Mock(returncode=0, stdout='{"muc": [], "het": true}\n', stderr=""))
+        self.assertEqual((du_lieu, loi), ({"muc": [], "het": True}, ""))
+        argv, tuy_chon = goi[0]
+        self.assertEqual(argv, ["pkexec", "/usr/local/bin/onebee-lay-lai-tep", "tim", "ab12cd34", "báo cáo; rm -rf /"])
+        self.assertNotIn("shell", tuy_chon)
+
+    def test_lay_lai_loi_tu_cong_cu_hien_nguyen_cau_tieng_viet(self):
+        (du_lieu, loi), _ = self.chay_lay_lai(["ban"], lambda a: mock.Mock(returncode=1, stdout='{"loi": "Máy chưa nối được OneBee Box."}\n', stderr=""))
+        self.assertIsNone(du_lieu)
+        self.assertEqual(loi, "Máy chưa nối được OneBee Box.")
+
+    def test_lay_lai_khi_bi_tu_choi_thieu_cong_cu_hoac_tra_loi_la_thi_bao_loi_de_hieu(self):
+        def nem(a):
+            raise FileNotFoundError
+
+        for tra in (lambda a: mock.Mock(returncode=126, stdout="", stderr=""), lambda a: mock.Mock(returncode=127, stdout="", stderr="Not authorized"),
+                    lambda a: mock.Mock(returncode=0, stdout="không phải json", stderr=""), lambda a: mock.Mock(returncode=0, stdout="[1]", stderr=""), nem):
+            (du_lieu, loi), _ = self.chay_lay_lai(["ban"], tra)
+            self.assertIsNone(du_lieu)
+            self.assertTrue(loi)
+            for cam in ("sudo", "pkexec", "restic", "Traceback"):
+                self.assertNotIn(cam, loi)
+
+    def test_lay_lai_hien_tep_cho_nguoi_dung_doc_duoc(self):
+        d = self.tt.dong_tep({"duong": "Tài liệu/Hợp đồng/bao-cao.docx", "loai": "file", "co": 2_560_000, "sua_luc": "2026-11-28T09:05:11"})
+        self.assertEqual(d, ("bao-cao.docx", "Tài liệu/Hợp đồng", "2,4 MB", "09:05 28/11/2026"))
+        d = self.tt.dong_tep({"duong": "Hình ảnh", "loai": "dir", "co": 0, "sua_luc": "hong"})
+        self.assertEqual(d, ("Hình ảnh", "", "Thư mục", ""))
+        self.assertEqual(self.tt.co_chu(900), "900 B")
+        self.assertEqual(self.tt.co_chu(1536), "1,5 KB")
+
+    def test_lay_lai_kiem_so_muc_da_chon(self):
+        self.assertTrue(self.tt.kiem_so_muc_chon(0))
+        self.assertEqual(self.tt.kiem_so_muc_chon(1), "")
+        self.assertEqual(self.tt.kiem_so_muc_chon(200), "")
+        self.assertIn("200", self.tt.kiem_so_muc_chon(201))
 
     def test_trung_tam_khong_goi_sudo_hay_shell(self):
         with open(TRUNG_TAM, encoding="utf-8") as f:

@@ -230,6 +230,7 @@ function taiHoSo() {
     document.getElementById("nut-khu-k").hidden = !laKho;
     document.getElementById("nut-khu-t").hidden = !laKeToan;
     document.getElementById("nut-khu-m").hidden = VAI_TRO_MAY.indexOf(HOSO.vai_tro) < 0;
+    document.getElementById("nut-quan-tri").hidden = VAI_TRO_MAY.indexOf(HOSO.vai_tro) < 0;
     document.getElementById("k-than").hidden = !laKho;
     document.getElementById("t-than").hidden = !laKeToan;
     document.getElementById("k-chan-quyen").hidden = laKho;
