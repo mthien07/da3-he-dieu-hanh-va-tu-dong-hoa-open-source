@@ -1,3 +1,4 @@
+<!-- doi-tuong: dung-hang-ngay -->
 # Giáo án đào tạo người dùng OneBee OS (3 buổi)
 
 Mỗi buổi 60–75 phút, tối đa 5 người/buổi, mỗi người ngồi đúng máy của mình. Nguyên tắc: **người dùng tự làm trên máy**,
@@ -26,13 +27,17 @@ Kiểm tra cuối buổi: mỗi người làm 1 văn bản thật của mình, x
 
 ## Buổi 3 — Box, Trợ lý AI, tự động (tuần 2)
 Mục tiêu: dùng được các tiện ích trên OneBee Box, biết dữ liệu được sao lưu thế nào.
-1. (15') Trợ lý AI: mở cửa sổ dòng lệnh trên máy, gõ `hoi <câu hỏi>` để hỏi; `hoi --tom-tat < văn-bản.txt` để tóm tắt.
-   **AI có thể sai** — luôn đọc lại số liệu, tên, ngày tháng và kiểm tra nguồn tham khảo. Không dán mật khẩu, số tài khoản vào câu hỏi.
-   Mỗi người dùng khóa riêng do quản trị cấp: làm một lần `hoi --dan-khoa` rồi dán khóa `obk-…` (không dùng chung khóa với người khác).
-   **Ai từng gõ mật khẩu cũ khi Box còn chạy HTTP: nhờ quản trị cấp lại khóa Trợ lý AI (`onebee-box cap-khoa-hoi <tên>`).**
+1. (15') Trợ lý AI: bấm **Trợ lý AI** trong Trung tâm OneBee (hoặc menu Bắt đầu → **Trợ lý AI OneBee**). Trình duyệt mở thẳng khu
+   **[I] Trợ lý AI** của Sổ điều hành; đăng nhập bằng tài khoản của mình, gõ câu hỏi hoặc dán đoạn văn cần tóm tắt, bấm **Hỏi Trợ lý**.
+   Câu trả lời có thể mất vài phút. **AI có thể sai** — luôn đọc lại số liệu, tên, ngày tháng và kiểm tra nguồn tham khảo.
+   Không dán mật khẩu, số tài khoản vào câu hỏi.
+   Thực hành đổi mật khẩu: **Trung tâm OneBee → Cần giúp đỡ → Đổi mật khẩu** → **Change password**; Box hỏi một mã xác minh, quản lý
+   bấm **Xem mã xác minh mới nhất** trên trang Quản trị đơn vị rồi đọc cho mình.
    Khi Box đã bật HTTPS: mở Box bằng dấu trang/trang chủ của trình duyệt; **mọi cảnh báo chứng chỉ ở địa chỉ Box là dấu hiệu bị tấn công — không bấm "tiếp tục", báo kỹ thuật.**
 2. (15') Biểu mẫu: tóm tắt PDF (`/form/onebee-tom-tat`), nhập đơn hàng (`/form/onebee-don-hang`) — tài khoản `nhanvien`.
-3. (10') Sao lưu: máy tự sao lưu 12:00 hằng ngày lên Box; lỡ xóa file thì báo hỗ trợ để lấy lại (loại "Sao lưu / mất file").
+3. (10') Sao lưu: máy tự sao lưu 12:00 hằng ngày lên Box. Lỡ xóa file của mình: **Trung tâm OneBee → Lấy lại tệp**, chọn ngày sao lưu,
+   gõ một phần tên tệp → **Tìm**, tích tệp → **Lấy lại**; tệp về thư mục **Đã lấy lại**, không ghi đè tệp đang có.
+   Thực hành: mỗi người xóa thử một tệp nháp đã có từ hôm trước rồi tự lấy lại.
 4. (10') Hỗ trợ từ xa: menu "Cho phép hỗ trợ từ xa" → đọc mã cho kỹ thuật → khi máy hỏi thì bấm "Cho phép".
    **Chỉ bấm khi chính mình vừa gọi kỹ thuật OneBee.**
 5. (5') Tự kiểm tra máy: mở **Trung tâm OneBee** → **Kiểm tra máy** → **Kiểm tra ngay**; mục nào báo cảnh báo hoặc lỗi thì đọc gợi ý bên dưới,

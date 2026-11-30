@@ -1,3 +1,4 @@
+<!-- doi-tuong: ky-thuat -->
 # Vào máy từ xa để cài tiếp (máy mới cài, ở nơi khác)
 
 Dùng khi máy vừa cài xong Ubuntu 24.04 / Linux Mint 22, đặt ở đơn vị khác mạng (thường chỉ có wifi), và kỹ thuật cần vào từ xa để
@@ -10,7 +11,7 @@ chạy bộ cài OneBee. Script `scripts/mo-truy-cap-tu-xa.sh` mở **tạm** ha
 
 Không có mật khẩu nào đi qua Zalo: người tại máy chỉ gửi **đường link đăng nhập NetBird** (dùng 1 lần) và **tên máy / IP NetBird**.
 Chia sẻ màn hình chỉ bật được trên phiên **GNOME** (Ubuntu). Mint Cinnamon chỉ có SSH; sau khi cài OneBee Desktop dùng
-`onebee-ho-tro` (người dùng bấm Cho phép, xem [quan-ly-may-tram.md](quan-ly-may-tram.md#3-hỗ-trợ-từ-xa-người-dùng-phải-đồng-ý)).
+`onebee-ho-tro` (người dùng bấm Cho phép, xem [ky-thuat-may-tram.md](ky-thuat-may-tram.md#3-hỗ-trợ-từ-xa-người-dùng-phải-đồng-ý)).
 
 ## Người tại máy làm (khoảng 5 phút)
 1. Đăng nhập máy, cắm sạc (laptop), nối wifi.

@@ -1,3 +1,4 @@
+<!-- doi-tuong: ky-thuat -->
 # Đo máy trước/sau khi cài OneBee OS
 
 Mục đích: có số liệu thật "trước (Windows) — sau (OneBee OS)" trên **cùng một máy**. File CSV trong `reports/do-dac/` là

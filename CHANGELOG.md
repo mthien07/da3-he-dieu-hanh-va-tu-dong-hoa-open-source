@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Thêm
+- Nút **Trợ lý AI** (Trung tâm OneBee, menu) mở thẳng khu Trợ lý AI của Sổ điều hành trên trình duyệt thay cho hướng dẫn gõ lệnh `hoi`;
+  nút **Đổi mật khẩu** ở trang Cần giúp đỡ của Trung tâm OneBee và ở đầu Sổ điều hành, kèm chú thích tiếng Việt cho các ô tiếng Anh (#67).
+- Tài liệu chia hai bộ: **dùng hằng ngày** (nhân viên, quản lý: chỉ bấm chuột, có ảnh chụp thật) và **kỹ thuật** (lệnh). Tài liệu mới
+  [quan-tri-don-vi.md](docs/huong-dan/quan-tri-don-vi.md); phần lệnh của bốn tài liệu cũ chuyển sang các tệp `docs/huong-dan/ky-thuat-*.md`.
+- Bài kiểm `tests/test_khong_dong_lenh.py` (chạy trong CI) chặn dòng lệnh lọt vào tài liệu dùng hằng ngày và chặn chữ `sudo`, `onebee-box`
+  trên giao diện web, Trung tâm OneBee, cẩm nang phím tắt.
+
+### Sửa
+- Trang chủ Box và trang hướng dẫn cài chứng chỉ không còn bảo người dùng gõ lệnh để xem vân tay chứng chỉ.
+
 ## [2.3.0] — 30/11/2026 — Quản trị đơn vị bằng chuột, nhân viên tự lấy lại tệp
 
 ### Thêm

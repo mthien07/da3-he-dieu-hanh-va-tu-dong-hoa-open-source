@@ -1,7 +1,7 @@
 # ADR 0009 — Phòng ban và máy trạm xin vào Box
 
 - Ngày: 19/11/2026 · Trạng thái: Đề xuất. Đã kiểm thử đơn vị và kiểm trong container; chưa thử trên Box thật và máy Mint thật.
-- Hướng dẫn dùng: [phong-ban-va-may-xin-vao.md](../huong-dan/phong-ban-va-may-xin-vao.md)
+- Hướng dẫn dùng: [ky-thuat-phong-ban-va-may-xin-vao.md](../huong-dan/ky-thuat-phong-ban-va-may-xin-vao.md)
 
 ## Bối cảnh
 Đơn vị có nhiều phòng (kế toán, kho, …), mỗi phòng cần một chỗ để tài liệu riêng mà phòng khác không xem được, và mỗi phòng dùng

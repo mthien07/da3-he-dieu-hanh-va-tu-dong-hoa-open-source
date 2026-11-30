@@ -1,4 +1,7 @@
+<!-- doi-tuong: ky-thuat -->
 # Hướng dẫn cài OneBee Box
+
+> Tài liệu kỹ thuật. Quản lý dùng Box hằng ngày bằng chuột theo [quan-tri-don-vi.md](quan-tri-don-vi.md).
 
 OneBee Box là 1 máy chủ đặt tại đơn vị, trong mạng LAN. Dịch vụ sau khi cài:
 
@@ -33,7 +36,7 @@ Không còn cổng 3000 hay giao diện web riêng; bật HTTPS xong mới dùng
   tường lửa không phân biệt được — nên tách Wi-Fi khách ra mạng riêng trên router.
   Tường lửa lọc **mọi cổng mạng** trừ `lo` và mạng Docker: qua cổng mạng chính chỉ mạng LAN cho phép; card mạng phụ, `wg0`, `tun0` bị chặn hết;
   qua **NetBird (`wt0`)** chỉ máy kỹ thuật khai trong `onebee_box_vpn_ky_thuat` (vd `["100.92.1.2"]`) vào được mọi cổng (web/SSH/thư mục chung, nhờ `/etc/onebee-box/samba-tu-xa.conf`)
-  và các **máy trạm đi công tác** được duyệt trên **Sổ điều hành → `[M] Máy trạm`** (hoặc `sudo onebee-box duyet-tu-xa <tên-máy>`) chỉ vào được 3 cổng TCP `443, 445, 8000` (chặn cả cổng NetBird SSH `22022`; xem [may-tram-di-cong-tac.md](may-tram-di-cong-tac.md)) —
+  và các **máy trạm đi công tác** được duyệt trên **Sổ điều hành → `[M] Máy trạm`** (hoặc `sudo onebee-box duyet-tu-xa <tên-máy>`) chỉ vào được 3 cổng TCP `443, 445, 8000` (chặn cả cổng NetBird SSH `22022`; xem [ky-thuat-may-tram-di-cong-tac.md](ky-thuat-may-tram-di-cong-tac.md)) —
   để trống cả hai là chặn hết kết nối NetBird (bộ cài cảnh báo nếu Box đang nối NetBird mà chưa khai). Kết nối mới qua NetBird bị lọc ở bảng `mangle` (`ONEBEE-VPN`, trước các quy tắc của `netbird`), nên vẫn đúng khi
   `netbird` khởi động lại; nếu nâng cấp từ bản cũ dùng Tailscale, tường lửa tạm gộp `tailscale0` chung quy tắc cho tới khi chạy `sudo onebee-box don-tailscale`. Nên đặt thêm Access Control Policy phía NetBird làm lớp thứ hai: nhóm `kythuat` → `box` tcp 22, 80, 443, 445, 3001, 8000; nhóm `congtac` → `box` tcp 443, 445, 8000. Nếu tự host NetBird Community, khai thêm `onebee_box_netbird_url` trong `group_vars/all.yml`.
   IPv6: SSH/thư mục chung chỉ nhận mạng nội bộ IPv6 (`fe80::/10`, `fc00::/7`); địa chỉ IPv6 toàn cầu bị **từ chối ngay** (không im lặng) để máy khách lùi về IPv4 ngay thay vì chờ hết giờ (chưa kiểm trên Windows thật — phiếu B15).
@@ -90,7 +93,7 @@ Thử trước trên 1 máy Windows 10 và 1 máy Linux Mint rồi mới áp cho
    mật khẩu dòng `quy-trinh-soan-luong`.
 2. **Giám sát (Uptime Kuma, `:3001`)**: tài khoản `quantri` tạo sẵn (mật khẩu dòng `uptime-kuma-password`), đã có 5 mục theo dõi
    các dịch vụ của Box; khi đã cấu hình email, dịch vụ nào ngừng sẽ có email báo.
-3. **Email báo cáo**: làm theo mục 4 của [dung-tro-ly-ai-va-quy-trinh-tu-dong.md](dung-tro-ly-ai-va-quy-trinh-tu-dong.md).
+3. **Email báo cáo**: làm theo mục 4 của [ky-thuat-tro-ly-ai-va-quy-trinh.md](ky-thuat-tro-ly-ai-va-quy-trinh.md).
 4. **Thư mục chung**: tài khoản `onebee`, mật khẩu xem bằng `sudo cat /etc/onebee-box/secrets/samba-onebee`.
 5. **Sao lưu Box**: mặc định Box sao lưu 23:00 hằng đêm vào ổ dữ liệu của chính nó (`/srv/onebee/sao-luu/restic-box`, mã hóa);
    bộ cài đã tạo kho, không cần gắn ổ. Bản này **cùng ổ** với dữ liệu — hỏng ổ Box là mất cả hai; ổ dữ liệu dùng trên 90% thì sao lưu dừng.
@@ -160,7 +163,7 @@ cũ quá 48 giờ. `xoay-khoa --box` đổi cả mật khẩu CSDL (đổi trong
 
 ## 4. Cấp cho máy trạm (sao lưu, Trợ lý AI, quản lý tập trung)
 **Cách mới, không chép tay:** tạo phòng ban, cho máy trạm chạy `sudo ./desktop/onebee-xin-vao` rồi bấm duyệt trên web Box.
-Máy tự nhận cấu hình, thư mục riêng của phòng và phần mềm của phòng. Xem [phong-ban-va-may-xin-vao.md](phong-ban-va-may-xin-vao.md).
+Máy tự nhận cấu hình, thư mục riêng của phòng và phần mềm của phòng. Xem [ky-thuat-phong-ban-va-may-xin-vao.md](ky-thuat-phong-ban-va-may-xin-vao.md).
 
 Cách cũ, chép cấu hình bằng tay. Trên Box (thêm `<mã-phòng>` ở cuối để gán phòng):
 ```bash
@@ -171,7 +174,7 @@ Dán các dòng in ra (13 dòng: `MAY_TRAM`, `BOX_IP`, `BOX_TEN`, `RESTIC_REPOSI
 `/etc/onebee/may-tram.env`, rồi chạy lại `sudo ./desktop/onebee-install.sh` trên máy trạm. Máy trạm sẽ:
 - tự sao lưu `/home` lúc 12:00 hằng ngày (máy tắt thì chạy bù khi bật); sao lưu ngay: `sudo onebee-sao-luu`;
 - dùng được lệnh `hoi` (Trợ lý AI chưa chạy lúc cấp thì thiếu dòng `HOI_API_KEY` — chạy lại lệnh sau);
-- báo tình trạng về Box mỗi giờ và cho Box vào cập nhật qua SSH — xem [quan-ly-may-tram.md](quan-ly-may-tram.md).
+- báo tình trạng về Box mỗi giờ và cho Box vào cập nhật qua SSH — xem [ky-thuat-may-tram.md](ky-thuat-may-tram.md).
 Máy trạm cài bản v0.1 (file `sao-luu.env`) được bộ cài tự đổi tên sang `may-tram.env`.
 
 ## 5. Lệnh quản trị
@@ -180,7 +183,7 @@ Máy trạm cài bản v0.1 (file `sao-luu.env`) được bộ cài tự đổi 
 | `sudo onebee-box trang-thai` | Dịch vụ đang chạy, dung lượng ổ |
 | `sudo onebee-box chan-doan [--json]` | **Tự chẩn đoán** khi có sự cố: mạng (router < 5 ms, Internet, NetBird, cảnh báo nếu còn Tailscale cũ hoặc bật NetBird SSH cùng lượt duyệt), ổ `/` và dữ liệu (> 80% vàng, > 90% đỏ), RAM trống (< 1,5 GB), tải CPU, các container, AI trả lời thử (> 5 giây là chậm), Samba ghi được, bản sao lưu Box (> 26 giờ), CA và chứng chỉ HTTPS (< 15 ngày) — mỗi dòng [OK]/[CẢNH BÁO]/[LỖI] kèm gợi ý sửa. Mã thoát 0/1/2; `--json` cho trang chủ |
 | `sudo onebee-box them-may <tên> [<mã-phòng>]` | Cấp cho máy trạm: sao lưu, khóa Trợ lý AI, quản lý tập trung (kèm phòng nếu có) |
-| `sudo onebee-box them-phong <mã> "<tên>" [gói…]` / `xoa-phong <mã>` / `danh-sach-phong` | Tạo hoặc sửa phòng ban (thư mục riêng, phần mềm riêng), xóa phòng (giữ dữ liệu), liệt kê — xem [phong-ban-va-may-xin-vao.md](phong-ban-va-may-xin-vao.md) |
+| `sudo onebee-box them-phong <mã> "<tên>" [gói…]` / `xoa-phong <mã>` / `danh-sach-phong` | Tạo hoặc sửa phòng ban (thư mục riêng, phần mềm riêng), xóa phòng (giữ dữ liệu), liệt kê — xem [ky-thuat-phong-ban-va-may-xin-vao.md](ky-thuat-phong-ban-va-may-xin-vao.md) |
 | `sudo onebee-box chuyen-phong <tên-máy> <mã>` | Đổi phòng của máy (chạy tiếp `dong-bo-may <tên-máy>`) |
 | `sudo onebee-box doi-mat-khau-phong <mã>` | Đổi mật khẩu Samba của phòng (khi mất máy) và đẩy xuống các máy còn lại của phòng |
 | `sudo onebee-box xin-vao` / `duyet-may <mã-yêu-cầu> <mã-phòng>` / `tu-choi-may <mã-yêu-cầu> [lý do]` | Yêu cầu xin vào của máy trạm, duyệt hoặc từ chối trên dòng lệnh (trên web: Sổ điều hành → thẻ Máy trạm) |
@@ -189,7 +192,7 @@ Máy trạm cài bản v0.1 (file `sao-luu.env`) được bộ cài tự đổi 
 | `sudo onebee-box cap-nhat-may <tên>` / `--tat-ca` | Cập nhật phần mềm máy trạm từ Box (lần đầu máy phải chứng minh rồi mới ghim khóa SSH) |
 | `sudo onebee-box dong-bo-may <tên>` / `--tat-ca` | Đẩy lại cấu hình (`may-tram.env`) từ Box xuống máy trạm |
 | `sudo onebee-box thu-hoi-may <tên>` | Thu hồi máy (mất máy, nghỉ việc, nghi giả mạo); giữ kho sao lưu |
-| `sudo onebee-box duyet-tu-xa <tên> [--ip <IPv4>] [--ngay 0-365] [--dong-y]` | Cho máy trạm đi công tác kết nối Box qua NetBird (cổng 443, 445, 8000), mặc định 14 ngày (`0` = không hạn); khuyến nghị duyệt trên web Sổ điều hành — xem [may-tram-di-cong-tac.md](may-tram-di-cong-tac.md) |
+| `sudo onebee-box duyet-tu-xa <tên> [--ip <IPv4>] [--ngay 0-365] [--dong-y]` | Cho máy trạm đi công tác kết nối Box qua NetBird (cổng 443, 445, 8000), mặc định 14 ngày (`0` = không hạn); khuyến nghị duyệt trên web Sổ điều hành — xem [ky-thuat-may-tram-di-cong-tac.md](ky-thuat-may-tram-di-cong-tac.md) |
 | `sudo onebee-box dat-khoa-netbird` | Lưu khóa NetBird REST API (`0600`) để web Sổ điều hành tự tạo Setup Key 1 lần và tự xóa peer khi khóa/hết hạn (`--xoa` để gỡ) |
 | `sudo onebee-box don-tailscale` | Gỡ sạch Tailscale cũ sau khi đã chuyển sang NetBird (tự từ chối nếu phiên SSH hiện tại đang đi qua `tailscale0`) |
 | `sudo onebee-box thu-hoi-tu-xa <tên>` | Thu hồi quyền kết nối từ xa của máy công tác (đóng tường lửa, cắt ngay kết nối đang mở và xóa peer trên NetBird) |
