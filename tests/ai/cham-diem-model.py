@@ -44,7 +44,8 @@ def main():
     ap.add_argument("--may", default=os.uname().nodename, help="mô tả máy chạy (ghi vào báo cáo)")
     ap.add_argument("--may-box-that", action="store_true", help="đang chạy trên máy Box thật → xét cả ngưỡng tốc độ")
     ap.add_argument("--khong-tai", action="store_true", help="không tự tải model")
-    ap.add_argument("--ra", default=os.path.join(REPO, "reports/ai"), help="thư mục xuất báo cáo")
+    ap.add_argument("--ra", default=os.path.join(REPO, "private/reports-ai"),
+                    help="thư mục xuất báo cáo (mặc định private/, nằm trong .gitignore: kết quả chấm không đưa lên kho mã công khai)")
     a = ap.parse_args()
     if not a.model and not a.tu_csv:
         ap.error("cần --model hoặc --tu-csv")

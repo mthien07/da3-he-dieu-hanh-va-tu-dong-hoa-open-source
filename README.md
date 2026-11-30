@@ -180,7 +180,7 @@ Bài kiểm `tests/test_khong_dong_lenh.py` chặn dòng lệnh lọt vào bộ 
   Box thật nâng sạch lên 2.0.2 kèm xoay CA sang IP mới, cài lại `changed=0` ([báo cáo](plans/reports/kiem-thu-261118-0445-da3-2.0.0-may-linux.md));
   Box nâng cấp tại chỗ 2.2.0 → 2.3.0: mạng Docker chuyển sang dải riêng, cài lại `changed=0 failed=0`, trang web và thư mục chung chạy bình thường;
   bản 2.3.1 trên Box và máy Mint: nút Trợ lý AI mở đúng khu và hỏi được, nút Đổi mật khẩu tới trang đổi mật khẩu, cả hai bộ cài lần 2 `changed=0`.
-- ✅ Model AI chọn bằng bộ chấm 40 câu tiếng Việt (98%): [ADR 0003](docs/adr/0003-chon-model-ai-gemma.md), [reports/ai/](reports/ai/).
+- ✅ Model AI chọn bằng bộ chấm 40 câu tiếng Việt (98%): [ADR 0003](docs/adr/0003-chon-model-ai-gemma.md). Câu trả lời và phiếu chấm giữ riêng, không công khai.
 
 
 ## 🤝 Đóng góp và bảo mật
