@@ -11,6 +11,9 @@ tro_ly_ai_tra_loi() { docker exec onebee-ai-rag python3 -I -c "import urllib.req
 
 check "Có file phiên bản Box" grep -q '^ONEBEE_EDITION=box$' /etc/onebee-release
 check "Docker đang chạy và bật cùng máy" bash -c "systemctl is-active docker && systemctl is-enabled docker"
+check "Mạng của Docker dùng dải riêng của Box (không trùng mạng LAN 172.x, 192.168.x)" bash -c \
+  "m=\$({ docker network inspect bridge; docker network ls -q --filter label=com.docker.compose.project=onebee-box | xargs docker network inspect; } \
+        | grep -oE '\"Subnet\": *\"[0-9./]+' | grep -oE '[0-9]+\\.[0-9./]+'); echo \"\${m}\"; [ -n \"\${m}\" ] && ! grep -qvE '^10\\.21[23]\\.' <<<\"\${m}\""
 for c in onebee-portal onebee-ollama onebee-ai-rag onebee-quy-trinh onebee-uptime-kuma onebee-rest-server onebee-postgres onebee-postgrest \
          onebee-seaweedfs onebee-kho-tep; do
   check "Container ${c} đang chạy" bash -c "[ \"\$(docker inspect -f '{{.State.Running}}' ${c})\" = true ]"
