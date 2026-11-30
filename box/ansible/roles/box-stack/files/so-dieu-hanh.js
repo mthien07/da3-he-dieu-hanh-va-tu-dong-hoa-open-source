@@ -608,6 +608,12 @@ function dienSanTuDiaChi() {
   return Boolean(may || loai || moTa);
 }
 
+/* ?khu=tro-ly (nút Trợ lý AI trên máy trạm): mở thẳng khu Trợ lý AI. */
+function khuTuDiaChi() {
+  if (typeof window === "undefined" || !window.location || typeof URLSearchParams === "undefined") return "";
+  return chu(new URLSearchParams(window.location.search).get("khu")) === "tro-ly" ? "khu-i" : "";
+}
+
 /* ---------- Danh mục mặt hàng cho biểu mẫu đơn ---------- */
 
 function tenMatHang(id) {
@@ -838,6 +844,7 @@ function khoiDong() {
   document.getElementById("don-so-luong").addEventListener("input", capNhatThanhTien);
   document.getElementById("don-gia").addEventListener("input", capNhatThanhTien);
   capNhatThanhTien();
+  if (khuTuDiaChi()) { chonKhu(khuTuDiaChi()); document.getElementById("i-cau-hoi").focus(); }
   taiHoSo()
     .then(function () {
       return taiVatTu().catch(function () {
