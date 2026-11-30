@@ -19,7 +19,7 @@ Dành cho kỹ thuật viên: cấu hình, khóa, lệnh trên Box. Nhân viên 
 - **Lời dặn tiếng Việt** cố định (không bịa số liệu, hướng dẫn máy OneBee, biết ngày hôm nay, được nhờ soạn văn bản thì soạn ngay,
   chỗ thiếu để [trong ngoặc vuông]). Câu trả lời luôn kèm dòng nhắc kiểm tra lại và danh sách nguồn tham khảo khi tra được tri thức.
 - Model đang dùng: `gemma4:e2b-it-qat` (Gemma 4 của Google, giấy phép Apache-2.0, tải 4,3 GB) — bản Gemma nhẹ nhất vượt
-  ngưỡng chất lượng khi chấm 40 câu × 3 lần (xem ADR 0003, `reports/ai/`). Model nhúng kho tri thức:
+  ngưỡng chất lượng khi chấm 40 câu × 3 lần (xem ADR 0003; câu trả lời và phiếu chấm giữ riêng). Model nhúng kho tri thức:
   `nomic-embed-text:v1.5`. Đổi model: sửa `onebee_box_ai_model` (hoặc `onebee_box_ai_model_nhung`) trong
   `box/ansible/group_vars/all.yml` rồi chạy lại bộ cài. **Tốc độ trên máy Box thật chưa đo.**
 

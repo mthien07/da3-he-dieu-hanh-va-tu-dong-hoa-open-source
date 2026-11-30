@@ -10,7 +10,7 @@ Tất cả chạy trên máy có Docker. Mạng có proxy HTTPS tự ký: đặt
 | `python3 -m unittest tests/ai/test_scoring_and_report.py` | vài giây | Công cụ chấm model: đọc bộ 40 câu, chấm ý bắt buộc/ý cấm (có phủ định), tổng hợp theo ngưỡng |
 | `python3 -m unittest discover -s tests/box -p 'test_*.py'` | ~15 giây | Báo cáo tình trạng máy trạm (ngưỡng, dữ liệu sai kiểu, IP cũ/bậy); nhật ký tuần (không lộ tên/nội dung, mã gõ nhầm, nhãn khớp biểu mẫu) |
 | `python3 tests/do-dac/do-may.py ...` | 1–2 phút | Không phải kiểm thử: **đo máy thật** trước/sau (xem `docs/huong-dan/do-truoc-sau.md`) |
-| `tests/ai/cham-diem-model.py --model <model> ...` | hàng giờ trên CPU | **Chấm chất lượng Trợ lý**: 40 câu × 3 lần, xuất báo cáo `reports/ai/` + phiếu chấm tay nhóm 2–3 |
+| `tests/ai/cham-diem-model.py --model <model> ...` | hàng giờ trên CPU | **Chấm chất lượng Trợ lý**: 40 câu × 3 lần, xuất báo cáo vào `private/reports-ai/` (nằm trong `.gitignore`, không đưa lên kho mã) + phiếu chấm tay nhóm 2–3 |
 
 \* đo trên máy thử nghiệm của nhóm, lần đầu tải image lâu hơn.
 

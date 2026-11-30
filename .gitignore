@@ -12,3 +12,6 @@ __pycache__/
 /plans/*
 !/plans/reports/
 /CLAUDE.md
+
+# Dữ liệu chấm Trợ lý AI (câu trả lời của model, phiếu chấm tay, báo cáo chấm): chỉ giữ trên máy, không công khai
+/private/

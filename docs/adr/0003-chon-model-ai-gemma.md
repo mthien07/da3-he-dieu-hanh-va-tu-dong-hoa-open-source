@@ -16,7 +16,7 @@ tổng ý cấm ≤ 2%; trên Box thật: chữ đầu ≤ 5 giây, ≥ 8 token/
 | **`gemma4:e2b-it-qat`** | 4,3 GB | **3 lần** | **98%** | **92%** | **97%** | 100% | 100% | **0** | 1/120 | ✅ **ĐẠT** |
 
 \* lượt 1 dùng lời dặn cũ; lượt 2 thêm mục "Soạn văn bản" (thể thức theo Nghị định 30/2020/NĐ-CP, không tự thêm năm).
-Chi tiết + toàn bộ câu trả lời: `reports/ai/260929-*`. Bộ chấm được sửa 4 chỗ chấm oan (ngày viết "10 tháng 10 năm 2026",
+Chi tiết + toàn bộ câu trả lời: báo cáo lượt 260929 (giữ riêng, không công khai từ 01/12/2026). Bộ chấm được sửa 4 chỗ chấm oan (ngày viết "10 tháng 10 năm 2026",
 "4 giờ 30 chiều", "không được tắt", công thức `$7$ hộ`) và thêm 1 ý cấm (nghỉ trưa sai giờ) — áp dụng như nhau cho mọi model.
 
 ## Quyết định
@@ -33,12 +33,12 @@ Chi tiết + toàn bộ câu trả lời: `reports/ai/260929-*`. Bộ chấm đ�
 ## Việc còn lại
 1. **Để sau (anh chốt 29/9):** chạy `tests/ai/cham-diem-model.py --may-box-that` trên máy Box thật để đo tốc độ
    (ngưỡng: chữ đầu ≤ 5 giây, ≥ 8 token/giây). Không đạt → thử tắt chế độ suy nghĩ hoặc dùng máy có GPU.
-2. Phiếu chấm tay nhóm 2–3 (`reports/ai/260929-luot2-gemma4-e2b-3-lan-phieu-cham-tay.csv`): anh đã xem và duyệt chung,
+2. Phiếu chấm tay nhóm 2–3 (lượt 260929-luot2, giữ riêng): anh đã xem và duyệt chung,
    chưa ghi điểm từng câu.
 3. Kiểm giấy phép Gemma 4 trên trang chính thức trước khi ghi vào hợp đồng dịch vụ.
 
 ## Cập nhật 30/9 (1.0.0-rc.1)
 - Lời dặn thêm ngày hôm nay (biến `{{CURRENT_DATE}}` của Open WebUI), soạn ngay văn bản khi được nhờ, cách mở thư mục chung, chuỗi phím Telex.
-  Chấm lại 40 câu × 1 lần: ĐẠT 98% (N1 94%, N2 94%, N3–N5 100%, 0 bịa) — `reports/ai/260930-luot3-*`. Model giữ nguyên.
+  Chấm lại 40 câu × 1 lần: ĐẠT 98% (N1 94%, N2 94%, N3–N5 100%, 0 bịa) — báo cáo lượt 260930-luot3 (giữ riêng). Model giữ nguyên.
 - Phát hiện khi thử giao diện web: Open WebUI cho model gọi "công cụ có sẵn" → Gemma gọi nhầm "tạo lịch". Đã tắt cho "Trợ lý OneBee".
   Bài học: bộ chấm gọi thẳng Ollama, không đi qua Open WebUI → mỗi lần nâng cấp Open WebUI phải thử cả giao diện web.
