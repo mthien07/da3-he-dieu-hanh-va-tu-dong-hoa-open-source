@@ -35,8 +35,8 @@
 ## 💡 Sản phẩm
 | Thành phần | Làm gì |
 |---|---|
-| **OneBee OS Desktop** | Bộ cài biến Linux Mint 22 thành máy văn phòng tiếng Việt: gõ Telex (IBus + Bamboo), LibreOffice lưu mặc định .docx/.xlsx, font thay thế giữ bố cục file Word, tự cập nhật, tự sao lưu lên Box, lệnh `hoi` hỏi Trợ lý AI, báo cần hỗ trợ, hỗ trợ từ xa có đồng ý |
-| **OneBee Box**, **máy trạm đi công tác** dùng dịch vụ của Box qua VPN NetBird (giao diện 0 dòng lệnh trong Trung tâm OneBee & Sổ điều hành, duyệt từng máy, tự thu hồi & xóa peer) | Bộ cài máy chủ nội bộ (Ubuntu Server 24.04) theo kiến trúc **DX-OS Open-Core**: đăng nhập một lần (Authelia), cơ sở dữ liệu PostgreSQL có API tự sinh và phân quyền tới từng dòng, kho tệp có kiểm dịch mã độc, động cơ quy trình Node-RED (duyệt đơn, email báo cáo, nhắc hạn thuế/BHXH), Trợ lý AI tiếng Việt chạy tại chỗ (Gemma 4 qua Ollama), ứng dụng **Sổ điều hành** H-P-D-I kèm **sổ kho và sổ kế toán nhật ký kép** (duyệt đơn tự xuất kho và sinh bút toán, xuất CSV), thư mục chung, **phòng ban** (thư mục riêng mà phòng khác không thấy, phần mềm riêng, sao lưu riêng từng phòng), **máy trạm xin vào Box và được duyệt trên web** (so mã 6 số, không chép cấu hình bằng tay), sao lưu 2 tầng chống mã độc tống tiền, quản lý và cập nhật máy trạm từ 1 lệnh, **máy trạm đi công tác** dùng dịch vụ của Box qua VPN NetBird (giao diện 0 dòng lệnh, duyệt từng máy 14 ngày mặc định, thu hồi tức thì) |
+| **OneBee OS Desktop** | Bộ cài biến Linux Mint 22 thành máy văn phòng tiếng Việt: gõ Telex (IBus + Bamboo), LibreOffice lưu mặc định .docx/.xlsx, font thay thế giữ bố cục file Word, tự cập nhật, tự sao lưu lên Box, nhân viên tự lấy lại tệp lỡ xóa (Trung tâm OneBee), lệnh `hoi` hỏi Trợ lý AI, báo cần hỗ trợ, hỗ trợ từ xa có đồng ý |
+| **OneBee Box**, **máy trạm đi công tác** dùng dịch vụ của Box qua VPN NetBird (giao diện 0 dòng lệnh trong Trung tâm OneBee & Sổ điều hành, duyệt từng máy, tự thu hồi & xóa peer) | Bộ cài máy chủ nội bộ (Ubuntu Server 24.04) theo kiến trúc **DX-OS Open-Core**: đăng nhập một lần (Authelia), cơ sở dữ liệu PostgreSQL có API tự sinh và phân quyền tới từng dòng, kho tệp có kiểm dịch mã độc, động cơ quy trình Node-RED (duyệt đơn, email báo cáo, nhắc hạn thuế/BHXH), Trợ lý AI tiếng Việt chạy tại chỗ (Gemma 4 qua Ollama), ứng dụng **Sổ điều hành** H-P-D-I (kèm trang **Quản trị đơn vị**: quản lý thêm người, phòng ban, máy trạm, sao lưu, email bằng chuột) kèm **sổ kho và sổ kế toán nhật ký kép** (duyệt đơn tự xuất kho và sinh bút toán, xuất CSV), thư mục chung, **phòng ban** (thư mục riêng mà phòng khác không thấy, phần mềm riêng, sao lưu riêng từng phòng), **máy trạm xin vào Box và được duyệt trên web** (so mã 6 số, không chép cấu hình bằng tay), sao lưu 2 tầng chống mã độc tống tiền, quản lý và cập nhật máy trạm từ 1 lệnh, **máy trạm đi công tác** dùng dịch vụ của Box qua VPN NetBird (giao diện 0 dòng lệnh, duyệt từng máy 14 ngày mặc định, thu hồi tức thì) |
 | **Dịch vụ** | Khảo sát → sao lưu nguyên ổ Windows → cài → đào tạo 3 buổi → bảo trì (theo dõi báo cáo hằng ngày, xử lý yêu cầu hỗ trợ có đo thời gian) |
 
 ```
@@ -45,7 +45,7 @@
  ├─ onebee-sao-luu (12:00)         ───────────────▶├─ restic rest-server (chỉ-thêm) · Box tự sao lưu 23:00 vào ổ Box (ổ ngoài: tùy chọn)
  ├─ onebee-bao-tinh-trang (mỗi giờ) ──────────────▶├─ PostgreSQL + Node-RED: đơn hàng, hỗ trợ, khảo sát, email báo cáo, nhắc hạn
  ├─ hoi "câu hỏi"                   ──────────────▶├─ Ollama (Gemma 4) — không gửi dữ liệu ra ngoài · Samba: thư mục chung
- └─ onebee-ho-tro (khi người dùng bấm)◀──SSH────── └─ onebee-box: them-phong, duyet-may, may-tram, cap-nhat-may …
+ └─ onebee-ho-tro (khi người dùng bấm)◀──SSH────── └─ Quản trị đơn vị (web) · onebee-box (kỹ thuật): duyet-may, cap-nhat-may …
 ```
 
 <p align="center">
@@ -83,9 +83,10 @@ cd "$(mktemp -d)" && R=mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source \
  && sha256sum -c SHA256SUMS && tar xzf "onebee-os-$V.tar.gz" && cd "onebee-os-$V" && sudo ./desktop/onebee-install.sh
 ```
 **Box** — Ubuntu Server 24.04 LTS 64-bit trong LAN: như trên, lệnh cuối là `sudo ./box/onebee-box-install.sh`.
+Nâng cấp Box từ 2.2.0 lên 2.3.0: lượt cài đầu tạo lại mạng của Docker theo dải riêng `10.213.0.0/16`, dịch vụ gián đoạn vài phút; chạy vào giờ không ai dùng.
 
 **Nối máy trạm với Box** (từ 2.1.0, không chép file cấu hình bằng tay):
-1. Trên Box, tạo phòng ban một lần: `sudo onebee-box them-phong ke-toan "Phòng Kế toán" gnucash`. Mỗi phòng có thư mục riêng (phòng khác không vào được, không thấy) và phần mềm riêng.
+1. Tạo phòng ban một lần: quản lý mở Sổ điều hành → **Quản trị đơn vị** → thẻ **Phòng ban** (Box đã bật HTTPS), hoặc kỹ thuật chạy trên Box `sudo onebee-box them-phong ke-toan "Phòng Kế toán" gnucash`. Mỗi phòng có thư mục riêng (phòng khác không vào được, không thấy) và phần mềm riêng.
 2. Trên máy trạm, dùng khối lệnh trên nhưng thay lệnh cuối bằng `sudo ./desktop/onebee-xin-vao --ten ketoan-01 --phong ke-toan`. Máy tự tìm Box trong LAN và hiện mã 6 số.
 3. Trên Box, mở Sổ điều hành → thẻ **Máy trạm** (hoặc chạy `sudo onebee-box duyet-may` khi chưa bật HTTPS). So mã, chọn phòng, bấm Duyệt.
 4. Gõ lại mã trên máy trạm. Máy nhận cấu hình đã ký và mã hóa, rồi tự cài: sao lưu, Trợ lý AI, thư mục phòng `/mnt/phongban`, phần mềm của phòng.
@@ -152,7 +153,8 @@ cd onebee && sudo ./desktop/onebee-install.sh
   ([báo cáo](plans/reports/261117-kiem-thu-may-sach-va-nang-cap-box.md)); máy công tác qua NetBird `wt0`, nâng cấp 2.1.x → 2.2.0 và luồng E2E Sổ điều hành/Trung tâm OneBee
   ([báo cáo](plans/reports/261129-kiem-thu-netbird-ket-noi-tu-xa.md)); sổ kho và kế toán đầu-cuối với 4 vai trò trên Box
   ([báo cáo](plans/reports/kiem-thu-261117-1608-kho-ke-toan-box.md)); bài kiểm Box đầy đủ (bản 2.0.2, máy ảo Linux) đạt **251/251 mục**,
-  Box thật nâng sạch lên 2.0.2 kèm xoay CA sang IP mới, cài lại `changed=0` ([báo cáo](plans/reports/kiem-thu-261118-0445-da3-2.0.0-may-linux.md)).
+  Box thật nâng sạch lên 2.0.2 kèm xoay CA sang IP mới, cài lại `changed=0` ([báo cáo](plans/reports/kiem-thu-261118-0445-da3-2.0.0-may-linux.md));
+  Box nâng cấp tại chỗ 2.2.0 → 2.3.0: mạng Docker chuyển sang dải riêng, cài lại `changed=0 failed=0`, trang web và thư mục chung chạy bình thường.
 - ✅ Model AI chọn bằng bộ chấm 40 câu tiếng Việt (98%): [ADR 0003](docs/adr/0003-chon-model-ai-gemma.md), [reports/ai/](reports/ai/).
 
 

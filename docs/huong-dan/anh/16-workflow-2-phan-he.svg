@@ -42,7 +42,7 @@
     <!-- Khung phải: HĐH Box -->
     <rect x="690" y="20" width="570" height="715" rx="8" fill="#221f1d" stroke="#78716c" stroke-width="1.5" />
     <text x="975" y="44" text-anchor="middle" fill="#e7e5e4" font-size="13.5" font-weight="600">
-      USB Box · hệ điều hành (OneBee Box 2.2.0)
+      USB Box · hệ điều hành (OneBee Box 2.3.0)
     </text>
 
     <!-- ========== KHUNG TRÁI: CLIENT MINT ========== -->
@@ -225,16 +225,16 @@
     <!-- B_DEPT (Vàng - thủ công) -->
     <rect x="1073" y="468" width="172" height="86" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="2" />
     <text x="1159" y="489" text-anchor="middle" fill="#1c1917" font-size="12.5" font-weight="700">
-      Tạo phòng &amp; Bật HTTPS
+      Bật HTTPS &amp; Tạo phòng
     </text>
     <text x="1159" y="507" text-anchor="middle" fill="#44403c" font-size="11">
-      (thủ công)
+      (quản lý bấm trên web)
     </text>
     <text x="1159" y="524" text-anchor="middle" fill="#44403c" font-size="10.5">
-      them-phong · them-nguoi
+      onebee_box_https: true
     </text>
     <text x="1159" y="541" text-anchor="middle" fill="#44403c" font-size="10.5">
-      onebee_box_https: true
+      Web: Quản trị đơn vị
     </text>
 
     <!-- ========== KHU VỰC GIỮA (KẾT NỐI & PHỐI HỢP) ========== -->
