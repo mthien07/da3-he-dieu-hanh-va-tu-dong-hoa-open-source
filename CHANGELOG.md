@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [2.3.2] — 30/11/2026 — Hướng dẫn cài và trang chủ Box theo giao diện mới
+
+### Sửa
+- Trang chủ Box và lời dặn của Trợ lý AI thôi bảo nhân viên mở cửa sổ dòng lệnh gõ `hoi` hay nhờ quản trị lấy lại tệp: dùng nút
+  **Trợ lý AI** và **Trung tâm OneBee → Lấy lại tệp**; thẻ Trợ lý AI trên trang chủ không còn hiện tên nút như tiêu đề thứ hai (#70).
+- Hướng dẫn cài máy trạm, cài hàng loạt, tự thử trên máy ảo đi theo luồng máy xin vào Box và quản lý duyệt trên web; hướng dẫn cài Box
+  khai 3 giá trị, bật HTTPS ngay cho Box mới, sao lưu mặc định vào ổ Box; bỏ phần còn sót của biểu mẫu và giao diện Trợ lý cũ;
+  ảnh trang chủ Box chụp lại (#70).
+
+
 ## [2.3.1] — 30/11/2026 — Trợ lý AI trên web, đổi mật khẩu, tài liệu không dòng lệnh
 
 ### Thêm
