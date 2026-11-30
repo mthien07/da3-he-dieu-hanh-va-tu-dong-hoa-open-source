@@ -176,7 +176,7 @@
   when: onebee_logo is changed
   changed_when: true
 
-# Mục menu cho Trợ lý AI: lệnh hoi chỉ chạy trong cửa sổ dòng lệnh nên thanh tác vụ ghim lối mở giao diện web của Trợ lý
+# Mục menu cho Trợ lý AI: mở thẳng khu Trợ lý của Sổ điều hành trên Box (lệnh hoi vẫn còn cho người quen dòng lệnh)
 - name: Cài lệnh mở Trợ lý AI OneBee
   ansible.builtin.copy:
     src: onebee-mo-tro-ly-ai
@@ -192,7 +192,7 @@
       [Desktop Entry]
       Type=Application
       Name=Trợ lý AI OneBee
-      Comment=Hỏi Trợ lý AI chạy trên OneBee Box trong mạng nội bộ (AI có thể sai, hãy đọc lại)
+      Comment=Hỏi và soạn văn bản ngay trên trình duyệt, Trợ lý chạy trên OneBee Box (AI có thể sai, hãy đọc lại)
       Exec=onebee-mo-tro-ly-ai
       Icon=onebee-logo
       Terminal=false

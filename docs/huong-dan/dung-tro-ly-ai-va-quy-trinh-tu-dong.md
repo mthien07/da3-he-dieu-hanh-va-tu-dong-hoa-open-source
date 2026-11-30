@@ -2,8 +2,9 @@
 
 ## 1. Trợ lý AI (dịch vụ Trợ lý AI trên Box)
 - Trợ lý trả lời bằng tiếng Việt, chạy hoàn toàn trên Box (Gemma 4 qua Ollama), tra kho tri thức pháp lý và mẫu soạn văn bản
-  trong PostgreSQL. Không có giao diện web riêng: người dùng hỏi bằng lệnh `hoi` trên máy trạm (mục 2), luôn qua HTTPS trên tên
-  `box.<mã>.onebee.internal`; bật HTTPS xong mới dùng được Trợ lý.
+  trong PostgreSQL. Nhân viên bấm **Trợ lý AI** trong Trung tâm OneBee hoặc menu: trình duyệt mở thẳng khu **[I] Trợ lý AI**
+  của Sổ điều hành (`https://box.<mã>.onebee.internal/so-dieu-hanh/?khu=tro-ly`), đăng nhập là hỏi được, không cần khóa.
+  Người quen dòng lệnh dùng thêm lệnh `hoi` (mục 2). Cả hai chỉ chạy qua HTTPS trên tên Box; bật HTTPS xong mới dùng được Trợ lý.
 - **Mỗi nhân viên một khóa riêng** (không dùng chung): quản trị chạy trên Box
   `sudo onebee-box them-nguoi <tên> <nhóm>` — lệnh in **mật khẩu tạm và khóa Trợ lý AI đúng MỘT lần** để đưa trực tiếp cho người đó.
   Cấp lại khóa: `sudo onebee-box cap-khoa-hoi <tên>` (khóa cũ mất hiệu lực ngay). Thu hồi: `sudo onebee-box go-khoa-hoi <tên>`

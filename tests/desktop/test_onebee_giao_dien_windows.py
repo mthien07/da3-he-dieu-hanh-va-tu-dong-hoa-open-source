@@ -192,15 +192,34 @@ class LenhMoTroLyAi(unittest.TestCase):
         r = subprocess.run(["bash", "-n", LAUNCHER], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
 
-    def test_huong_dan_dung_lenh_hoi_khong_mo_giao_dien_web(self):
+    def chay(self, noi_dung_conf):
+        with tempfile.TemporaryDirectory() as tam:
+            conf = os.path.join(tam, "ho-tro.conf")
+            if noi_dung_conf is not None:
+                with open(conf, "w", encoding="utf-8") as f:
+                    f.write(noi_dung_conf)
+            moi_truong = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+            moi_truong["ONEBEE_HO_TRO_CONF"] = conf
+            return subprocess.run(["bash", LAUNCHER, "--in-dia-chi"], capture_output=True, text=True, env=moi_truong, timeout=30)
+
+    def test_mo_thang_khu_tro_ly_cua_so_dieu_hanh(self):
+        r = self.chay("# Quản lý bởi OneBee OS\nHO_TRO_URL=https://box.kiem-thu.onebee.internal/so-dieu-hanh/\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.strip(), "https://box.kiem-thu.onebee.internal/so-dieu-hanh/?khu=tro-ly")
+
+    def test_may_chua_noi_box_thi_bao_tieng_viet_khong_nhac_lenh(self):
+        for noi_dung in (None, "", "HO_TRO_URL=\n", "HO_TRO_URL=http://box.x.onebee.internal/so-dieu-hanh/\n",
+                         "HO_TRO_URL=https://evil.example/so-dieu-hanh/\n", "HO_TRO_URL=https://box.x.onebee.internal/so-dieu-hanh/;reboot\n",
+                         "HO_TRO_URL=https://box.x.onebee.internal/khac/\n"):
+            r = self.chay(noi_dung)
+            self.assertNotEqual(r.returncode, 0, repr(noi_dung))
+            self.assertEqual(r.stdout, "", repr(noi_dung))
+            self.assertIn("Máy chưa nối được OneBee Box", r.stderr)
+            self.assertIn("Kiểm tra máy", r.stderr)
         with open(LAUNCHER, encoding="utf-8") as f:
             ma = f.read()
-        self.assertIn("hoi <câu hỏi>", ma)
-        self.assertIn("hoi --tom-tat", ma)
-        self.assertIn("hoi --dan-khoa", ma)
-        self.assertIn("zenity --info", ma)
-        self.assertNotIn("xdg-open", ma)
-        self.assertNotIn("HOI_URL", ma)
+        self.assertNotIn("hoi ", ma.split("set -uo pipefail", 1)[1])   # nhân viên không phải gõ lệnh
+        self.assertNotIn("eval", ma)
 
 
 class RibbonLibreOffice(unittest.TestCase):

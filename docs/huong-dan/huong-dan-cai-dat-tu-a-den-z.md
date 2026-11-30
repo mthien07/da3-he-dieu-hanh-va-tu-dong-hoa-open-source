@@ -413,8 +413,8 @@ Mọi việc dưới đây **bấm chuột, không cần gõ lệnh, không cầ
 | Việc | Cách làm |
 |---|---|
 | **Lỡ xóa, sửa nhầm tệp của mình** | **Trung tâm OneBee → Lấy lại tệp**: chọn ngày sao lưu, gõ một phần tên tệp → **Tìm**, tích tệp cần lấy → **Lấy lại**. Tệp về thư mục **Đã lấy lại** trong thư mục cá nhân, không ghi đè tệp đang có. Bấm **Mở thư mục Đã lấy lại** để xem |
-| Hỏi Trợ lý AI | **Sổ điều hành → [I] Trợ lý AI** (đăng nhập là dùng được). AI có thể sai, hãy đọc lại |
-| Đổi mật khẩu đăng nhập | Mở `https://box.<mã-đơn-vị>.onebee.internal/dangnhap/settings/security` → **Change password**. Box hỏi một mã xác minh: nhờ quản lý bấm **Xem mã xác minh mới nhất** rồi đọc cho mình. Hộp đổi mật khẩu ghi tiếng Anh: *Old Password* = mật khẩu cũ, *New Password* = mật khẩu mới, *Repeat New Password* = gõ lại mật khẩu mới, *Submit* = lưu |
+| Hỏi Trợ lý AI | Bấm **Trợ lý AI** trong Trung tâm OneBee hoặc menu: trình duyệt mở thẳng **Sổ điều hành → [I] Trợ lý AI** (đăng nhập là dùng được). AI có thể sai, hãy đọc lại |
+| Đổi mật khẩu đăng nhập | Bấm **Đổi mật khẩu** ở trang *Cần giúp đỡ* của Trung tâm OneBee, hoặc ở đầu Sổ điều hành → **Change password**. Box hỏi một mã xác minh: nhờ quản lý bấm **Xem mã xác minh mới nhất** rồi đọc cho mình. Hộp đổi mật khẩu ghi tiếng Anh: *Old Password* = mật khẩu cũ, *New Password* = mật khẩu mới, *Repeat New Password* = gõ lại mật khẩu mới, *Submit* = lưu |
 | Đi công tác, cần làm việc từ xa | **Trung tâm OneBee → Làm việc từ xa → Xin làm việc từ xa**, chờ quản lý duyệt. Máy ở ngoài văn phòng và quản lý gửi mã: **Kích hoạt bằng mã** |
 | Máy chạy lạ, không vào được Box | **Trung tâm OneBee → Kiểm tra máy → Kiểm tra ngay**, làm theo gợi ý (→) |
 | Cần kỹ thuật giúp | **Trung tâm OneBee → Cần giúp đỡ → Báo cần hỗ trợ**. Kỹ thuật cần xem màn hình: **Cho phép kỹ thuật xem màn hình**, đọc mã cho kỹ thuật |

@@ -116,6 +116,13 @@ class TrangTinh(unittest.TestCase):
         self.assertIn("luu-y-ai", h)     # dòng nhắc "AI có thể sai" luôn hiện cạnh kết quả
         self.assertIn("AI có thể sai", h)
 
+    def test_co_loi_doi_mat_khau_cho_moi_nguoi_dang_nhap(self):
+        # trang tài khoản của cổng đăng nhập có nút đổi mật khẩu; /dangnhap/settings chỉ là trang chọn mục
+        self.assertRegex(self.html, r'<a [^>]*id="nut-doi-mat-khau" href="/dangnhap/settings/security">Đổi mật khẩu</a>')
+
+    def test_tham_so_khu_tro_ly_mo_thang_khu_i(self):
+        self.assertIn('if (khuTuDiaChi()) { chonKhu(khuTuDiaChi()); document.getElementById("i-cau-hoi").focus(); }', self.js)
+
     def test_co_loi_vao_trang_quan_tri_chi_hien_cho_quan_ly_ky_thuat(self):
         self.assertRegex(self.html, r'<a [^>]*id="nut-quan-tri" href="/so-dieu-hanh/quan-tri/" hidden>Quản trị đơn vị</a>')
         self.assertIn('getElementById("nut-quan-tri").hidden = VAI_TRO_MAY.indexOf(HOSO.vai_tro) < 0', self.js)
@@ -213,6 +220,25 @@ class MaJavaScript(unittest.TestCase):
         for gia_tri, mong_doi in (("0-4/5", 5), ("*/0", 0), ("*/137", 137), ("0-0/*", None), ("", None), ("sai", None)):
             self.assertEqual(self.chay(f"docSoDong({json.dumps(gia_tri)})"), mong_doi, gia_tri)
         self.assertIsNone(self.chay("docSoDong(null)"))
+
+    def test_khu_tu_dia_chi_chi_nhan_tro_ly(self):
+        for search, mong_doi in (("?khu=tro-ly", "khu-i"), ("?khu=tro-ly&may=x", "khu-i"), ("?khu=tu-xa", ""), ("?khu=khu-i", ""),
+                                 ("?khu=TRO-LY", ""), ("", ""), ("?may=ketoan-01", "")):
+            bieu_thuc = (f"(function(){{ globalThis.window = {{location: {{search: {json.dumps(search)}}}}}; "
+                         "globalThis.URLSearchParams = URLSearchParams; return khuTuDiaChi(); })()")
+            self.assertEqual(self.chay_co_url(bieu_thuc), mong_doi, search)
+        self.assertEqual(self.chay("khuTuDiaChi()"), "")   # không có window (chạy ngoài trình duyệt)
+
+    def chay_co_url(self, bieu_thuc):
+        ma = (
+            "const vm = require('vm'); const fs = require('fs');\n"
+            "const ctx = vm.createContext({URLSearchParams});\n"
+            "vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), ctx, {filename: 'so-dieu-hanh.js'});\n"
+            f"console.log(JSON.stringify(vm.runInContext({json.dumps(bieu_thuc)}, ctx)));\n"
+        )
+        r = subprocess.run([NODE, "-e", ma, JS], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
 
     def test_don_hang_hop_le(self):
         kq = self.chay("""dungDonHang({khach_hang: '  HTX An Phú ', mat_hang: 'Mật ong', so_luong_kg: '3', don_gia: '100000',

@@ -273,6 +273,20 @@ class TrungTamOneBee(unittest.TestCase):
         # Gốc đã có query thì nối bằng &
         self.assertEqual(self.tt.dung_dia_chi_xin_tu_xa("https://b/so-dieu-hanh/?a=1", "may-1"), "https://b/so-dieu-hanh/?a=1&khu=tu-xa&may=may-1")
 
+    def test_nut_doi_mat_khau_mo_trang_tai_khoan_tren_ten_box(self):
+        conf = self.ghi("ho-tro.conf", "HO_TRO_URL=https://box.kiem-thu.onebee.internal/so-dieu-hanh/\n")
+        self.assertEqual(self.tt.dia_chi_doi_mat_khau(conf), "https://box.kiem-thu.onebee.internal/dangnhap/settings/security")
+        for noi_dung in ("", "HO_TRO_URL=\n", "HO_TRO_URL=javascript:alert(1)\n"):
+            self.assertIsNone(self.tt.dia_chi_doi_mat_khau(self.ghi("hong.conf", noi_dung)), repr(noi_dung))
+        self.assertIsNone(self.tt.dia_chi_doi_mat_khau(os.path.join(self.tam.name, "khong-co.conf")))
+        with open(TRUNG_TAM, encoding="utf-8") as f:
+            ma = f.read()
+        self.assertIn('Gtk.Button.new_with_label("Đổi mật khẩu")', ma)
+        self.assertIn('chay_lenh(["xdg-open", dia_chi], "Đổi mật khẩu")', ma)
+        for y in ("Xem mã xác minh mới nhất", "Old Password", "New Password", "Repeat New Password"):
+            self.assertIn(y, self.tt.HUONG_DAN_DOI_MAT_KHAU)
+        self.assertNotIn("sudo", self.tt.HUONG_DAN_DOI_MAT_KHAU)
+
     def test_ten_may_la_bi_tu_choi(self):
         thieu = os.path.join(self.tam.name, "khong-co.env")
         for la in ("may la", "may;rm -rf /", "máy-việt", "-bat-dau-bang-gach", "a" * 33, "", "may&khu=khac", "may%20x", "../etc"):

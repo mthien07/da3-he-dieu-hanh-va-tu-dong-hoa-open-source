@@ -30,7 +30,7 @@ import sys
 import tempfile
 import threading
 import time
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 
 # Bảng khai báo các trang theo thứ tự hiện trên thanh chuyển trang. Thêm trang: thêm một dòng ở đây và một hàm dựng trang.
 TRANG = [("bat-dau", "Bắt đầu"), ("tu-xa", "Làm việc từ xa"), ("lay-lai", "Lấy lại tệp"), ("phim-tat", "Phím tắt"), ("kiem-tra", "Kiểm tra máy"), ("tro-giup", "Cần giúp đỡ")]
@@ -50,6 +50,10 @@ TEP_CHIA_SE = "/usr/share/applications/onebee-chia-se-noi-bo.desktop"
 TEP_BAO_HO_TRO = "/usr/share/applications/onebee-bao-ho-tro.desktop"
 TEP_TRANG_THAI_TU_XA = "/var/lib/onebee/tu-xa-trang-thai.json"   # do onebee-chon-duong-box ghi (root), ai cũng đọc được
 TEP_HO_TRO_MAC_DINH = "/etc/onebee-ho-tro.conf"   # HO_TRO_URL= là địa chỉ Sổ điều hành trên tên Box
+DUONG_DOI_MAT_KHAU = "/dangnhap/settings/security"   # trang tài khoản của cổng đăng nhập Box, có nút đổi mật khẩu
+HUONG_DAN_DOI_MAT_KHAU = ("Trang mở ra ghi tiếng Anh: bấm Change password. Box hỏi một mã xác minh: nhờ quản lý bấm "
+                          "\"Xem mã xác minh mới nhất\" trên trang Quản trị đơn vị rồi đọc mã cho mình. Old Password là mật khẩu cũ, "
+                          "New Password là mật khẩu mới, Repeat New Password là gõ lại mật khẩu mới, Submit là lưu.")
 TEP_MAY_TRAM_MAC_DINH = "/etc/onebee/may-tram.env"   # thường chỉ root đọc được; không đọc được thì dùng tên máy (hostname)
 LENH_KICH_HOAT = "/usr/local/bin/onebee-kich-hoat-tu-xa"   # lớp bọc có chính sách polkit riêng: không đòi mật khẩu quản trị
 LENH_LAY_LAI = "/usr/local/bin/onebee-lay-lai-tep"
@@ -83,7 +87,7 @@ O_BAT_DAU = [
     {"ma": "thu-muc-chung", "ten": "Thư mục chung của đơn vị", "mo_ta": "File dùng chung trên OneBee Box",
      "bieu_tuong": "folder-remote", "lenh": ["gtk-launch", "onebee-chia-se-noi-bo"], "can_tep": TEP_CHIA_SE,
      "ly_do_thieu": "Máy này chưa nối OneBee Box nên chưa có thư mục chung. Hãy báo kỹ thuật OneBee."},
-    {"ma": "tro-ly-ai", "ten": "Trợ lý AI", "mo_ta": "Soạn công văn, tóm tắt văn bản — AI có thể sai, hãy đọc lại",
+    {"ma": "tro-ly-ai", "ten": "Trợ lý AI", "mo_ta": "Hỏi và soạn văn bản ngay trên trình duyệt — AI có thể sai, hãy đọc lại",
      "bieu_tuong": "onebee-logo", "lenh": ["onebee-mo-tro-ly-ai"], "can_lenh": "onebee-mo-tro-ly-ai",
      "ly_do_thieu": "Máy này chưa cài Trợ lý AI OneBee. Hãy báo kỹ thuật OneBee."},
     {"ma": "lam-viec-tu-xa", "ten": "Làm việc từ xa", "mo_ta": "Xem trạng thái, xin làm việc ngoài văn phòng",
@@ -276,6 +280,15 @@ def ten_may_tu_xa(duong_may_tram, ten_host):
 def dung_dia_chi_xin_tu_xa(goc, may):
     """Địa chỉ Sổ điều hành kèm ?khu=tu-xa&may=<tên máy>; giá trị được mã hóa phần trăm, không đi qua shell."""
     return goc + ("&" if "?" in goc else "?") + urlencode([("khu", "tu-xa"), ("may", may)], quote_via=quote)
+
+
+def dia_chi_doi_mat_khau(duong_ho_tro):
+    """Trang đổi mật khẩu đăng nhập trên cùng tên Box với Sổ điều hành; None khi máy chưa nối Box."""
+    goc = doc_dia_chi_so_dieu_hanh(duong_ho_tro)
+    if goc is None:
+        return None
+    phan = urlsplit(goc)
+    return f"{phan.scheme}://{phan.netloc}{DUONG_DOI_MAT_KHAU}"
 
 
 def chuan_bi_xin_tu_xa(duong_ho_tro, duong_may_tram, ten_host):
@@ -1042,6 +1055,24 @@ def chay_giao_dien(tham_so):
 
         nut_bao.connect("clicked", bam_bao_ho_tro)
         khung.pack_start(nut_bao, False, False, 0)
+
+        nut_doi_mat_khau = Gtk.Button.new_with_label("Đổi mật khẩu")
+        nut_doi_mat_khau.set_halign(Gtk.Align.START)
+
+        def bam_doi_mat_khau(_nut):
+            dia_chi = dia_chi_doi_mat_khau(os.environ.get("ONEBEE_HO_TRO_CONF") or TEP_HO_TRO_MAC_DINH)
+            if dia_chi is None:
+                bao_loi("Máy này chưa nối OneBee Box nên chưa mở được trang đổi mật khẩu. Hãy báo kỹ thuật OneBee.")
+                return
+            chay_lenh(["xdg-open", dia_chi], "Đổi mật khẩu")
+
+        nut_doi_mat_khau.connect("clicked", bam_doi_mat_khau)
+        khung.pack_start(nut_doi_mat_khau, False, False, 0)
+
+        huong_dan_mat_khau = Gtk.Label(label=HUONG_DAN_DOI_MAT_KHAU)
+        huong_dan_mat_khau.set_xalign(0)
+        huong_dan_mat_khau.set_line_wrap(True)
+        khung.pack_start(huong_dan_mat_khau, False, False, 0)
 
         nut_lay_lai = Gtk.Button.new_with_label("Lỡ xóa tệp: lấy lại")
         nut_lay_lai.set_halign(Gtk.Align.START)
