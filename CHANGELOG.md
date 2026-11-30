@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [2.3.0] — 30/11/2026 — Quản trị đơn vị bằng chuột, nhân viên tự lấy lại tệp
+
+### Thêm
+- **Trang Quản trị đơn vị** (`/so-dieu-hanh/quan-tri/`, chỉ quản lý và kỹ thuật, đăng nhập hai lớp): thêm, xóa người, cấp lại mật khẩu,
+  xem mã xác minh; tạo, sửa phòng ban, chuyển máy giữa phòng, đổi mật khẩu thư mục phòng; cập nhật, đẩy lại cấu hình, thu hồi máy trạm;
+  sao lưu ngay, lấy lại thư mục phòng; cài email và Telegram kèm gửi thử; nhật ký ai làm gì. Box tự xác minh lại phiên đăng nhập trước
+  mỗi việc và chỉ nhận danh sách việc cho phép. Nút **Quản trị đơn vị** ở đầu Sổ điều hành (#60, #65).
+- **Nhân viên tự lấy lại tệp lỡ xóa** trong Trung tâm OneBee (trang *Lấy lại tệp*): chọn ngày sao lưu, tìm theo tên, tích tệp; tệp về
+  `~/Đã lấy lại/`, không ghi đè tệp đang có, không thấy tệp của người khác, không cần mật khẩu quản trị (#61, #65).
+- Nút **Kích hoạt bằng mã** (làm việc từ xa) không còn đòi mật khẩu quản trị với nhân viên thường (#61, #65).
+
+### Sửa
+- **Docker trên Box dùng dải mạng riêng** `10.213.0.0/16` (cầu `10.212.0.1/24`): Box nối vào wifi phát từ điện thoại (`172.20.10.x`)
+  hay router dùng dải 172.x vẫn vào được. Đổi được bằng `onebee_box_docker_dai`, `onebee_box_docker_cau`; bộ cài dừng kèm hướng dẫn khi dải
+  trùng mạng Box đang nối. **Nâng cấp từ 2.2.0: dịch vụ gián đoạn vài phút trong lượt cài đầu** vì mạng của Docker được tạo lại (#63).
+- Làm việc từ xa và máy xin vào: vài thao tác liên tiếp không còn làm bộ theo dõi yêu cầu của Box ngừng hẳn; yêu cầu tới lúc Box đang bận
+  được xử lý ngay thay vì chờ 2 đến 15 phút (#62).
+- Bộ kiểm Box đầy đủ chạy hết các mục máy đi công tác (bản 2.2.0 dừng giữa chừng vì sai tên cổng mạng trong bài kiểm) (#64).
+
 ## [2.2.0] — 29/11/2026 — Máy trạm đi công tác qua NetBird và giao diện 0 dòng lệnh
 
 ### Thay đổi
