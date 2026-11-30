@@ -34,7 +34,7 @@ Mục tiêu: dùng được các tiện ích trên OneBee Box, biết dữ liệ
    Thực hành đổi mật khẩu: **Trung tâm OneBee → Cần giúp đỡ → Đổi mật khẩu** → **Change password**; Box hỏi một mã xác minh, quản lý
    bấm **Xem mã xác minh mới nhất** trên trang Quản trị đơn vị rồi đọc cho mình.
    Khi Box đã bật HTTPS: mở Box bằng dấu trang/trang chủ của trình duyệt; **mọi cảnh báo chứng chỉ ở địa chỉ Box là dấu hiệu bị tấn công — không bấm "tiếp tục", báo kỹ thuật.**
-2. (15') Biểu mẫu: tóm tắt PDF (`/form/onebee-tom-tat`), nhập đơn hàng (`/form/onebee-don-hang`) — tài khoản `nhanvien`.
+2. (15') Sổ điều hành, khu **[H] Bàn làm việc**: gửi đơn hàng, báo cần hỗ trợ, khảo sát hài lòng (ẩn danh); xem đơn chờ duyệt ở khu **[P]**.
 3. (10') Sao lưu: máy tự sao lưu 12:00 hằng ngày lên Box. Lỡ xóa file của mình: **Trung tâm OneBee → Lấy lại tệp**, chọn ngày sao lưu,
    gõ một phần tên tệp → **Tìm**, tích tệp → **Lấy lại**; tệp về thư mục **Đã lấy lại**, không ghi đè tệp đang có.
    Thực hành: mỗi người xóa thử một tệp nháp đã có từ hôm trước rồi tự lấy lại.

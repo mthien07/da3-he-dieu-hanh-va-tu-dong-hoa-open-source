@@ -59,14 +59,13 @@ Tài khoản trình soạn: `kythuat`, mật khẩu dòng `quy-trinh-soan-luong`
 | Tóm tắt văn bản PDF | Nhân viên mở mục Tóm tắt văn bản của Sổ điều hành (giai đoạn 4) | Bản tóm tắt 3/5/7 ý (AI trên Box) |
 | Nhập đơn hàng | Nhân viên mở mục Nhập đơn hàng của Sổ điều hành (giai đoạn 4) | Ghi thẳng CSDL `onebee.don_hang`, chờ quản lý duyệt |
 | Tổng hợp đơn hàng | 17:00 hằng ngày | Email số đơn, tổng tiền, theo mặt hàng |
-| Báo cần hỗ trợ | Nhân viên mở menu "Báo cần hỗ trợ" hoặc `/form/onebee-ho-tro` | Ghi sổ + email kỹ thuật (GẤP ghi ở tiêu đề) |
-| Xử lý yêu cầu hỗ trợ | Kỹ thuật mở `/form/onebee-xu-ly` (tài khoản `kythuat`) | Ghi cách xử lý, số phút |
-| Khảo sát hài lòng | Gửi link `/form/onebee-khao-sat` (ẩn danh) | Ghi phiếu; `onebee-box bao-cao-tuan` tổng hợp |
+| Báo cần hỗ trợ | Nhân viên bấm "Báo cần hỗ trợ" (Trung tâm OneBee, menu) hoặc khu [H] của Sổ điều hành | Ghi sổ + email kỹ thuật (GẤP ghi ở tiêu đề) |
+| Khảo sát hài lòng | Nhân viên điền ở khu [H] của Sổ điều hành (ẩn danh) | Ghi phiếu; `onebee-box bao-cao-tuan` tổng hợp |
 | Nhận tình trạng máy trạm | Máy trạm gửi mỗi giờ | Lưu tình trạng cho `onebee-box may-tram` và email báo cáo 23:00 ([quan-ly-may-tram.md](quan-ly-may-tram.md)) |
 
 ![Biểu mẫu Báo cần hỗ trợ](anh/05-bieu-mau-bao-can-ho-tro.png)
 
-Biểu mẫu đòi tài khoản `nhanvien`, mật khẩu dòng `bieu-mau-nhanvien` trong `in-khoa` (biểu mẫu xử lý: tài khoản `kythuat`, dòng `bieu-mau-kythuat`).
+Biểu mẫu nằm trong Sổ điều hành, dùng tài khoản đăng nhập một lần của từng người (tài khoản chung `nhanvien` của bản cũ đã bỏ).
 Sổ hỗ trợ và khảo sát nằm ở `/srv/onebee/ho-tro/` trên Box (chỉ root đọc, có trong bản sao lưu Box).
 
 ### Lịch nhắc hạn
