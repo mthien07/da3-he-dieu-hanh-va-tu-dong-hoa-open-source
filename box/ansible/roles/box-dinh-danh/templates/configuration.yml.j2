@@ -62,6 +62,15 @@ access_control:
       resources: ['^/tu-xa/webhook/onebee-tu-xa-xin([?].*)?$']
       subject: ['group:nhan_vien']
       policy: 'one_factor'
+    # Trang Quản trị đơn vị (cả JS/CSS): chỉ quản lý và kỹ thuật, hai lớp; người khác bị chặn ngay ở cổng (phải đứng trước luật
+    # chung của Sổ điều hành, vì luật đầu tiên khớp thắng). Việc thật vẫn qua /quy-trinh/ và root tự xác minh lại phiên.
+    - domain: '{{ ten_box }}'
+      resources: ['^/so-dieu-hanh/quan-tri([/?].*)?$']
+      subject: ['group:ky_thuat', 'group:quan_ly']
+      policy: 'two_factor'
+    - domain: '{{ ten_box }}'
+      resources: ['^/so-dieu-hanh/quan-tri([/?].*)?$']
+      policy: 'deny'
     # Ứng dụng Sổ điều hành: kỹ thuật, quản lý, thủ kho, kế toán hai lớp; nhân viên một lớp
     # (trang tĩnh và các lời gọi /api/, /files/, /ai/)
     - domain: '{{ ten_box }}'

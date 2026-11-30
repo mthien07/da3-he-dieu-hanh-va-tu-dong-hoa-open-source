@@ -14,6 +14,8 @@
 #   onebee-box tu-xa                    Bảng các lượt duyệt máy công tác đang có
 #   onebee-box tu-xa-ap-dung            Áp dụng danh sách vào tường lửa + Samba, thu hồi lượt hết hạn (bộ hẹn giờ gọi)
 #   onebee-box xu-ly-tu-xa              Thực hiện các yêu cầu xin/duyệt/từ chối/khóa làm việc từ xa gửi từ Sổ điều hành, xuất trạng thái cho trang web (dịch vụ onebee-tu-xa-xu-ly gọi)
+#   onebee-box xu-ly-quan-tri           Thực hiện việc quản trị gửi từ trang Quản trị đơn vị (tự xác minh lại phiên đăng nhập), xuất nhật ký cho trang web (dịch vụ onebee-quan-tri-xu-ly gọi)
+#   onebee-box chay-viec-quan-tri <mã>  Làm một việc lâu của trang Quản trị (đẩy cấu hình xuống máy của phòng…) — xu-ly-quan-tri tự gọi
 #   onebee-box dat-khoa-netbird [--nhom <ID>] [--url <https://...>] [--tu-stdin] [--bo-qua-kiem] [--xoa]  Lưu/gỡ cấu hình NetBird REST API (0600) để tự tạo setup key và xóa peer
 #   onebee-box don-tailscale            Gỡ sạch Tailscale cũ khỏi Box (từ chối khi phiên hiện tại đang đi qua Tailscale); chạy lại không lỗi
 #   onebee-box ghim-lai-may <ten-may>            Máy cài lại hệ điều hành: bỏ khóa SSH đã ghim để ghim lại
@@ -64,6 +66,8 @@ LIB=/usr/local/lib/onebee-box
 [[ ! -f "${LIB}/tu-xa.sh" ]] || . "${LIB}/tu-xa.sh"
 # shellcheck source=/dev/null
 [[ ! -f "${LIB}/phong-ban.sh" ]] || . "${LIB}/phong-ban.sh"
+# shellcheck source=/dev/null
+[[ ! -f "${LIB}/quan-tri.sh" ]] || . "${LIB}/quan-tri.sh"
 # shellcheck source=/dev/null
 . "${LIB}/chan-doan.sh"
 
@@ -682,21 +686,34 @@ EOF
 # ---- Tài khoản đăng nhập một lần (Authelia) ----
 # Mật khẩu tạm do Authelia sinh và băm trong container (--random): mật khẩu không nằm trên dòng lệnh nào (ps), không ghi vào tệp hay nhật ký —
 # chỉ in ra màn hình đúng một lần. Tệp người dùng chỉ giữ bản băm argon2id.
-cmd_them_nguoi() {
-  local ten="${1:-}" nhom="${2:-}" kq mk bam khoa
+# Mật khẩu tạm ngẫu nhiên + bản băm argon2id do chính Authelia tạo (mật khẩu không bao giờ nằm trên dòng lệnh nào).
+# Đặt hai biến MK_TAM, BAM_TAM (không chạy trong $(…) để die dừng đúng lệnh gọi). Dùng chung cho them-nguoi và trang Quản trị.
+sinh_mat_khau_tam() {
+  local kq
+  kq="$(docker exec onebee-authelia authelia crypto hash generate argon2 --random --random.length 16 --random.charset alphanumeric)" \
+    || die "Không tạo được mật khẩu: dịch vụ định danh (onebee-authelia) chưa chạy — xem: sudo onebee-box trang-thai"
+  MK_TAM="$(sed -n 's/^Random Password: //p' <<<"${kq}")"
+  BAM_TAM="$(sed -n 's/^Digest: //p' <<<"${kq}")"
+  [[ "${MK_TAM}" =~ ^[A-Za-z0-9]{16}$ && "${BAM_TAM}" == '$argon2id$'* ]] || die "Dịch vụ định danh trả kết quả lạ — chưa đổi gì"
+}
+
+# Kiểm tên + nhóm, tạo tài khoản với mật khẩu tạm (MK_TAM). Không cấp khóa Trợ lý AI.
+tao_nguoi_dung() {
+  local ten="$1" nhom="$2"
   [[ "${ten}" =~ ^[a-z0-9][a-z0-9-]{0,31}$ ]] \
     || die "Cách dùng: sudo onebee-box them-nguoi <tên> <nhóm> — tên chỉ gồm chữ thường không dấu, số, dấu gạch (vd: an, ke-toan-1)"
   trong_mang "${nhom}" "${NHOM_NGUOI_DUNG[@]}" || die "Nhóm phải là một trong: ${NHOM_NGUOI_DUNG[*]}"
   [[ -f "${NGUOI_DUNG_TEP}" ]] || die "Chưa có tệp người dùng ${NGUOI_DUNG_TEP} — chạy bộ cài OneBee Box"
   ! nguoi_dung_py co "${NGUOI_DUNG_TEP}" "${ten}" || die "Đã có tài khoản ${ten} (đổi nhóm/cấp lại mật khẩu: xoa-nguoi rồi them-nguoi)"
-  kq="$(docker exec onebee-authelia authelia crypto hash generate argon2 --random --random.length 16 --random.charset alphanumeric)" \
-    || die "Không tạo được mật khẩu: dịch vụ định danh (onebee-authelia) chưa chạy — xem: sudo onebee-box trang-thai"
-  mk="$(sed -n 's/^Random Password: //p' <<<"${kq}")"
-  bam="$(sed -n 's/^Digest: //p' <<<"${kq}")"
-  [[ "${mk}" =~ ^[A-Za-z0-9]{16}$ && "${bam}" == '$argon2id$'* ]] || die "Dịch vụ định danh trả kết quả lạ — chưa tạo tài khoản ${ten}"
-  ONEBEE_BAM="${bam}" nguoi_dung_py them "${NGUOI_DUNG_TEP}" "${ten}" "${nhom}" "${ten}@${BOX_MA_DON_VI}.onebee.internal"
+  sinh_mat_khau_tam
+  ONEBEE_BAM="${BAM_TAM}" nguoi_dung_py them "${NGUOI_DUNG_TEP}" "${ten}" "${nhom}" "${ten}@${BOX_MA_DON_VI}.onebee.internal"
+}
+
+cmd_them_nguoi() {
+  local ten="${1:-}" nhom="${2:-}" khoa
+  tao_nguoi_dung "${ten}" "${nhom}"
   echo "Đã tạo tài khoản ${ten} (nhóm ${nhom}). Đăng nhập tại: https://box.${BOX_MA_DON_VI}.onebee.internal/dangnhap/"
-  echo "Mật khẩu tạm (chỉ hiện MỘT lần, đưa trực tiếp cho người dùng, không gửi qua Zalo/email): ${mk}"
+  echo "Mật khẩu tạm (chỉ hiện MỘT lần, đưa trực tiếp cho người dùng, không gửi qua Zalo/email): ${MK_TAM}"
   khoa="$(hoi_khoa cap nguoi "${ten}" 2>/dev/null)" \
     || { warn "Chưa cấp được khóa Trợ lý AI của ${ten} — chạy lại: sudo onebee-box cap-khoa-hoi ${ten}"; khoa=""; }
   [[ -z "${khoa}" ]] || echo "Khóa Trợ lý AI (chỉ hiện MỘT lần, trên máy trạm họ chạy 'hoi --dan-khoa' rồi dán): ${khoa}"
@@ -722,7 +739,8 @@ cmd_danh_sach_nguoi() {
 
 # Mã xác minh (8 ký tự) Authelia ghi vào tệp thông báo khi người dùng ghi danh hai lớp — quản trị đọc rồi đưa trực tiếp cho đúng người đó.
 # Tệp chỉ giữ thông báo mới nhất. Mã hết hạn sau vài phút; không ghi mã vào nhật ký.
-cmd_ma_xac_nhan() {
+# In một dòng "<mã>\t<người nhận>\t<lúc, theo giờ Box như Authelia ghi>" của thông báo mới nhất; die khi chưa có mã
+doc_ma_xac_nhan() {
   [[ -s "${THONG_BAO_TEP}" ]] || die "Chưa có mã xác minh nào (người dùng chưa bấm ghi danh hai lớp trên trang đăng nhập)"
   python3 -I - "${THONG_BAO_TEP}" <<'PY'
 import re, sys
@@ -736,11 +754,19 @@ for i, d in enumerate(dong):
         ma = next((x.strip() for x in dong[i + 1:] if x.strip() and not set(x.strip()) <= {"-"}), "")
         break
 if not re.fullmatch(r"[A-Za-z0-9]{6,16}", ma):
-    sys.exit("LỖI: tệp thông báo không có mã xác minh")
-print("Người nhận:", lay("Recipient: ").strip("{}"))
-print("Lúc (giờ UTC):", lay("Date: ")[:19])
-print("Mã xác minh:", ma)
+    sys.exit("LỖI: chưa có mã xác minh mới — người dùng bấm ghi danh hai lớp (hoặc gửi lại mã) trên trang đăng nhập trước, rồi xem lại")
+nhan = re.sub(r"[\t\r\n]", " ", lay("Recipient: ").strip("{}"))[:200]
+print(ma + "\t" + nhan + "\t" + re.sub(r"[\t\r\n]", " ", lay("Date: ")[:19]))
 PY
+}
+
+cmd_ma_xac_nhan() {
+  local dong ma nhan luc
+  dong="$(doc_ma_xac_nhan)" || exit 1
+  IFS=$'\t' read -r ma nhan luc <<<"${dong}"
+  echo "Người nhận: ${nhan}"
+  echo "Lúc: ${luc}"
+  echo "Mã xác minh: ${ma}"
 }
 
 # ---- Lối thoát khi đăng nhập một lần hỏng (không ai đăng nhập được) ----
@@ -834,6 +860,8 @@ case "${1:-}" in
   tu-xa) shift; cmd_tu_xa "$@" ;;
   xu-ly-tu-xa) xu_ly_tu_xa ;;   # dịch vụ onebee-tu-xa-xu-ly (systemd path + hẹn giờ 2 phút) gọi; tự giữ khóa riêng, không chờ sao lưu
   tu-xa-ap-dung) tu_xa_ap_dung ;;
+  xu-ly-quan-tri) xu_ly_quan_tri ;;   # dịch vụ onebee-quan-tri-xu-ly (systemd path + hẹn giờ 2 phút) gọi; tự giữ khóa riêng
+  chay-viec-quan-tri) shift; chay_viec_quan_tri "$@" ;;   # đơn vị systemd onebee-qt-<mã> do xu-ly-quan-tri tạo cho việc lâu
   dat-khoa-netbird) shift; cmd_dat_khoa_netbird "$@" ;;
   don-tailscale) cmd_don_tailscale ;;
   ghim-lai-may) shift; cmd_ghim_lai_may "$@" ;;

@@ -21,6 +21,7 @@
     - {path: "{{ onebee_box_dir }}/portal/site"}
     # Thư mục trang phải có TRƯỚC khi sinh trang: Caddy gắn ./portal/site vào /srv, thiếu thư mục là bộ cài dừng
     - {path: "{{ onebee_box_dir }}/portal/site/so-dieu-hanh"}
+    - {path: "{{ onebee_box_dir }}/portal/site/so-dieu-hanh/quan-tri"}
     - {path: "{{ onebee_box_dir }}/portal/site-http"}
     - {path: "{{ onebee_box_data }}/caddy", mode: "0700"}
     - {path: "{{ onebee_box_data }}/caddy/data", mode: "0700"}
@@ -89,17 +90,27 @@
     - {src: onebee-box-sao-luu.sh.j2, dest: /usr/local/lib/onebee-box/sao-luu.sh, mode: "0640"}
     - {src: onebee-box-tu-xa.sh.j2, dest: /usr/local/lib/onebee-box/tu-xa.sh, mode: "0640"}
     - {src: onebee-box-phong-ban.sh.j2, dest: /usr/local/lib/onebee-box/phong-ban.sh, mode: "0640"}
+    - {src: onebee-box-quan-tri.sh.j2, dest: /usr/local/lib/onebee-box/quan-tri.sh, mode: "0640"}
     - {src: onebee-box-chan-doan.sh.j2, dest: /usr/local/lib/onebee-box/chan-doan.sh, mode: "0640"}
     - {src: onebee-canh-bao.sh.j2, dest: /usr/local/bin/onebee-canh-bao, mode: "0755"}
     - {src: onebee-box.sh.j2, dest: /usr/local/sbin/onebee-box, mode: "0750"}
 
-- name: Cài công cụ gọi NetBird REST API
+- name: Cài công cụ gọi NetBird REST API và công cụ kênh quản trị
   ansible.builtin.copy:
-    src: onebee-netbird-api.py
-    dest: /usr/local/lib/onebee-box/onebee-netbird-api.py
+    src: "{{ item }}"
+    dest: "/usr/local/lib/onebee-box/{{ item }}"
     owner: root
     group: root
     mode: "0750"
+  loop: [onebee-netbird-api.py, onebee-quan-tri.py]
+
+- name: Ghi danh mục phần mềm phòng ban cho trang Quản trị đơn vị
+  ansible.builtin.copy:
+    content: "{{ onebee_box_danh_muc_phan_mem | to_nice_json }}\n"
+    dest: /usr/local/lib/onebee-box/danh-muc-phan-mem.json
+    owner: root
+    group: root
+    mode: "0644"
 
 # Đường dẫn bộ cài: onebee-box xoay-khoa --box chạy lại bộ cài để áp dụng mật khẩu mới
 - name: Ghi đường dẫn bộ cài OneBee Box
@@ -165,6 +176,24 @@
     group: root
     mode: "0644"
   loop: [so-dieu-hanh.css, so-dieu-hanh.js, so-dieu-hanh-kho.js, so-dieu-hanh-tu-xa.js]
+
+# Trang Quản trị đơn vị: trang riêng dưới /so-dieu-hanh/quan-tri/ (cùng luật đăng nhập; nhân viên không tải mã quản trị)
+- name: Sinh trang Quản trị đơn vị
+  ansible.builtin.template:
+    src: so-dieu-hanh-quan-tri.html.j2
+    dest: "{{ onebee_box_dir }}/portal/site/so-dieu-hanh/quan-tri/index.html"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Chép mã và kiểu của trang Quản trị đơn vị
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ onebee_box_dir }}/portal/site/so-dieu-hanh/quan-tri/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [so-dieu-hanh-quan-tri.js, so-dieu-hanh-quan-tri.css]
 
 - name: Sinh cấu hình cổng Caddy
   ansible.builtin.template:
