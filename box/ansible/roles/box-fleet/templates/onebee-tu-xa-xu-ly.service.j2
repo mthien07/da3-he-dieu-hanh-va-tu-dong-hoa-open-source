@@ -3,6 +3,9 @@
 # Quản lý bởi OneBee OS
 [Unit]
 Description=OneBee Box — thực hiện yêu cầu làm việc từ xa gửi từ Sổ điều hành (duyệt, từ chối, khóa) và xuất trạng thái máy công tác
+# Mỗi yêu cầu làm thư mục trao đổi đổi nhiều lần nên .path gọi dịch vụ dồn dập; giới hạn mặc định (5 lần/10 giây) sẽ làm .path
+# hỏng luôn. Dịch vụ tự khóa và tự gom mọi yêu cầu đang chờ, gọi thừa chỉ là một lượt quét rỗng.
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot

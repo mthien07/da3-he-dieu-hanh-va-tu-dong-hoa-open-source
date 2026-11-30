@@ -669,20 +669,32 @@ xu_ly_mot_tu_xa() {
 
 # Xử lý mọi yêu cầu chưa có kết quả, dọn tệp cũ, xuất trạng thái mới cho trang web
 xu_ly_tu_xa() {
-  local f id da_xu_ly=0
+  local f id da_xu_ly=0 moi da_don=0 da_thu=" "
   install -d -m 0700 -o 1000 -g 1000 "${TU_XA_YEU_CAU_DIR}"
   install -d -m 0750 -o root -g 1000 "${TU_XA_TRANG_THAI_DIR}"
   install -d -m 0700 -o root -g root "${TU_XA_CHO_DIR}"
   exec 7>/run/onebee-box-tu-xa-xu-ly.lock
   flock -w 120 7 || die "Đang có lần xử lý yêu cầu làm việc từ xa khác chạy quá 2 phút — thử lại sau"
-  for f in "${TU_XA_YEU_CAU_DIR}"/*.json; do
-    [[ -f "${f}" && ! -L "${f}" ]] || continue
-    id="$(basename "${f}" .json)"
-    [[ "${id}" =~ ^[0-9a-f]{32}$ ]] || continue
-    [[ ! -e "${TU_XA_YEU_CAU_DIR}/${id}.ket-qua.json" && ! -L "${TU_XA_YEU_CAU_DIR}/${id}.ket-qua.json" ]] || continue
-    xu_ly_mot_tu_xa "${id}"
-    da_xu_ly=1
+  # systemd không gọi lại dịch vụ đang chạy khi thư mục đổi → yêu cầu tới trong lúc đang xử lý phải được quét lại ngay ở đây (không thì
+  # chờ hẹn giờ 2 phút). Mỗi mã chỉ thử một lần mỗi lượt (không ghi được kết quả thì để lượt sau); giới hạn số vòng để không quay mãi.
+  for _ in $(seq 50); do
+    moi=0
+    for f in "${TU_XA_YEU_CAU_DIR}"/*.json; do
+      [[ -f "${f}" && ! -L "${f}" ]] || continue
+      id="$(basename "${f}" .json)"
+      [[ "${id}" =~ ^[0-9a-f]{32}$ ]] || continue
+      [[ ! -e "${TU_XA_YEU_CAU_DIR}/${id}.ket-qua.json" && ! -L "${TU_XA_YEU_CAU_DIR}/${id}.ket-qua.json" ]] || continue
+      [[ "${da_thu}" != *" ${id} "* ]] || continue
+      da_thu+="${id} "
+      xu_ly_mot_tu_xa "${id}"
+      moi=1
+      da_xu_ly=1
+    done
+    [[ ${moi} -eq 0 ]] || continue
+    [[ ${da_don} -eq 0 ]] || break
+    # Hết yêu cầu mới: dọn tệp cũ, làm mới trạng thái (nếu chưa xuất sau yêu cầu nào), rồi quét thêm một vòng cho yêu cầu tới trong lúc đó
+    tu_xa_yc_py don "${TU_XA_YEU_CAU_DIR}"
+    [[ ${da_xu_ly} -eq 1 ]] || tu_xa_xuat_trang_thai
+    da_don=1
   done
-  tu_xa_yc_py don "${TU_XA_YEU_CAU_DIR}"
-  [[ ${da_xu_ly} -eq 1 ]] || tu_xa_xuat_trang_thai   # đã xuất sau từng yêu cầu thì không xuất lại
 }

@@ -849,6 +849,35 @@ class TuXa(unittest.TestCase):
         self.assertEqual(self.log("conntrack"), [])
         self.assertEqual(os.listdir(self.tep("data/tu-xa-trang-thai/cho")), [])
 
+    def test_dich_vu_theo_doi_thu_muc_khong_bi_gioi_han_khoi_dong(self):
+        # .path gọi dịch vụ dồn dập; giới hạn mặc định (5 lần/10 giây) làm .path hỏng luôn (start-limit-hit)
+        for ten in ("onebee-tu-xa-xu-ly", "onebee-xin-vao"):
+            with open(f"{ROOT}/box/ansible/roles/box-fleet/templates/{ten}.service.j2", encoding="utf-8") as f:
+                muc_unit = f.read().split("[Service]")[0]
+            self.assertIn("\nStartLimitIntervalSec=0\n", muc_unit, ten)
+
+    def test_xu_ly_yeu_cau_toi_trong_luc_dang_xu_ly_duoc_lam_ngay(self):
+        self.tao_may()
+        self.dat_yeu_cau("DUYET")
+        sau = self.dat_yeu_cau("DUYET", ghi_de="khong phai json")
+        thu_muc = self.tep("data/tu-xa-yeu-cau")
+        os.replace(os.path.join(thu_muc, f"{sau}.json"), self.tep("sim/den-sau.json"))
+        # yêu cầu thứ hai "tới" đúng lúc yêu cầu đầu đang dựng lại tường lửa
+        self.gia_lenh("onebee-tuong-lua", 'echo "$*" >> "${SIM}/tuong-lua.log"; echo "tuong-lua $*" >> "${SIM}/thu-tu.log"\n'
+                      f'[[ ! -f "${{SIM}}/den-sau.json" ]] || mv "${{SIM}}/den-sau.json" "{thu_muc}/{sau}.json"')
+        self.xu_ly()
+        self.assertIsNotNone(self.ket_qua(sau), "yêu cầu tới lúc đang xử lý phải có kết quả ngay trong lần chạy này")
+
+    def test_xu_ly_yeu_cau_khong_ghi_duoc_ket_qua_chi_thu_mot_lan_moi_luot(self):
+        self.tao_may()
+        id_ = self.dat_yeu_cau("DUYET")
+        thu_vien = self.tep("lib/tu-xa.sh")
+        cu = open(thu_vien, encoding="utf-8").read()
+        self.addCleanup(lambda: open(thu_vien, "w", encoding="utf-8").write(cu))
+        open(thu_vien, "a", encoding="utf-8").write('\nxu_ly_mot_tu_xa() { echo "$1" >> "${SIM}/da-thu.log"; }\n')
+        self.xu_ly()
+        self.assertEqual(self.log("da-thu"), [id_])
+
     def test_xu_ly_bo_qua_tep_la_va_lien_ket_mem(self):
         self.tao_may()
         thu_muc = self.tep("data/tu-xa-yeu-cau")

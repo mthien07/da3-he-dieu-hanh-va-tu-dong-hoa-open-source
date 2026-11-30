@@ -687,15 +687,26 @@ xu_ly_mot_xin_vao() {
 
 # Xử lý mọi yêu cầu đã duyệt mà chưa có kết quả, rồi dọn yêu cầu quá 24 giờ (dịch vụ onebee-xin-vao gọi, có khóa chung)
 xu_ly_xin_vao() {
-  local f id
+  local f id moi da_don=0 da_thu=" "
   install -d -m 0700 -o 1000 -g 1000 "${XIN_VAO_DIR}"
-  for f in "${XIN_VAO_DIR}"/*.duyet.json; do
-    [[ -f "${f}" && ! -L "${f}" ]] || continue
-    id="$(basename "${f}" .duyet.json)"
-    [[ "${id}" =~ ^[0-9a-f]{32}$ ]] || continue
-    [[ ! -e "${XIN_VAO_DIR}/${id}.ket-qua" && ! -L "${XIN_VAO_DIR}/${id}.ket-qua" ]] || continue
-    [[ ! -e "${XIN_VAO_DIR}/${id}.tu-choi.json" && ! -L "${XIN_VAO_DIR}/${id}.tu-choi.json" ]] || continue
-    xu_ly_mot_xin_vao "${id}"
+  # Lượt duyệt tới trong lúc đang cấp máy khác không gọi lại dịch vụ (đang chạy) → quét lại tới khi hết. Mỗi mã chỉ thử một lần
+  # mỗi lượt; giới hạn số vòng để không giữ khóa chung mãi khi yêu cầu tới liên tục.
+  for _ in $(seq 50); do
+    moi=0
+    for f in "${XIN_VAO_DIR}"/*.duyet.json; do
+      [[ -f "${f}" && ! -L "${f}" ]] || continue
+      id="$(basename "${f}" .duyet.json)"
+      [[ "${id}" =~ ^[0-9a-f]{32}$ ]] || continue
+      [[ ! -e "${XIN_VAO_DIR}/${id}.ket-qua" && ! -L "${XIN_VAO_DIR}/${id}.ket-qua" ]] || continue
+      [[ ! -e "${XIN_VAO_DIR}/${id}.tu-choi.json" && ! -L "${XIN_VAO_DIR}/${id}.tu-choi.json" ]] || continue
+      [[ "${da_thu}" != *" ${id} "* ]] || continue
+      da_thu+="${id} "
+      xu_ly_mot_xin_vao "${id}"
+      moi=1
+    done
+    [[ ${moi} -eq 0 ]] || continue
+    [[ ${da_don} -eq 0 ]] || break
+    xin_vao_py don "${XIN_VAO_DIR}"
+    da_don=1
   done
-  xin_vao_py don "${XIN_VAO_DIR}"
 }
