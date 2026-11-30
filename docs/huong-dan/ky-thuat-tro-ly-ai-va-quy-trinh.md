@@ -29,8 +29,8 @@ hoi cách xuất file PDF
 hoi "tóm tắt đoạn này thành 3 ý" < bien-ban.txt
 hoi --tom-tat < bien-ban.txt        # gọi đường tóm tắt của Trợ lý
 ```
-Bật cho 1 máy: trên Box chạy `sudo onebee-box them-may <tên-máy>` → dán kết quả vào máy trạm tại
-`/etc/onebee/may-tram.env` → chạy lại bộ cài OneBee OS trên máy trạm (vừa bật sao lưu vừa bật `hoi`).
+Máy xin vào Box tự nhận cấu hình `hoi` (địa chỉ, CA của Box). Cách cũ: trên Box chạy `sudo onebee-box them-may <tên-máy>` → dán kết quả
+vào máy trạm tại `/etc/onebee/may-tram.env` → chạy lại bộ cài OneBee OS trên máy trạm (vừa bật sao lưu vừa bật `hoi`).
 `hoi` chỉ gửi qua `https://box.<mã>.onebee.internal/ai/…`, ghim CA riêng của Box; gặp địa chỉ `http://` thì từ chối, không gửi khóa.
 
 **Mỗi nhân viên dùng khóa riêng do quản trị cấp** (thu hồi được từng người). Làm một lần trên máy:
@@ -56,8 +56,8 @@ Tài khoản trình soạn: `kythuat`, mật khẩu dòng `quy-trinh-soan-luong`
 |---|---|---|
 | Báo cáo sao lưu | Sau mỗi lần sao lưu 23:00 (và `onebee-box email-thu`) | Email ĐẠT/LỖI + tình trạng từng máy trạm (sao lưu, cập nhật, ổ đĩa, mất liên lạc) |
 | Nhắc hạn nộp báo cáo, thuế | 7:30 hằng ngày | Email khi còn 7, 3, 1 ngày và đúng ngày hạn |
-| Tóm tắt văn bản PDF | Nhân viên mở mục Tóm tắt văn bản của Sổ điều hành (giai đoạn 4) | Bản tóm tắt 3/5/7 ý (AI trên Box) |
-| Nhập đơn hàng | Nhân viên mở mục Nhập đơn hàng của Sổ điều hành (giai đoạn 4) | Ghi thẳng CSDL `onebee.don_hang`, chờ quản lý duyệt |
+| Tóm tắt văn bản | Nhân viên dán đoạn văn vào khu [I] Trợ lý AI, hoặc `hoi --tom-tat < văn-bản.txt`; quản lý bấm **Nhờ Trợ lý tóm tắt tuần này** | Bản tóm tắt (AI trên Box) |
+| Nhập đơn hàng | Nhân viên gửi đơn ở khu [H] của Sổ điều hành | Ghi thẳng CSDL `onebee.don_hang`, chờ quản lý duyệt |
 | Tổng hợp đơn hàng | 17:00 hằng ngày | Email số đơn, tổng tiền, theo mặt hàng |
 | Báo cần hỗ trợ | Nhân viên bấm "Báo cần hỗ trợ" (Trung tâm OneBee, menu) hoặc khu [H] của Sổ điều hành | Ghi sổ + email kỹ thuật (GẤP ghi ở tiêu đề) |
 | Khảo sát hài lòng | Nhân viên điền ở khu [H] của Sổ điều hành (ẩn danh) | Ghi phiếu; `onebee-box bao-cao-tuan` tổng hợp |
@@ -93,12 +93,12 @@ sudo onebee-box canh-bao WARN "Dung lượng ổ cứng cao" "Phân vùng /data 
 sudo onebee-box canh-bao CRIT "Ổ cứng gần đầy nghiêm trọng" "Phân vùng /data đã dùng 96%!"
 ```
 
-## Giới hạn (v0.2)
-- AI có thể sai; model tạm chưa chấm trên máy Box thật.
-- Tóm tắt chỉ đọc PDF có chữ (không đọc ảnh scan); tối đa 30 trang, cắt bớt nếu quá dài.
+## Giới hạn
+- AI có thể sai; model chưa chấm tốc độ trên máy Box thật (máy ảo thử nghiệm: vài phút mỗi câu).
+- Tóm tắt chỉ đọc chữ (không đọc ảnh scan); mỗi yêu cầu tối đa 1 MB.
 - Email đi qua máy chủ thư của đơn vị (ra Internet) và **có chứa dữ liệu kinh doanh** (tên khách, số lượng, số tiền trong
   email tổng hợp đơn hàng). Không gửi văn bản PDF hay câu hỏi AI qua email.
-- Chưa kiểm trên máy thật; kiểm tự động trong container (xem `tests/README.md` — kết quả lần chạy gần nhất ghi trong changelog).
+- Kiểm tự động trong container (xem `tests/README.md`) và hỏi thật trên Box máy ảo VMware; chưa kiểm trên máy vật lý.
 - Luồng mẫu chỉ là bản khởi tạo: bộ cài không ghi đè luồng đã sửa trong trình soạn Node-RED — muốn sửa riêng thì
   nhân bản quy trình rồi sửa bản sao.
 - Node-RED tắt kiểm bản mới, danh mục gói và thống kê; không cài thêm gói từ Internet (Box có thể không có mạng).

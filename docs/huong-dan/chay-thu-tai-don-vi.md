@@ -19,15 +19,16 @@ Khảo sát từng máy (ghi vào bảng ở [cai-hang-loat.md](cai-hang-loat.md
 - [ ] Cấu hình máy (CPU, RAM, ổ HDD/SSD) + **đo "trước"** theo [do-truoc-sau.md](do-truoc-sau.md).
 - [ ] Giữ **1 máy Windows dự phòng** cho việc gấp trong 4 tuần.
 
-Cài: Box trước ([cai-dat-onebee-box.md](cai-dat-onebee-box.md)), cấu hình email; rồi từng máy theo
-[cai-hang-loat.md](cai-hang-loat.md) (**sao lưu nguyên ổ Windows bằng Clonezilla trước**). Đào tạo theo
+Cài: Box trước ([huong-dan-cai-dat-tu-a-den-z.md](huong-dan-cai-dat-tu-a-den-z.md) Phần 2), tạo tài khoản quản lý; quản lý cài email
+trên **Quản trị đơn vị → Thông báo**. Rồi từng máy theo [cai-hang-loat.md](cai-hang-loat.md) (**sao lưu nguyên ổ Windows bằng Clonezilla
+trước**), máy xin vào Box và quản lý duyệt trên web. Quản lý đọc [quan-tri-don-vi.md](quan-tri-don-vi.md). Đào tạo theo
 [dao-tao-buoi-1-3.md](dao-tao-buoi-1-3.md), phát [to-phim-tat.md](to-phim-tat.md) (in, dán cạnh màn hình).
 
 ## 2. Trong 4 tuần
 Hằng ngày (kỹ thuật, 5 phút): đọc email báo cáo 23:00 (sao lưu + tình trạng máy) và email yêu cầu hỗ trợ.
-Người dùng báo sự cố bằng menu **"Báo cần hỗ trợ (OneBee)"** (hoặc gọi điện — kỹ thuật tự nhập vào biểu mẫu để không sót).
-Xử lý xong: kỹ thuật mở trang xử lý yêu cầu của Sổ điều hành (giai đoạn 4; tài khoản `kythuat`, mật khẩu dòng `bieu-mau-kythuat`
-trong `sudo onebee-box in-khoa`), nhập mã yêu cầu, cách xử lý, số phút.
+Người dùng báo sự cố bằng **Trung tâm OneBee → Cần giúp đỡ → Báo cần hỗ trợ** (hoặc gọi điện — kỹ thuật tự nhập vào biểu mẫu
+**Báo cần hỗ trợ** ở khu [H] của Sổ điều hành để không sót). Xử lý xong: kỹ thuật ghi cách xử lý và số phút vào bảng `onebee.xu_ly_ho_tro`
+qua API dữ liệu bằng tài khoản nhóm `ky_thuat` (chưa có màn hình riêng); `bao-cao-tuan` đọc bảng này để tính giờ công.
 
 Cuối mỗi tuần (thứ Sáu):
 ```bash
@@ -38,7 +39,7 @@ Nhật ký không chứa tên người báo, nội dung mô tả, góp ý → đ
 
 ![Khảo sát ẩn danh](anh/06-khao-sat-an-danh.png)
 
-Cuối tuần 2 và tuần 4: gửi đường link khảo sát trên Sổ điều hành (giai đoạn 4; ẩn danh, 5 câu, 2 phút).
+Cuối tuần 2 và tuần 4: nhắc mọi người điền **Khảo sát hài lòng** ở khu [H] của Sổ điều hành (ẩn danh, 5 câu, 2 phút).
 Cần ít nhất 3 phiếu thì nhật ký mới hiện điểm (giữ ẩn danh ở đơn vị nhỏ). Gửi link cho mọi người cùng lúc, **chạy
 `bao-cao-tuan` sau khi đã thu đủ phiếu** (chạy giữa chừng rồi chạy lại sau 1 phiếu mới có thể đoán ra điểm của người đó).
 

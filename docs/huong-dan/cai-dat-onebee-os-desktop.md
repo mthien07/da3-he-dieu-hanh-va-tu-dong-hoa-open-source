@@ -15,19 +15,26 @@ Cài bình thường theo trình cài của Mint. Khi được hỏi, chọn ng�
 Có mạng Internet khi cài OneBee (bước 3).
 
 ## 3. Chạy bộ cài OneBee
-Mở Terminal (Ctrl + Alt + T), gõ lần lượt:
+**Cách khuyến nghị: tải bản phát hành.** Dán khối lệnh ở mục *Cài đặt* của [README](../../README.md) vào Terminal (Ctrl + Alt + T):
+khối lệnh tải bản mới nhất, kiểm SHA256 (sai là dừng), giải nén rồi chạy bộ cài. Từng bước có giải thích: mục 3.1 của
+[huong-dan-cai-dat-tu-a-den-z.md](huong-dan-cai-dat-tu-a-den-z.md).
+
+**Cách cho người phát triển** (mã mới nhất, chưa phát hành):
 ```bash
 sudo apt install -y git
 git clone https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source.git onebee
 cd onebee
 sudo ./desktop/onebee-install.sh
 ```
-Kết thúc thấy dòng `[OneBee] Hoàn tất.` → **khởi động lại máy**.
-Nhật ký cài đặt nằm ở `/var/log/onebee/`.
+Kết thúc thấy dòng `[OneBee] Hoàn tất.` → **khởi động lại máy**. Nhật ký cài đặt nằm ở `/var/log/onebee/`.
+Mạng chập chờn làm bộ cài dừng (`fatal … connection timed out`): chạy lại đúng lệnh cuối, bộ cài làm tiếp.
 
 **Đơn vị có OneBee Box:** thay lệnh cuối bằng lệnh xin vào Box, ví dụ `sudo ./desktop/onebee-xin-vao --ten ketoan-01 --phong ke-toan`.
-Máy hiện mã 6 số. Quản trị so mã rồi duyệt trên Box; sau đó máy tự nhận cấu hình và tự chạy bộ cài như trên.
+Máy hiện mã 6 số; quản lý so mã rồi bấm **Duyệt** ở **Sổ điều hành → khu [M] Máy trạm**; máy tự nhận cấu hình và tự chạy bộ cài như trên.
 Xem [ky-thuat-phong-ban-va-may-xin-vao.md](ky-thuat-phong-ban-va-may-xin-vao.md).
+
+**Nâng cấp máy đã cài lên bản mới:** nâng Box trước, rồi trên máy trạm tải bản mới như trên và chạy lại `sudo ./desktop/onebee-install.sh`.
+Cấu hình đã nhận từ Box (`/etc/onebee/may-tram.env`) được giữ nguyên.
 
 ## 4. Sau khi cài, máy có gì
 | Hạng mục | Kết quả |
@@ -38,12 +45,14 @@ Xem [ky-thuat-phong-ban-va-may-xin-vao.md](ky-thuat-phong-ban-va-may-xin-vao.md)
 | LibreOffice | Lưu mặc định .docx / .xlsx / .pptx, không hỏi lại mỗi lần lưu. Thanh công cụ dạng tab (Ribbon) như Word/Excel/PowerPoint; đổi lại ở Xem → Giao diện người dùng. Bộ biểu tượng Colibre (kiểu giống Microsoft Office); đổi ở Công cụ → Tùy chọn → LibreOffice → Xem |
 | Giao diện | Hình nền OneBee (Cinnamon và màn hình đăng nhập LightDM). Thanh tác vụ ở đáy màn hình: nút **Bắt đầu** có logo OneBee bên trái (phím Super), ghim sẵn Nemo, Firefox, Writer, Calc, Impress, Trợ lý AI; khay hệ thống, đồng hồ hiện giờ và ngày/tháng/năm (`%H:%M  %d/%m/%Y`) + nút hiện màn hình nền bên phải. Nút thu nhỏ/phóng to/đóng ở góc phải cửa sổ. Rê chuột lên ứng dụng trên thanh tác vụ thấy ảnh thu nhỏ cửa sổ. Màn hình nền có Máy tính, Thùng rác, Thư mục cá nhân và (khi đã nối Box) lối tắt **Chia sẻ nội bộ (OneBee Box)** tới `smb://<IP Box>/chung`. Thư mục màu vàng (bộ biểu tượng Mint-Y-Sand). Nemo ẩn file ẩn, nhấp đúp để mở. Phím Win+E / D / L / R, Win+Shift+S (chụp vùng vào clipboard), Ctrl+Shift+Esc (Quản lý tác vụ) — xem [to-phim-tat.md](to-phim-tat.md) |
 | Cập nhật | Tự động nâng cấp và dọn gói thừa (mintupdate) |
-| Sao lưu | Khi có `/etc/onebee/may-tram.env` (nhận khi xin vào Box, hoặc chép từ `them-may`): tự sao lưu `/home` lên Box 12:00 hằng ngày — xem hướng dẫn cài Box |
+| Sao lưu | Khi có `/etc/onebee/may-tram.env` (nhận khi xin vào Box, hoặc chép tay từ `them-may` theo cách cũ): tự sao lưu `/home` lên Box 12:00 hằng ngày; nhân viên tự lấy lại tệp ở Trung tâm OneBee → Lấy lại tệp |
 | Thư mục và phần mềm của phòng | Máy thuộc một phòng ban: thư mục riêng của phòng ở `/mnt/phongban` (lối tắt "Thư mục phòng" trong menu), phần mềm của phòng cài sẵn |
 | Múi giờ | Asia/Ho_Chi_Minh |
 | Trợ lý AI | Nút **Trợ lý AI** (Trung tâm OneBee, menu, thanh tác vụ) mở khu Trợ lý của Sổ điều hành trên Box (cần Box bật HTTPS). Lệnh `hoi <câu hỏi>` vẫn có cho kỹ thuật (khóa riêng: `hoi --dan-khoa`) |
 | Quản lý từ Box | Báo tình trạng mỗi giờ; Box cập nhật máy qua SSH — xem [ky-thuat-may-tram.md](ky-thuat-may-tram.md) |
-| Menu OneBee | "Báo cần hỗ trợ (OneBee)" (mở biểu mẫu trên Box), "Cho phép hỗ trợ từ xa (OneBee)" |
+| Trung tâm OneBee | Tự mở ở lần đăng nhập đầu (mở lại: menu Bắt đầu → Trung tâm OneBee). Sáu thẻ: **Bắt đầu** (ô mở nhanh ứng dụng), **Làm việc từ xa** (xin đi công tác, kích hoạt bằng mã), **Lấy lại tệp** (nhân viên tự lấy lại tệp lỡ xóa từ bản sao lưu, không cần mật khẩu quản trị), **Phím tắt**, **Kiểm tra máy**, **Cần giúp đỡ** (báo hỗ trợ, **Đổi mật khẩu**, cho kỹ thuật xem màn hình) |
+| Menu OneBee | "Trung tâm OneBee", "Trợ lý AI OneBee", "Báo cần hỗ trợ (OneBee)" (mở biểu mẫu trong Sổ điều hành), "Cho phép hỗ trợ từ xa (OneBee)" |
+| Làm việc từ xa | Gói `netbird` cài sẵn ở trạng thái tắt; chỉ bật khi quản lý duyệt máy đi công tác — xem [may-tram-di-cong-tac.md](may-tram-di-cong-tac.md) |
 | Trợ lý file Windows | Tự động bắt file `.exe` / `.msi` khi bấm đúp; gợi ý ứng dụng Linux tương đương (Zalo Web, Chromium, IBus Bamboo, PDF Viewer, VLC, hỗ trợ từ xa) hoặc hỗ trợ chạy WINE / máy ảo kế toán |
 
 Ghi chú: các file mặc định của gói Mint (`/etc/xdg/autostart/mintwelcome.desktop`, `/etc/xdg/autostart/mintreport.desktop`, `/usr/share/cinnamon/applets/menu@cinnamon.org/settings-override.json`) được chuyển hướng sang tên `.distrib` bằng `dpkg-divert` để không bị ghi đè khi gói cập nhật; hoàn tác bằng `sudo dpkg-divert --local --rename --remove <đường dẫn>`.
@@ -59,13 +68,13 @@ sudo ./tests/desktop/verify-desktop-install.sh
 ```
 Tất cả dòng phải là `PASS`.
 
-## Giới hạn đã biết (v0.1)
+## Giới hạn đã biết
 - Bộ gõ, hình nền, phím tắt, biểu tượng màn hình nền, nút menu và ứng dụng ghim sẵn là **giá trị mặc định**: tài khoản đã tự chọn/đổi các mục này trước khi cài OneBee giữ lựa chọn cũ.
   Nên cài OneBee ngay sau khi cài Mint mới, trước khi người dùng tùy chỉnh.
 - Không gỡ riêng Writer/Calc/Impress: cấu hình định dạng mặc định của LibreOffice cần đủ cả 3.
-- Chưa kiểm trên máy thật. Đã kiểm tự động trong container Linux Mint 22.3, gồm gõ Telex thật qua IBus trong
-  màn hình ảo (xem `tests/README.md`). Chưa kiểm phiên Cinnamon thật: thanh bộ gõ, hình nền hiển thị, phím tắt,
-  thanh tác vụ ghim sẵn, giao diện Ribbon hiển thị. Nút Bắt đầu dùng logo OneBee (biểu tượng `onebee-logo`); người dùng đã tự chọn biểu tượng menu riêng thì giữ lựa chọn của họ.
+- Đã kiểm tự động trong container Linux Mint 22.3 (gồm gõ Telex thật qua IBus trong màn hình ảo, xem `tests/README.md`) và trên máy ảo
+  VMware Linux Mint 22.3 (phiên Cinnamon thật: màn hình khởi động, đăng nhập, Trung tâm OneBee, nút Trợ lý AI, lấy lại tệp). **Chưa kiểm trên
+  máy vật lý.** Nút Bắt đầu dùng logo OneBee (biểu tượng `onebee-logo`); người dùng đã tự chọn biểu tượng menu riêng thì giữ lựa chọn của họ.
 - Ctrl+Shift+Esc là phím tùy chỉnh đặt làm mặc định qua CSDL dconf hệ thống (`/etc/dconf/db/local.d/50-onebee-phim-tat`): người dùng tự thêm phím tùy chỉnh trong Cài đặt vẫn giữ được phím này; xóa đi thì không tự thêm lại.
 - Lối tắt Chia sẻ nội bộ chỉ đặt một lần cho mỗi tài khoản (lúc đăng nhập); người dùng xóa thì không đặt lại; Box đổi IP thì lối tắt tự cập nhật.
 - Win+L khóa màn hình nên phím Super+L mặc định của Cinnamon (bảng gỡ lỗi Looking Glass cho lập trình viên) bị gỡ; kỹ thuật vẫn mở bằng Alt+F2 → gõ `lg`.

@@ -32,12 +32,16 @@ MÁY TÍNH ONEBEE OS (máy trạm)
 - Xuất PDF: trong Writer/Calc bấm thẻ File (góc trái trên) → nút Export Directly as PDF.
 - In: Ctrl + P (hoặc Tệp → In).
 - Máy tự cập nhật bảo mật; không tắt máy giữa chừng khi đang cập nhật.
-- Sao lưu: máy tự sao lưu thư mục cá nhân (/home) lên OneBee Box lúc 12:00 hằng ngày. Cần lấy lại file đã xóa
-  thì báo người quản trị OneBee Box, người dùng không tự xóa được bản sao lưu.
+- Sao lưu: máy tự sao lưu thư mục cá nhân (/home) lên OneBee Box lúc 12:00 hằng ngày. Lỡ xóa hoặc sửa nhầm file của mình: mở
+  Trung tâm OneBee → thẻ Lấy lại tệp, chọn ngày sao lưu, tìm theo tên, tích file rồi bấm Lấy lại; file về thư mục "Đã lấy lại",
+  không ghi đè file đang có. File tạo và xóa trong cùng buổi sáng (trước 12:00) thì chưa có trong bản sao lưu: báo quản trị OneBee.
+  Người dùng không tự xóa được bản sao lưu.
+- Đổi mật khẩu đăng nhập: Trung tâm OneBee → Cần giúp đỡ → Đổi mật khẩu; quản lý đọc cho mã xác minh.
 
 MÁY CHỦ ONEBEE BOX (trong mạng nội bộ)
-- Hỏi Trợ lý: mở cửa sổ dòng lệnh trên máy trạm và gõ "hoi <câu hỏi>", hoặc "hoi --tom-tat <ten-van-ban.txt"
-  để tóm tắt. Trang chủ Box (mở bằng trình duyệt) liệt kê Quy trình tự động (/quy-trinh/) và Giám sát (cổng 3001).
+- Hỏi Trợ lý: bấm nút Trợ lý AI trong Trung tâm OneBee (hoặc menu Bắt đầu); trình duyệt mở khu Trợ lý AI của Sổ điều hành,
+  gõ câu hỏi hoặc dán đoạn văn cần tóm tắt. Không cần mở cửa sổ dòng lệnh. Trang chủ Box (mở bằng trình duyệt) có lối vào
+  Sổ điều hành; quản lý quản trị người dùng, phòng ban, máy trạm trên trang Quản trị đơn vị.
 - Thư mục chung (file dùng chung của cơ quan): mở trình quản lý tệp (biểu tượng thư mục trên thanh tác vụ), gõ
   smb://<địa-chỉ-Box>/chung vào thanh địa chỉ, đăng nhập tài khoản do quản trị cấp. Không mở bằng trình duyệt web.
 - Dữ liệu và câu hỏi gửi Trợ lý không ra khỏi mạng nội bộ của đơn vị.
