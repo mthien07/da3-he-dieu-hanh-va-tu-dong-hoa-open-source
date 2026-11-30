@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
-"""onebee-trung-tam — cửa sổ "Trung tâm OneBee": lối vào các việc chính, làm việc từ xa, bảng phím tắt, tự kiểm tra máy và trang "Cần giúp đỡ".
+"""onebee-trung-tam — cửa sổ "Trung tâm OneBee": lối vào các việc chính, làm việc từ xa, lấy lại tệp lỡ xóa, bảng phím tắt, tự kiểm tra máy và trang "Cần giúp đỡ".
 
 Cách dùng:
   onebee-trung-tam                  Mở cửa sổ ở trang Bắt đầu
-  onebee-trung-tam --trang phim-tat Mở thẳng một trang (bat-dau, tu-xa, phim-tat, kiem-tra, tro-giup)
+  onebee-trung-tam --trang phim-tat Mở thẳng một trang (bat-dau, tu-xa, lay-lai, phim-tat, kiem-tra, tro-giup)
   onebee-trung-tam --lan-dau        Chỉ mở nếu người này chưa từng đóng cửa sổ (dùng khi tự mở lúc đăng nhập)
   onebee-trung-tam --tu-kiem        Dựng đủ cửa sổ và mọi trang rồi thoát, in TU-KIEM-DAT (không mở chương trình nào)
 Dấu "đã xem": ~/.config/onebee/trung-tam-da-xem (theo XDG_CONFIG_HOME nếu có), tạo khi đóng cửa sổ trừ khi người dùng
@@ -14,7 +14,8 @@ Dữ liệu: /usr/share/onebee/cam-nang.json (biến ONEBEE_CAM_NANG), /usr/shar
 Thiếu hoặc hỏng dữ liệu thì cửa sổ vẫn mở. Chạy bằng quyền người dùng thường.
 Trang "Làm việc từ xa" đọc /var/lib/onebee/tu-xa-trang-thai.json (biến ONEBEE_TU_XA_TRANG_THAI; do onebee-chon-duong-box ghi), thiếu thì
 hỏi `onebee-chon-duong-box --xem`; nút "Xin làm việc từ xa" mở Sổ điều hành (HO_TRO_URL trong /etc/onebee-ho-tro.conf, biến ONEBEE_HO_TRO_CONF);
-nút "Kích hoạt bằng mã" chạy `pkexec /usr/local/bin/onebee-cong-tac bat --khoa-tep <tệp tạm> --box-tu-xa <IP>` (mã chỉ nằm trong tệp tạm 0600).
+nút "Kích hoạt bằng mã" chạy `pkexec /usr/local/bin/onebee-kich-hoat-tu-xa --khoa-tep <tệp tạm> --box-tu-xa <IP>` (mã chỉ nằm trong tệp tạm 0600).
+Trang "Lấy lại tệp" chạy `pkexec /usr/local/bin/onebee-lay-lai-tep ban|tim|lay …`: người đang ngồi tại máy lấy lại tệp của chính mình, không cần mật khẩu.
 """
 import argparse
 import json
@@ -32,7 +33,7 @@ import time
 from urllib.parse import quote, urlencode
 
 # Bảng khai báo các trang theo thứ tự hiện trên thanh chuyển trang. Thêm trang: thêm một dòng ở đây và một hàm dựng trang.
-TRANG = [("bat-dau", "Bắt đầu"), ("tu-xa", "Làm việc từ xa"), ("phim-tat", "Phím tắt"), ("kiem-tra", "Kiểm tra máy"), ("tro-giup", "Cần giúp đỡ")]
+TRANG = [("bat-dau", "Bắt đầu"), ("tu-xa", "Làm việc từ xa"), ("lay-lai", "Lấy lại tệp"), ("phim-tat", "Phím tắt"), ("kiem-tra", "Kiểm tra máy"), ("tro-giup", "Cần giúp đỡ")]
 
 NHOM_PHIM_TAT = [
     ("go-tieng-viet", "Gõ tiếng Việt"),
@@ -50,7 +51,10 @@ TEP_BAO_HO_TRO = "/usr/share/applications/onebee-bao-ho-tro.desktop"
 TEP_TRANG_THAI_TU_XA = "/var/lib/onebee/tu-xa-trang-thai.json"   # do onebee-chon-duong-box ghi (root), ai cũng đọc được
 TEP_HO_TRO_MAC_DINH = "/etc/onebee-ho-tro.conf"   # HO_TRO_URL= là địa chỉ Sổ điều hành trên tên Box
 TEP_MAY_TRAM_MAC_DINH = "/etc/onebee/may-tram.env"   # thường chỉ root đọc được; không đọc được thì dùng tên máy (hostname)
-LENH_CONG_TAC = "/usr/local/bin/onebee-cong-tac"
+LENH_KICH_HOAT = "/usr/local/bin/onebee-kich-hoat-tu-xa"   # lớp bọc có chính sách polkit riêng: không đòi mật khẩu quản trị
+LENH_LAY_LAI = "/usr/local/bin/onebee-lay-lai-tep"
+THU_MUC_LAY_LAI = "Đã lấy lại"   # trong thư mục nhà, do onebee-lay-lai-tep tạo
+TOI_DA_LAY = 200   # cùng giới hạn của onebee-lay-lai-tep
 THU_MUC_PHONG_BAN = "/mnt/phongban"
 GIO_XEM_DUONG = 10   # giây chờ tối đa cho onebee-chon-duong-box --xem
 DAI_VPN = ipaddress.IPv4Network("100.64.0.0/10")
@@ -315,7 +319,7 @@ def kiem_dau_vao_kich_hoat(ma, ip):
 
 def kich_hoat_bang_ma(ma, ip, thu_muc_tam, chay=subprocess.run):
     """Bật làm việc từ xa bằng mã: ghi mã vào tệp tạm 0600 trong thư mục riêng của người dùng, gọi
-    `pkexec onebee-cong-tac bat --khoa-tep <tệp> --box-tu-xa <ip>` (danh sách tham số, không shell; mã KHÔNG nằm trong tham số)
+    `pkexec onebee-kich-hoat-tu-xa --khoa-tep <tệp> --box-tu-xa <ip>` (danh sách tham số, không shell; mã KHÔNG nằm trong tham số)
     rồi luôn xóa tệp tạm, kể cả khi bị hủy hoặc lỗi. Trả (thành_công, lời_báo_tiếng_Việt)."""
     ma, ip, loi = kiem_dau_vao_kich_hoat(ma, ip)
     if loi:
@@ -327,7 +331,7 @@ def kich_hoat_bang_ma(ma, ip, thu_muc_tam, chay=subprocess.run):
         fd, tep = tempfile.mkstemp(prefix="onebee-setup-key.", dir=thu_muc_tam)   # mkstemp tạo với quyền 0600
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(ma + "\n")
-        kq = chay(["pkexec", LENH_CONG_TAC, "bat", "--khoa-tep", tep, "--box-tu-xa", ip],
+        kq = chay(["pkexec", LENH_KICH_HOAT, "--khoa-tep", tep, "--box-tu-xa", ip],
                   stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
     except FileNotFoundError:
         return False, "Máy này chưa có công cụ xin quyền quản trị (pkexec). Hãy báo kỹ thuật OneBee."
@@ -344,11 +348,65 @@ def kich_hoat_bang_ma(ma, ip, thu_muc_tam, chay=subprocess.run):
     if kq.returncode == 126:
         return False, "Đã hủy, chưa kích hoạt làm việc từ xa."
     if kq.returncode == 127:
-        return False, ("Chưa xác nhận được quyền quản trị máy (sai mật khẩu, hoặc tài khoản này không phải quản trị). "
-                       "Hãy nhờ kỹ thuật OneBee kích hoạt giúp.")
+        return False, ("Máy không cho phép kích hoạt từ phiên này. Hãy đăng nhập trực tiếp trên máy rồi bấm lại, "
+                       "hoặc nhờ kỹ thuật OneBee kích hoạt giúp.")
     dong_loi = [d[len("LỖI:"):].strip() for d in (kq.stderr or "").splitlines() if d.startswith("LỖI:")]
     chi_tiet = dong_loi[-1].replace(ma, "***")[:200] if dong_loi else ""
     return False, "Chưa kích hoạt được làm việc từ xa." + (f" {chi_tiet}" if chi_tiet else " Hãy kiểm tra mã và địa chỉ rồi thử lại.")
+
+
+def goi_lay_lai(tham_so, chay=subprocess.run):
+    """Gọi onebee-lay-lai-tep qua pkexec (danh sách tham số, không shell) → (dữ_liệu, lời_báo_lỗi); đúng một trong hai có giá trị."""
+    chung = "Chưa lấy được dữ liệu từ bản sao lưu. Thử lại sau, nếu vẫn lỗi hãy bấm Báo cần hỗ trợ."
+    try:
+        kq = chay(["pkexec", LENH_LAY_LAI, *tham_so], stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+    except FileNotFoundError:
+        return None, "Máy này chưa có công cụ lấy lại tệp. Hãy báo kỹ thuật OneBee."
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None, chung
+    if kq.returncode == 126:
+        return None, "Đã hủy."
+    if kq.returncode == 127:
+        return None, "Chỉ lấy lại được tệp khi đang đăng nhập trực tiếp trên máy này."
+    cac_dong = (kq.stdout or "").strip().splitlines()
+    try:
+        du_lieu = json.loads(cac_dong[-1]) if cac_dong else None
+    except ValueError:
+        du_lieu = None
+    if isinstance(du_lieu, dict) and _la_chuoi(du_lieu.get("loi")):
+        return None, du_lieu["loi"][:300]
+    if kq.returncode != 0 or not isinstance(du_lieu, dict):
+        return None, chung
+    return du_lieu, ""
+
+
+def co_chu(so_byte):
+    """Kích thước tệp viết cho người đọc: "900 B", "1,5 KB", "2,4 MB"."""
+    gia_tri, don_vi = float(max(int(so_byte), 0)), "B"
+    for ke_tiep in ("KB", "MB", "GB", "TB"):
+        if gia_tri < 1024:
+            break
+        gia_tri, don_vi = gia_tri / 1024, ke_tiep
+    return f"{int(gia_tri)} B" if don_vi == "B" else f"{gia_tri:.1f} {don_vi}".replace(".", ",")
+
+
+def dong_tep(muc):
+    """Một mục trong kết quả tìm → (tên, thư mục chứa, kích thước, ngày sửa) để hiện trong bảng."""
+    thu_muc, ten = os.path.split(str(muc.get("duong", "")))
+    co = muc.get("co")
+    kich_thuoc = "Thư mục" if muc.get("loai") == "dir" else co_chu(co if isinstance(co, int) else 0)
+    m = re.fullmatch(r"(\d{4})-(\d\d)-(\d\d)T(\d\d:\d\d)(:\d\d)?", str(muc.get("sua_luc", "")))
+    ngay = f"{m.group(4)} {m.group(3)}/{m.group(2)}/{m.group(1)}" if m else ""
+    return ten, thu_muc, kich_thuoc, ngay
+
+
+def kiem_so_muc_chon(so_muc):
+    """Lời báo khi số mục đã tích không lấy được; rỗng là hợp lệ."""
+    if so_muc < 1:
+        return "Hãy tích ít nhất một tệp hoặc thư mục cần lấy lại."
+    if so_muc > TOI_DA_LAY:
+        return f"Mỗi lần lấy lại tối đa {TOI_DA_LAY} mục. Hãy bỏ bớt, hoặc tích cả thư mục chứa chúng."
+    return ""
 
 
 def thu_muc_cau_hinh():
@@ -592,7 +650,7 @@ def chay_giao_dien(tham_so):
             noi.set_spacing(8)
             noi.set_border_width(12)
             huong_dan = Gtk.Label(label="Nhập mã và địa chỉ OneBee Box từ xa do quản lý gửi cho anh/chị. "
-                                        "Máy sẽ hỏi mật khẩu quản trị máy một lần.")
+                                        "Mã chỉ dùng được một lần.")
             huong_dan.set_xalign(0)
             huong_dan.set_line_wrap(True)
             huong_dan.set_max_width_chars(48)
@@ -666,6 +724,171 @@ def chay_giao_dien(tham_so):
         lam_moi()
         if tham_so.che_do != "tu-kiem":
             GLib.timeout_add_seconds(15, lam_moi)   # trạng thái đổi khi đi ra/vào văn phòng hoặc quản lý duyệt
+        return khung
+
+    def dung_trang_lay_lai():
+        khung = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        khung.set_border_width(8)
+        trang_thai = {"luot": 0, "da_tai": False, "thu_muc": os.path.join(os.path.expanduser("~"), THU_MUC_LAY_LAI)}
+
+        huong_dan = Gtk.Label(label="Lỡ xóa hoặc sửa nhầm tệp? Chọn ngày sao lưu, tìm theo tên, tích tệp cần lấy rồi bấm Lấy lại. "
+                                    "Tệp lấy lại nằm trong thư mục “Đã lấy lại”, không ghi đè tệp đang có.")
+        huong_dan.set_xalign(0)
+        huong_dan.set_line_wrap(True)
+        khung.pack_start(huong_dan, False, False, 0)
+
+        hang_tim = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        chon_ban = Gtk.ComboBoxText()
+        o_tim = Gtk.Entry()
+        o_tim.set_placeholder_text("Một phần tên tệp (để trống: xem tất cả)")
+        nut_tim = Gtk.Button.new_with_label("Tìm")
+        nut_huy = Gtk.Button.new_with_label("Hủy")
+        nut_huy.set_no_show_all(True)
+        hang_tim.pack_start(chon_ban, False, False, 0)
+        hang_tim.pack_start(o_tim, True, True, 0)
+        hang_tim.pack_start(nut_tim, False, False, 0)
+        hang_tim.pack_start(nut_huy, False, False, 0)
+        khung.pack_start(hang_tim, False, False, 0)
+
+        du_lieu_bang = Gtk.ListStore(bool, str, str, str, str, str)   # chọn, tên, thư mục, kích thước, ngày sửa, đường dẫn
+        bang = Gtk.TreeView(model=du_lieu_bang)
+        o_tich = Gtk.CellRendererToggle()
+
+        def bam_tich(_o, vi_tri):
+            du_lieu_bang[vi_tri][0] = not du_lieu_bang[vi_tri][0]
+
+        o_tich.connect("toggled", bam_tich)
+        bang.append_column(Gtk.TreeViewColumn("Chọn", o_tich, active=0))
+        for cot, tieu_de in ((1, "Tên"), (2, "Trong thư mục"), (3, "Kích thước"), (4, "Sửa lúc")):
+            cot_bang = Gtk.TreeViewColumn(tieu_de, Gtk.CellRendererText(), text=cot)
+            cot_bang.set_resizable(True)
+            cot_bang.set_expand(cot in (1, 2))
+            bang.append_column(cot_bang)
+        cuon = Gtk.ScrolledWindow()
+        cuon.set_vexpand(True)
+        cuon.add(bang)
+        khung.pack_start(cuon, True, True, 0)
+
+        nhan = Gtk.Label()
+        nhan.set_xalign(0)
+        nhan.set_line_wrap(True)
+        khung.pack_start(nhan, False, False, 0)
+
+        hang_nut = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        nut_lay = Gtk.Button.new_with_label("Lấy lại")
+        nut_mo = Gtk.Button.new_with_label("Mở thư mục Đã lấy lại")
+        nut_tai = Gtk.Button.new_with_label("Tải lại danh sách ngày")
+        hang_nut.pack_start(nut_lay, False, False, 0)
+        hang_nut.pack_start(nut_mo, False, False, 0)
+        hang_nut.pack_end(nut_tai, False, False, 0)
+        khung.pack_start(hang_nut, False, False, 0)
+
+        def ban_ron(dang, cau=""):
+            for w in (chon_ban, nut_tim, nut_lay, nut_tai):
+                w.set_sensitive(not dang)
+            nhan.set_text(cau)
+
+        def chay_nen(tham_so_cong_cu, cau_cho, khi_xong, cho_huy=True):
+            """Chạy công cụ trong luồng nền để cửa sổ không đơ; bấm Hủy thì bỏ qua kết quả tới muộn."""
+            trang_thai["luot"] += 1
+            luot = trang_thai["luot"]
+            ban_ron(True, cau_cho)
+            if cho_huy:
+                nut_huy.show()
+
+            def ve(du_lieu, loi):
+                if luot != trang_thai["luot"]:
+                    return False
+                nut_huy.hide()
+                ban_ron(False, loi)
+                if not loi:
+                    khi_xong(du_lieu)
+                return False   # False: GLib.idle_add chỉ gọi một lần
+
+            threading.Thread(target=lambda: GLib.idle_add(ve, *goi_lay_lai(tham_so_cong_cu)), daemon=True).start()
+
+        def tai_danh_sach(_nut=None):
+            def xong(du_lieu):
+                chon_ban.remove_all()
+                du_lieu_bang.clear()
+                ds = du_lieu.get("ban") if isinstance(du_lieu.get("ban"), list) else []
+                for b in ds:
+                    if isinstance(b, dict) and _la_chuoi(b.get("ma")) and _la_chuoi(b.get("hien")):
+                        chon_ban.append(b["ma"], b["hien"])
+                trang_thai["da_tai"] = True
+                if chon_ban.get_model().iter_n_children(None):
+                    chon_ban.set_active(0)
+                    nhan.set_text("Chọn ngày sao lưu rồi bấm Tìm.")
+                else:
+                    nhan.set_text("Máy chưa có bản sao lưu nào. Máy tự sao lưu lúc 12:00 hằng ngày.")
+
+            chay_nen(["ban"], "Đang đọc danh sách bản sao lưu...", xong)
+
+        def bam_tim(_nut):
+            ma = chon_ban.get_active_id()
+            if not ma:
+                tai_danh_sach()
+                return
+
+            def xong(du_lieu):
+                du_lieu_bang.clear()
+                ds = du_lieu.get("muc") if isinstance(du_lieu.get("muc"), list) else []
+                for muc in ds:
+                    if isinstance(muc, dict) and _la_chuoi(muc.get("duong")):
+                        du_lieu_bang.append([False, *dong_tep(muc), muc["duong"]])
+                if not len(du_lieu_bang):
+                    nhan.set_text("Không thấy tệp nào khớp. Thử tên ngắn hơn hoặc ngày sao lưu khác.")
+                elif du_lieu.get("het") is False:
+                    nhan.set_text("Chỉ hiện một phần kết quả. Hãy gõ thêm tên để lọc.")
+                else:
+                    nhan.set_text(f"Tìm thấy {len(du_lieu_bang)} mục.")
+
+            chay_nen(["tim", ma, o_tim.get_text()], "Đang tìm, vui lòng chờ...", xong)
+
+        def bam_lay(_nut):
+            ma = chon_ban.get_active_id()
+            chon = [dong[5] for dong in du_lieu_bang if dong[0]]
+            loi = kiem_so_muc_chon(len(chon))
+            if not ma or loi:
+                bao_loi(loi or "Hãy chọn ngày sao lưu và bấm Tìm trước.")
+                return
+
+            def xong(du_lieu):
+                if _la_chuoi(du_lieu.get("thu_muc")):
+                    trang_thai["thu_muc"] = du_lieu["thu_muc"]
+                for dong in du_lieu_bang:
+                    dong[0] = False
+                nhan.set_text(f"Đã lấy lại {len(chon)} mục vào: {trang_thai['thu_muc']}")
+
+            # đang chép tệp thì không cho hủy: hủy chỉ giấu kết quả, việc chép vẫn chạy
+            chay_nen(["lay", ma, *chon], "Đang lấy lại tệp, vui lòng chờ...", xong, cho_huy=False)
+
+        def bam_huy(_nut):
+            trang_thai["luot"] += 1
+            nut_huy.hide()
+            ban_ron(False, "Đã hủy.")
+
+        def bam_mo(_nut):
+            thu_muc = trang_thai["thu_muc"]
+            if not os.path.isdir(thu_muc):
+                bao_loi("Chưa có tệp nào được lấy lại.")
+                return
+            chay_lenh(["xdg-open", thu_muc], "thư mục Đã lấy lại")
+
+        nut_tai.connect("clicked", tai_danh_sach)
+        nut_tim.connect("clicked", bam_tim)
+        o_tim.connect("activate", bam_tim)
+        nut_lay.connect("clicked", bam_lay)
+        nut_huy.connect("clicked", bam_huy)
+        nut_mo.connect("clicked", bam_mo)
+
+        def khi_chuyen_trang(ngan, _thuoc_tinh):
+            # đọc danh sách ở lần đầu mở trang (không đọc lúc mở cửa sổ; chế độ tự kiểm không gọi công cụ)
+            if ngan.get_visible_child_name() == "lay-lai" and not trang_thai["da_tai"] and tham_so.che_do != "tu-kiem":
+                trang_thai["da_tai"] = True
+                tai_danh_sach()
+
+        ngan_trang.connect("notify::visible-child-name", khi_chuyen_trang)
         return khung
 
     def dung_trang_phim_tat():
@@ -820,6 +1043,11 @@ def chay_giao_dien(tham_so):
         nut_bao.connect("clicked", bam_bao_ho_tro)
         khung.pack_start(nut_bao, False, False, 0)
 
+        nut_lay_lai = Gtk.Button.new_with_label("Lỡ xóa tệp: lấy lại")
+        nut_lay_lai.set_halign(Gtk.Align.START)
+        nut_lay_lai.connect("clicked", lambda _nut: ngan_trang.set_visible_child_name("lay-lai"))
+        khung.pack_start(nut_lay_lai, False, False, 0)
+
         nut_xem = Gtk.Button.new_with_label("Cho phép kỹ thuật xem màn hình")
         nut_xem.set_halign(Gtk.Align.START)
 
@@ -847,6 +1075,7 @@ def chay_giao_dien(tham_so):
     bo_dung_trang = {
         "bat-dau": dung_trang_bat_dau,
         "tu-xa": dung_trang_tu_xa,
+        "lay-lai": dung_trang_lay_lai,
         "phim-tat": dung_trang_phim_tat,
         "kiem-tra": dung_trang_kiem_tra,
         "tro-giup": dung_trang_tro_giup,
