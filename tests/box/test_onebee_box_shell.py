@@ -1285,6 +1285,31 @@ class OnebeeBoxShell(unittest.TestCase):
         self.chay("xu-ly-xin-vao")
         self.assertEqual(open(f"{self.t}/data/xin-vao/{id_}.ket-qua").read(), truoc)
 
+    def test_xin_vao_duyet_toi_trong_luc_dang_cap_may_khac_duoc_cap_ngay(self):
+        self.chay("them-phong", "ke-toan", "Phòng Kế toán")
+        truoc, _, _ = self.tao_yeu_cau("kt-01")
+        sau, _, _ = self.tao_yeu_cau("kt-02")
+        self.duyet_nhu_web(truoc)
+        self.duyet_nhu_web(sau)
+        den_sau = f"{self.t}/data/xin-vao/{sau}.duyet.json"
+        os.replace(den_sau, f"{self.t}/out/den-sau.duyet.json")
+        # lượt duyệt thứ hai "tới" đúng lúc Box đang báo cấp xong máy đầu
+        open(f"{self.t}/bin/onebee-canh-bao", "w").write(
+            f'#!/bin/sh\n[ ! -f "$ONEBEE_OUT/den-sau.duyet.json" ] || mv "$ONEBEE_OUT/den-sau.duyet.json" "{den_sau}"\nexit 0\n')
+        self.chay("xu-ly-xin-vao")
+        self.assertEqual(self.ket_qua(truoc)["trang_thai"], "DA_CAP")
+        self.assertTrue(os.path.exists(f"{self.t}/data/xin-vao/{sau}.ket-qua"), "lượt duyệt tới sau phải được cấp ngay")
+        self.assertEqual(self.ket_qua(sau)["trang_thai"], "DA_CAP")
+
+    def test_xin_vao_yeu_cau_khong_ghi_duoc_ket_qua_chi_thu_mot_lan_moi_luot(self):
+        self.chay("them-phong", "ke-toan", "Phòng Kế toán")
+        id_, _, _ = self.tao_yeu_cau("kt-01")
+        self.duyet_nhu_web(id_)
+        open(f"{self.t}/lib/phong-ban.sh", "a", encoding="utf-8").write(
+            '\nxu_ly_mot_xin_vao() { echo "$1" >> "${ONEBEE_OUT}/da-thu.log"; }\n')
+        self.chay("xu-ly-xin-vao")
+        self.assertEqual(open(f"{self.t}/out/da-thu.log").read().split(), [id_])
+
     def test_duyet_may_tren_cua_so_dong_lenh_phai_go_dung_ma(self):
         import pty
         self.chay("them-phong", "ke-toan", "Phòng Kế toán")
