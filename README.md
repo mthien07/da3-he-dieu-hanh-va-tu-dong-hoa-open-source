@@ -83,7 +83,8 @@ cd "$(mktemp -d)" && R=mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source \
  && sha256sum -c SHA256SUMS && tar xzf "onebee-os-$V.tar.gz" && cd "onebee-os-$V" && sudo ./desktop/onebee-install.sh
 ```
 **Box** — Ubuntu Server 24.04 LTS 64-bit trong LAN: như trên, lệnh cuối là `sudo ./box/onebee-box-install.sh`.
-Nâng cấp Box từ 2.2.0 lên 2.3.0: lượt cài đầu tạo lại mạng của Docker theo dải riêng `10.213.0.0/16`, dịch vụ gián đoạn vài phút; chạy vào giờ không ai dùng.
+Nâng cấp Box từ 2.2.0 lên 2.3.x: lượt cài đầu tạo lại mạng của Docker theo dải riêng `10.213.0.0/16`, dịch vụ gián đoạn vài phút; chạy vào giờ không ai dùng.
+Từ 2.3.0 lên 2.3.1 chỉ đổi trang web, không tạo lại mạng Docker; nâng Box trước, rồi chạy lại bộ cài trên từng máy trạm để có nút Trợ lý AI trên web và Đổi mật khẩu.
 
 **Nối máy trạm với Box** (từ 2.1.0, không chép file cấu hình bằng tay):
 1. Tạo phòng ban một lần: quản lý mở Sổ điều hành → **Quản trị đơn vị** → thẻ **Phòng ban** (Box đã bật HTTPS), hoặc kỹ thuật chạy trên Box `sudo onebee-box them-phong ke-toan "Phòng Kế toán" gnucash`. Mỗi phòng có thư mục riêng (phòng khác không vào được, không thấy) và phần mềm riêng.

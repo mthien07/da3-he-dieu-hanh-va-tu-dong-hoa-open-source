@@ -1,7 +1,7 @@
 <!-- doi-tuong: ky-thuat -->
 # Cài OneBee OS từ A đến Z — cho người không chuyên
 
-Tài liệu dẫn từng bước, từ lúc chuẩn bị máy đến khi nhân viên dùng được. Áp dụng cho bản **2.3.0**.
+Tài liệu dẫn từng bước, từ lúc chuẩn bị máy đến khi nhân viên dùng được. Áp dụng cho bản **2.3.1**.
 Không cần biết Linux: chỗ nào phải gõ lệnh thì **dán đúng khung xám**, mỗi lần một khung, rồi đọc dòng kết quả cuối.
 
 > Lần đầu làm? Hãy thử trên máy ảo hoặc máy cũ trước ([thu-nghiem-tren-may-ao.md](thu-nghiem-tren-may-ao.md)). Gặp lỗi thì gửi
@@ -244,7 +244,9 @@ nano box/ansible/group_vars/all.yml                            # khai lại đú
 sudo ./box/onebee-box-install.sh
 ```
 - **Trước khi nâng cấp:** Box chạy máy ảo thì chụp snapshot; Box máy thật thì bấm **Sao lưu ngay** (Phần 4) hoặc chạy `sudo onebee-box sao-luu`.
-- **Từ 2.2.0 lên 2.3.0:** lượt cài đầu tạo lại mạng của Docker theo dải riêng `10.213.0.0/16`, **dịch vụ ngừng vài phút** — làm vào giờ không ai dùng.
+- **Từ 2.2.0 lên 2.3.x:** lượt cài đầu tạo lại mạng của Docker theo dải riêng `10.213.0.0/16`, **dịch vụ ngừng vài phút** — làm vào giờ không ai dùng.
+- **Từ 2.3.0 lên 2.3.1:** chỉ đổi trang web (Sổ điều hành, trang chủ), không tạo lại mạng Docker. Sau Box, trên từng máy trạm tải bản mới (mục 3.1) rồi chạy lại `sudo ./desktop/onebee-install.sh` để có nút
+  **Trợ lý AI** mở thẳng trên web và nút **Đổi mật khẩu** trong Trung tâm OneBee.
 - Xong, chân trang giới thiệu Box ghi số phiên bản mới. Chạy `sudo onebee-box chan-doan` để xem lại tình trạng.
 
 ---

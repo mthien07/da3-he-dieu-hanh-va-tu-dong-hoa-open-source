@@ -41,7 +41,7 @@ Xem [ky-thuat-phong-ban-va-may-xin-vao.md](ky-thuat-phong-ban-va-may-xin-vao.md)
 | Sao lưu | Khi có `/etc/onebee/may-tram.env` (nhận khi xin vào Box, hoặc chép từ `them-may`): tự sao lưu `/home` lên Box 12:00 hằng ngày — xem hướng dẫn cài Box |
 | Thư mục và phần mềm của phòng | Máy thuộc một phòng ban: thư mục riêng của phòng ở `/mnt/phongban` (lối tắt "Thư mục phòng" trong menu), phần mềm của phòng cài sẵn |
 | Múi giờ | Asia/Ho_Chi_Minh |
-| Trợ lý AI | Lệnh `hoi <câu hỏi>` (cần khóa do quản trị Box cấp: `hoi --dan-khoa`) |
+| Trợ lý AI | Nút **Trợ lý AI** (Trung tâm OneBee, menu, thanh tác vụ) mở khu Trợ lý của Sổ điều hành trên Box (cần Box bật HTTPS). Lệnh `hoi <câu hỏi>` vẫn có cho kỹ thuật (khóa riêng: `hoi --dan-khoa`) |
 | Quản lý từ Box | Báo tình trạng mỗi giờ; Box cập nhật máy qua SSH — xem [ky-thuat-may-tram.md](ky-thuat-may-tram.md) |
 | Menu OneBee | "Báo cần hỗ trợ (OneBee)" (mở biểu mẫu trên Box), "Cho phép hỗ trợ từ xa (OneBee)" |
 | Trợ lý file Windows | Tự động bắt file `.exe` / `.msi` khi bấm đúp; gợi ý ứng dụng Linux tương đương (Zalo Web, Chromium, IBus Bamboo, PDF Viewer, VLC, hỗ trợ từ xa) hoặc hỗ trợ chạy WINE / máy ảo kế toán |

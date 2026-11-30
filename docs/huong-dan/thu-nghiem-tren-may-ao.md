@@ -21,10 +21,10 @@ git clone https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-sourc
 sudo ./box/onebee-box-install.sh          # lần đầu tải vài GB, 15–40 phút tùy mạng
 ```
 - [ ] Cài xong, in dòng `[OneBee Box] Hoàn tất`. Chạy lại lần 2: xong nhanh, không lỗi.
-- [ ] Từ máy thật mở `http://<ip-box>/` thấy trang OneBee Box; `:3001` Uptime Kuma; gõ `hoi <câu hỏi>` trên máy trạm khi Box đã bật HTTPS; HTTPS: `/quy-trinh/` (sau đăng nhập một lần) là trình soạn luồng.
-- [ ] `sudo onebee-box in-khoa` → đăng nhập được 3 trang trên bằng `quantri@onebee.lan` (Uptime Kuma: tài khoản `quantri`)
-      với mật khẩu dòng `webui-admin-password`, `quy-trinh-soan-luong`, `uptime-kuma-password`. **Không** trang nào mời "tạo tài khoản quản trị".
-- [ ] Trợ lý AI: chọn "Trợ lý OneBee", hỏi "soạn thông báo họp HTX sáng thứ Hai" → trả lời tiếng Việt. **Ghi thời gian chờ chữ đầu tiên**
+- [ ] Từ máy thật mở `http://<ip-box>/` thấy trang OneBee Box; `:3001` Uptime Kuma; trên máy trạm bấm **Trợ lý AI** (Trung tâm OneBee) khi Box đã bật HTTPS; HTTPS: `/quy-trinh/` (sau đăng nhập một lần) là trình soạn luồng.
+- [ ] `sudo onebee-box in-khoa` → đăng nhập được trình soạn luồng (tài khoản `kythuat`, dòng `quy-trinh-soan-luong`) và Uptime Kuma
+      (tài khoản `quantri`, dòng `uptime-kuma-password`). **Không** trang nào mời "tạo tài khoản quản trị".
+- [ ] Trợ lý AI: bấm **Trợ lý AI** trên máy trạm, hỏi "soạn thông báo họp HTX sáng thứ Hai" ở khu [I] → trả lời tiếng Việt. **Ghi thời gian chờ chữ đầu tiên**
       và thời gian trả lời xong (đây là số đo tốc độ AI còn thiếu).
 - [ ] Uptime Kuma: thấy 5 mục theo dõi, đều xanh.
 
@@ -58,7 +58,7 @@ sudo ./box/onebee-box-install.sh          # lần đầu tải vài GB, 15–40 
 2. Tạo vài dữ liệu: file trong thư mục chung, 1 yêu cầu hỗ trợ, 1 đơn hàng. `sudo onebee-box sao-luu`.
 3. Cài lại Ubuntu Server trên ổ hệ thống của `box` (giữ nguyên ổ thứ 2), cài lại Box, gắn lại ổ thứ 2.
 4. `sudo onebee-box khoi-phuc-toan-bo ~/khoa.txt` (chép file khóa vào trước) → chạy lại bộ cài → `sudo onebee-box khoi-phuc-thu`.
-- [ ] Đăng nhập bằng **mật khẩu cũ**, thấy lại dữ liệu; máy trạm `hoi` và `sudo onebee-sao-luu` chạy tiếp mà không sửa gì.
+- [ ] Đăng nhập bằng **mật khẩu cũ**, thấy lại dữ liệu; máy trạm hỏi Trợ lý AI và `sudo onebee-sao-luu` chạy tiếp mà không sửa gì.
 
 ## 5. Đo trước/sau (nếu thử trên máy thật cũ)
 Theo [do-truoc-sau.md](do-truoc-sau.md). Máy ảo **không** dùng để lấy số tốc độ đưa vào tài liệu bán hàng.
