@@ -139,7 +139,7 @@ Bài kiểm `tests/test_khong_dong_lenh.py` chặn dòng lệnh lọt vào bộ 
 | **Hồ sơ dự thi OLP 2026**: tự chấm có lệnh kiểm, kịch bản trình diễn 15 phút, thư nộp bài | [olp-2026-tu-cham-pof.md](docs/olp-2026-tu-cham-pof.md) · [kịch bản](docs/hoi-thi/olp-2026-kich-ban-trinh-dien.md) · [thư nộp bài](docs/hoi-thi/olp-2026-thu-nop-bai.md) |
 | Quyết định kiến trúc | [docs/adr/](docs/adr/) · Lõi DX-OS open-core (SSO, cổng API, dữ liệu, kho tệp, quy trình): [ADR 0006](docs/adr/0006-loi-dx-os-open-core.md) · Thay đổi: [CHANGELOG.md](CHANGELOG.md) |
 
-## 📌 Trạng thái (2.3.0)
+## 📌 Trạng thái (2.3.1)
 - ✅ **Đủ tính năng cho một đơn vị**: máy trạm, Box, Trợ lý AI chạy tại chỗ, quy trình email, quản lý máy trạm, hỗ trợ từ xa, sổ hỗ trợ + khảo sát,
   giám sát, HTTPS nội bộ (CA riêng của Box), xoay khóa, **khôi phục toàn bộ Box khi hỏng ổ**; giao diện quen thuộc như Windows
   (thanh tác vụ ghim sẵn ứng dụng, Win+E/D/L, LibreOffice dạng Ribbon).
@@ -165,6 +165,9 @@ Bài kiểm `tests/test_khong_dong_lenh.py` chặn dòng lệnh lọt vào bộ 
 - 🆕 **Mới ở 2.3.0**: **trang Quản trị đơn vị** — quản lý thêm người, phòng ban, máy trạm, sao lưu, email bằng chuột trên Sổ điều hành;
   **nhân viên tự lấy lại tệp lỡ xóa** trong Trung tâm OneBee; Docker trên Box dùng dải mạng riêng nên vào được khi Box nối wifi điện thoại
   ([CHANGELOG.md](CHANGELOG.md)).
+- 🆕 **Mới ở 2.3.1**: nút **Trợ lý AI** mở thẳng khu Trợ lý trên trình duyệt, nút **Đổi mật khẩu** trong Trung tâm OneBee và Sổ điều hành;
+  tài liệu chia hai bộ — **dùng hằng ngày** chỉ bấm chuột ([quan-tri-don-vi.md](docs/huong-dan/quan-tri-don-vi.md)) và **kỹ thuật**; bài kiểm chặn dòng lệnh lọt vào
+  tài liệu và giao diện người dùng ([CHANGELOG.md](CHANGELOG.md)).
 - ✅ **Đã kiểm tự động** ở mỗi thay đổi ([CI](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/actions/workflows/ci.yml)):
   Box cài thật trong Docker lồng (đăng nhập một lần, API, kho tệp, AI, sao lưu/khôi phục, tường lửa, máy công tác C1–C11),
   máy trạm cài thật trong container Linux Mint 22.3; cả hai bộ cài chạy lần 2 `changed=0 failed=0`; lint sạch. Cách chạy: [tests/README.md](tests/README.md).
@@ -173,7 +176,8 @@ Bài kiểm `tests/test_khong_dong_lenh.py` chặn dòng lệnh lọt vào bộ 
   ([báo cáo](plans/reports/261129-kiem-thu-netbird-ket-noi-tu-xa.md)); sổ kho và kế toán đầu-cuối với 4 vai trò trên Box
   ([báo cáo](plans/reports/kiem-thu-261117-1608-kho-ke-toan-box.md)); bài kiểm Box đầy đủ (bản 2.0.2, máy ảo Linux) đạt **251/251 mục**,
   Box thật nâng sạch lên 2.0.2 kèm xoay CA sang IP mới, cài lại `changed=0` ([báo cáo](plans/reports/kiem-thu-261118-0445-da3-2.0.0-may-linux.md));
-  Box nâng cấp tại chỗ 2.2.0 → 2.3.0: mạng Docker chuyển sang dải riêng, cài lại `changed=0 failed=0`, trang web và thư mục chung chạy bình thường.
+  Box nâng cấp tại chỗ 2.2.0 → 2.3.0: mạng Docker chuyển sang dải riêng, cài lại `changed=0 failed=0`, trang web và thư mục chung chạy bình thường;
+  bản 2.3.1 trên Box và máy Mint: nút Trợ lý AI mở đúng khu và hỏi được, nút Đổi mật khẩu tới trang đổi mật khẩu, cả hai bộ cài lần 2 `changed=0`.
 - ✅ Model AI chọn bằng bộ chấm 40 câu tiếng Việt (98%): [ADR 0003](docs/adr/0003-chon-model-ai-gemma.md), [reports/ai/](reports/ai/).
 
 

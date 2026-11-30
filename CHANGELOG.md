@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.3.1] — 30/11/2026 — Trợ lý AI trên web, đổi mật khẩu, tài liệu không dòng lệnh
+
 ### Thêm
 - Nút **Trợ lý AI** (Trung tâm OneBee, menu) mở thẳng khu Trợ lý AI của Sổ điều hành trên trình duyệt thay cho hướng dẫn gõ lệnh `hoi`;
   nút **Đổi mật khẩu** ở trang Cần giúp đỡ của Trung tâm OneBee và ở đầu Sổ điều hành, kèm chú thích tiếng Việt cho các ô tiếng Anh (#67).
