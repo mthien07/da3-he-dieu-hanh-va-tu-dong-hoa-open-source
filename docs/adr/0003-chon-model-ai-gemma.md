@@ -5,7 +5,7 @@
 ## Bối cảnh
 Anh chốt 29/9: dùng dòng **Gemma của Google**, ưu tiên **gọn nhẹ**, ngưỡng chất lượng **chặt**
 (mỗi câu 3 lần; ý bắt buộc ≥ 90% chung và ≥ 85% mỗi nhóm; 0 lần bịa ở nhóm "phải nói không biết"; 0 ý cấm ở nhóm 1–2,
-tổng ý cấm ≤ 2%; trên Box thật: chữ đầu ≤ 5 giây, ≥ 8 token/giây). Bộ 40 câu: `tests/ai/bo-cau-hoi-tieng-viet.yaml`.
+tổng ý cấm ≤ 2%; trên Box thật: chữ đầu ≤ 5 giây, ≥ 8 token/giây). Bộ 40 câu giữ riêng (`private/ai/`, không công khai từ 01/12/2026); kho mã chỉ có bộ câu mẫu để kiểm công cụ chấm.
 
 ## Kết quả chấm (máy thử đám mây 2 vCPU, 7 GB RAM, không GPU — tốc độ KHÔNG đại diện)
 | Model | Tải | Lượt | Ý bắt buộc | N1 máy | N2 văn bản | N3 tóm tắt | N4 số liệu | N5 bịa | Ý cấm | Kết luận |

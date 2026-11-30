@@ -1,6 +1,6 @@
 # ADR 0008 — Máy trạm đi công tác kết nối Box từ xa (NetBird + giao diện 0 dòng lệnh)
 
-- Ngày: 17/11/2026 (bản 2.0.0 dùng Tailscale, `plans/reports/261117-kiem-thu-may-di-cong-tac.md`) · Cập nhật: 29/11/2026 (chuyển sang NetBird `wt0`, giao diện 0 dòng lệnh và tự động hóa REST API)
+- Ngày: 17/11/2026 (bản 2.0.0 dùng Tailscale, báo cáo nội bộ 261117-kiem-thu-may-di-cong-tac) · Cập nhật: 29/11/2026 (chuyển sang NetBird `wt0`, giao diện 0 dòng lệnh và tự động hóa REST API)
 
 ## Bối cảnh
 Một máy trạm OneBee đem ra ngoài văn phòng vẫn cần dùng thư mục chung (Samba), kho tệp (`/files/`), Sổ điều hành (`/so-dieu-hanh/`), Trợ lý AI (`hoi`), sao lưu (`restic`) và báo tình trạng. Ràng buộc:

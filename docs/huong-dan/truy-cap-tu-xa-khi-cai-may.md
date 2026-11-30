@@ -52,4 +52,4 @@ Cấu hình Chia sẻ màn hình (RDP) của người dùng bị đặt lại v�
 ## Giới hạn
 - RDP nghe trên mọi mạng của máy (cả wifi LAN) trong lúc cầu nối bật; bảo vệ bằng TLS + mật khẩu ngẫu nhiên. Tắt cầu nối ngay khi xong.
 - Đã kiểm bằng unit test (lệnh giả) và kiểm cú pháp `grdctl` / `shellcheck`; **chưa chạy thử N6 trên máy Ubuntu 24.04 Desktop thật** — lần dùng đầu
-  ghi kết quả vào phiếu [kiem-thu-tren-may-that.md](../../plans/reports/261010-kiem-thu-tren-may-that.md).
+  ghi kết quả vào phiếu thử nội bộ.

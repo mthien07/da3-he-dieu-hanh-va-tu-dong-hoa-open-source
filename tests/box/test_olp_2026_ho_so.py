@@ -22,9 +22,10 @@ TAI_LIEU_PHAT_HANH = (
     "docs/project-changelog.md",
 )
 
+# Hồ sơ hội thi giữ riêng ở private/hoi-thi/ (không đưa lên kho mã công khai): có trên máy thì kiểm, không có (CI) thì bỏ qua
 TAI_LIEU_HOI_THI_NOI_BO = (
-    "docs/hoi-thi/olp-2026-kich-ban-trinh-dien.md",
-    "docs/hoi-thi/olp-2026-thu-nop-bai.md",
+    "private/hoi-thi/olp-2026-kich-ban-trinh-dien.md",
+    "private/hoi-thi/olp-2026-thu-nop-bai.md",
 )
 
 # Tên hai thành phần đã gỡ, ghép chuỗi để chính tệp kiểm này không tự khớp khi quét toàn kho
@@ -42,7 +43,7 @@ class TestHoSoOlp2026(unittest.TestCase):
             p = os.path.join(ROOT, tep)
             self.assertTrue(os.path.isfile(p), f"Thiếu tệp bắt buộc: {tep}")
             self.assertGreater(os.path.getsize(p), 100, f"Tệp quá ngắn/rỗng: {tep}")
-        if os.path.isdir(os.path.join(ROOT, "docs/hoi-thi")):
+        if os.path.isdir(os.path.join(ROOT, "private/hoi-thi")):
             for tep in TAI_LIEU_HOI_THI_NOI_BO:
                 p = os.path.join(ROOT, tep)
                 self.assertTrue(os.path.isfile(p), f"Thiếu hồ sơ hội thi: {tep}")
