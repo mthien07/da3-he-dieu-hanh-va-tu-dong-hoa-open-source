@@ -30,7 +30,7 @@ mkdir -p dist
 rm -f "dist/${ten}.tar.gz" dist/SHA256SUMS dist/ghi-chu-phat-hanh.md
 # Gói sản phẩm: bộ cài, tài liệu, kiểm thử, giấy phép. Không gồm hồ sơ hội thi, kế hoạch nội bộ, demo mô phỏng.
 git archive --format=tar.gz --prefix="${ten}/" -o "dist/${ten}.tar.gz" HEAD \
-  desktop box tests scripts docs/huong-dan docs/adr docs/kinh-doanh docs/api \
+  desktop box tests scripts docs/huong-dan docs/adr docs/api \
   docs/kien-truc-dx-os.md docs/olp-2026-tu-cham-pof.md ROADMAP.md \
   LICENSE LICENSES.md CHANGELOG.md CONTRIBUTING.md SECURITY.md README.md
 (cd dist && sha256sum "${ten}.tar.gz" > SHA256SUMS)

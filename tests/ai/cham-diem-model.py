@@ -37,7 +37,8 @@ def main():
     ap.add_argument("--model", action="append", help="tên model Ollama (lặp lại để chấm nhiều model)")
     ap.add_argument("--tu-csv", help="chấm LẠI các câu trả lời đã lưu (file *-tra-loi.csv) bằng bộ câu hỏi hiện tại, không gọi model")
     ap.add_argument("--ollama", default="http://127.0.0.1:11434")
-    ap.add_argument("--bo-cau-hoi", default=os.path.join(os.path.dirname(__file__), "bo-cau-hoi-tieng-viet.yaml"))
+    ap.add_argument("--bo-cau-hoi", default=os.path.join(REPO, "private/ai/bo-cau-hoi-tieng-viet.yaml"),
+                    help="bộ câu hỏi; mặc định bộ đầy đủ 40 câu giữ riêng ở private/ai/ (không có trên kho mã công khai)")
     ap.add_argument("--loi-dan", default=LOI_DAN, help="file lời dặn hệ thống của Trợ lý")
     ap.add_argument("--so-lan", type=int, help="số lần chạy mỗi câu (mặc định theo ngưỡng trong bộ câu hỏi)")
     ap.add_argument("--nhom", type=int, action="append", help="chỉ chấm các nhóm này")
@@ -50,8 +51,13 @@ def main():
     if not a.model and not a.tu_csv:
         ap.error("cần --model hoặc --tu-csv")
 
+    if not os.path.isfile(a.bo_cau_hoi):
+        sys.exit(f"Không thấy bộ câu hỏi {a.bo_cau_hoi}. Bộ đầy đủ 40 câu giữ riêng (private/ai/), chép vào đó rồi chạy lại. "
+                 "Chấm thật luôn dùng bộ đầy đủ; tests/ai/bo-cau-hoi-mau.yaml chỉ để kiểm công cụ chấm.")
     with open(a.bo_cau_hoi, encoding="utf-8") as f:
         bo = yaml.safe_load(f)
+    if len(bo["cau_hoi"]) < 40 and not a.nhom:
+        print(f"CẢNH BÁO: bộ câu hỏi chỉ có {len(bo['cau_hoi'])} câu — kết quả không dùng để kết luận chất lượng Trợ lý.", file=sys.stderr)
     with open(a.loi_dan, encoding="utf-8") as f:
         loi_dan = f.read()
     # Giống dịch vụ Trợ lý AI: thay biến ngày trong lời dặn (Trợ lý thật nhận ngày hôm nay)

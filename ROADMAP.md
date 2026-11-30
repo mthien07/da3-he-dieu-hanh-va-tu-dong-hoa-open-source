@@ -25,7 +25,7 @@ Biến OneBee Box thành nền tảng lõi chạy ngầm theo Khung kiến trúc
 - Ứng dụng Sổ điều hành đi trọn bốn không gian H-P-D-I; chế độ bản chạy thử công khai với dữ liệu giả lập tự đặt lại lúc 03:00.
 - Dòng giấy phép trong từng tệp mã, gói phát hành có `LICENSE`.
 
-Đã chạy thử trên Box thật (báo cáo trong `plans/reports/`). Việc còn mở trước khi nộp bài: dựng bản chạy thử công khai trên một host thật (cần nhà cung cấp, tên miền).
+Đã chạy thử trên Box thật (phiếu thử giữ nội bộ). Việc còn mở trước khi nộp bài: dựng bản chạy thử công khai trên một host thật (cần nhà cung cấp, tên miền).
 
 ## Định hướng (chưa làm, chưa có lịch)
 Xếp theo thứ tự ưu tiên hiện tại.

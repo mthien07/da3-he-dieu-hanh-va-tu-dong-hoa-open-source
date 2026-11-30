@@ -20,7 +20,6 @@
   <a href="docs/huong-dan/huong-dan-cai-dat-tu-a-den-z.md"><b>📖 Cài từ A đến Z</b></a> ·
   <a href="#-tài-liệu">Tài liệu</a> ·
   <a href="tests/README.md">Kiểm thử</a> ·
-  <a href="plans/reports/261010-kiem-thu-tren-may-that.md">Kết quả kiểm thử</a> ·
   <a href="SECURITY.md">Bảo mật</a> ·
   <a href="CONTRIBUTING.md">Đóng góp</a>
 </p>
@@ -136,9 +135,8 @@ Bài kiểm `tests/test_khong_dong_lenh.py` chặn dòng lệnh lọt vào bộ 
 | Kiểm trải nghiệm trên máy thật (phiên Cinnamon, Trợ lý AI, trang chủ Box) | [kiem-thu-trai-nghiem-may-that.md](docs/kiem-thu-trai-nghiem-may-that.md) · kết quả: [reports/trai-nghiem/](reports/trai-nghiem/) |
 | Chạy thử tại đơn vị | [chay-thu-tai-don-vi.md](docs/huong-dan/chay-thu-tai-don-vi.md) |
 | Đo trước/sau | [do-truoc-sau.md](docs/huong-dan/do-truoc-sau.md) |
-| Kinh doanh: cách tính giá, mẫu hợp đồng (nháp), khảo sát khách | [docs/kinh-doanh/](docs/kinh-doanh/) |
 | **Kiến trúc DX-OS Open-Core** (3 tầng, 4 nguyên lý), giao diện API, lộ trình | [kien-truc-dx-os.md](docs/kien-truc-dx-os.md) · [openapi-dxos.md](docs/api/openapi-dxos.md) · [ROADMAP.md](ROADMAP.md) |
-| **Hồ sơ dự thi OLP 2026**: tự chấm có lệnh kiểm, kịch bản trình diễn 15 phút, thư nộp bài | [olp-2026-tu-cham-pof.md](docs/olp-2026-tu-cham-pof.md) · [kịch bản](docs/hoi-thi/olp-2026-kich-ban-trinh-dien.md) · [thư nộp bài](docs/hoi-thi/olp-2026-thu-nop-bai.md) |
+| **Tự chấm theo tiêu chí OLP 2026** (có lệnh kiểm) | [olp-2026-tu-cham-pof.md](docs/olp-2026-tu-cham-pof.md) |
 | Quyết định kiến trúc | [docs/adr/](docs/adr/) · Lõi DX-OS open-core (SSO, cổng API, dữ liệu, kho tệp, quy trình): [ADR 0006](docs/adr/0006-loi-dx-os-open-core.md) · Thay đổi: [CHANGELOG.md](CHANGELOG.md) |
 
 ## 📌 Trạng thái (2.3.2)
@@ -173,11 +171,8 @@ Bài kiểm `tests/test_khong_dong_lenh.py` chặn dòng lệnh lọt vào bộ 
 - ✅ **Đã kiểm tự động** ở mỗi thay đổi ([CI](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/actions/workflows/ci.yml)):
   Box cài thật trong Docker lồng (đăng nhập một lần, API, kho tệp, AI, sao lưu/khôi phục, tường lửa, máy công tác C1–C11),
   máy trạm cài thật trong container Linux Mint 22.3; cả hai bộ cài chạy lần 2 `changed=0 failed=0`; lint sạch. Cách chạy: [tests/README.md](tests/README.md).
-- ✅ **Đã thử trên máy ảo VMware** (chưa phải máy vật lý): máy Mint sạch cài từ đầu bằng đúng lệnh ở mục Cài đặt và Box nâng cấp 1.2.0 → 1.3.1
-  ([báo cáo](plans/reports/261117-kiem-thu-may-sach-va-nang-cap-box.md)); máy công tác qua NetBird `wt0`, nâng cấp 2.1.x → 2.2.0 và luồng E2E Sổ điều hành/Trung tâm OneBee
-  ([báo cáo](plans/reports/261129-kiem-thu-netbird-ket-noi-tu-xa.md)); sổ kho và kế toán đầu-cuối với 4 vai trò trên Box
-  ([báo cáo](plans/reports/kiem-thu-261117-1608-kho-ke-toan-box.md)); bài kiểm Box đầy đủ (bản 2.0.2, máy ảo Linux) đạt **251/251 mục**,
-  Box thật nâng sạch lên 2.0.2 kèm xoay CA sang IP mới, cài lại `changed=0` ([báo cáo](plans/reports/kiem-thu-261118-0445-da3-2.0.0-may-linux.md));
+- ✅ **Đã thử trên máy ảo VMware** (chưa phải máy vật lý; phiếu thử chi tiết giữ nội bộ): máy Mint sạch cài từ đầu bằng đúng lệnh ở mục Cài đặt và Box nâng cấp 1.2.0 → 1.3.1; máy công tác qua NetBird `wt0`, nâng cấp 2.1.x → 2.2.0 và luồng E2E Sổ điều hành/Trung tâm OneBee; sổ kho và kế toán đầu-cuối với 4 vai trò trên Box; bài kiểm Box đầy đủ (bản 2.0.2, máy ảo Linux) đạt **251/251 mục**,
+  Box thật nâng sạch lên 2.0.2 kèm xoay CA sang IP mới, cài lại `changed=0`;
   Box nâng cấp tại chỗ 2.2.0 → 2.3.0: mạng Docker chuyển sang dải riêng, cài lại `changed=0 failed=0`, trang web và thư mục chung chạy bình thường;
   bản 2.3.1 trên Box và máy Mint: nút Trợ lý AI mở đúng khu và hỏi được, nút Đổi mật khẩu tới trang đổi mật khẩu, cả hai bộ cài lần 2 `changed=0`.
 - ✅ Model AI chọn bằng bộ chấm 40 câu tiếng Việt (98%): [ADR 0003](docs/adr/0003-chon-model-ai-gemma.md). Câu trả lời và phiếu chấm giữ riêng, không công khai.

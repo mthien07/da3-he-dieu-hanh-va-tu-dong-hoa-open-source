@@ -85,7 +85,7 @@ class GoiThu(unittest.TestCase):
         self.viet("desktop/ansible/group_vars/all.yml", 'onebee_version: "1.2.0"\n')
         self.viet("box/ansible/group_vars/all.yml", 'onebee_box_version: "1.2.0"\n')
         self.viet("CHANGELOG.md", "# Nhật ký thay đổi\n\n## [1.3.0] — 17/11/2026\n- Thay đổi chưa phát hành\n\n## [1.2.0] — 14/11/2026\n- Bản cũ\n")
-        for tep in ("tests/a.txt", "docs/huong-dan/a.md", "docs/adr/a.md", "docs/kinh-doanh/a.md",
+        for tep in ("tests/a.txt", "docs/huong-dan/a.md", "docs/adr/a.md",
                     "docs/api/a.md", "docs/kien-truc-dx-os.md", "docs/olp-2026-tu-cham-pof.md", "ROADMAP.md",
                     "LICENSE", "LICENSES.md", "CONTRIBUTING.md", "SECURITY.md", "README.md"):
             self.viet(tep, "x\n")
