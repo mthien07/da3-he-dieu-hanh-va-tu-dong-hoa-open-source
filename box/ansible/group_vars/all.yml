@@ -7,6 +7,10 @@ onebee_timezone: Asia/Ho_Chi_Minh
 
 # Thư mục
 onebee_box_dir: /opt/onebee-box              # docker-compose.yml, .env
+# Dải địa chỉ riêng cho mạng của Docker trên Box. Mặc định của Docker (172.17 đến 172.31) trùng mạng của điện thoại phát wifi
+# (172.20.10.0/28) và của nhiều router; trùng thì máy trong mạng LAN không vào được Box. Chỉ đổi khi mạng của đơn vị đang dùng dải này.
+onebee_box_docker_dai: "10.213.0.0/16"       # chia thành các mạng /24
+onebee_box_docker_cau: "10.212.0.1/24"       # địa chỉ cầu mạng docker0
 onebee_box_data: /srv/onebee                 # dữ liệu các dịch vụ
 onebee_box_secrets: /etc/onebee-box/secrets  # mật khẩu sinh tự động (chỉ root đọc)
 onebee_box_ssh_dir: /etc/onebee-box/secrets/ssh  # khóa SSH quản trị máy trạm (riêng từng Box, có trong bản sao lưu Box)
