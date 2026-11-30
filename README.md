@@ -84,7 +84,8 @@ cd "$(mktemp -d)" && R=mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source \
 ```
 **Box** — Ubuntu Server 24.04 LTS 64-bit trong LAN: như trên, lệnh cuối là `sudo ./box/onebee-box-install.sh`.
 Nâng cấp Box từ 2.2.0 lên 2.3.x: lượt cài đầu tạo lại mạng của Docker theo dải riêng `10.213.0.0/16`, dịch vụ gián đoạn vài phút; chạy vào giờ không ai dùng.
-Từ 2.3.0 lên 2.3.1 chỉ đổi trang web, không tạo lại mạng Docker; nâng Box trước, rồi chạy lại bộ cài trên từng máy trạm để có nút Trợ lý AI trên web và Đổi mật khẩu.
+Từ 2.3.0 lên 2.3.x chỉ đổi trang web, không tạo lại mạng Docker; nâng Box trước, rồi chạy lại bộ cài trên từng máy trạm để có nút Trợ lý AI trên web và Đổi mật khẩu.
+Từ 2.3.1 lên 2.3.2 chỉ cần chạy lại bộ cài Box (trang chủ, lời dặn của Trợ lý AI); máy trạm không bắt buộc.
 
 **Nối máy trạm với Box** (từ 2.1.0, không chép file cấu hình bằng tay):
 1. Tạo phòng ban một lần: quản lý mở Sổ điều hành → **Quản trị đơn vị** → thẻ **Phòng ban** (Box đã bật HTTPS), hoặc kỹ thuật chạy trên Box `sudo onebee-box them-phong ke-toan "Phòng Kế toán" gnucash`. Mỗi phòng có thư mục riêng (phòng khác không vào được, không thấy) và phần mềm riêng.
@@ -140,7 +141,7 @@ Bài kiểm `tests/test_khong_dong_lenh.py` chặn dòng lệnh lọt vào bộ 
 | **Hồ sơ dự thi OLP 2026**: tự chấm có lệnh kiểm, kịch bản trình diễn 15 phút, thư nộp bài | [olp-2026-tu-cham-pof.md](docs/olp-2026-tu-cham-pof.md) · [kịch bản](docs/hoi-thi/olp-2026-kich-ban-trinh-dien.md) · [thư nộp bài](docs/hoi-thi/olp-2026-thu-nop-bai.md) |
 | Quyết định kiến trúc | [docs/adr/](docs/adr/) · Lõi DX-OS open-core (SSO, cổng API, dữ liệu, kho tệp, quy trình): [ADR 0006](docs/adr/0006-loi-dx-os-open-core.md) · Thay đổi: [CHANGELOG.md](CHANGELOG.md) |
 
-## 📌 Trạng thái (2.3.1)
+## 📌 Trạng thái (2.3.2)
 - ✅ **Đủ tính năng cho một đơn vị**: máy trạm, Box, Trợ lý AI chạy tại chỗ, quy trình email, quản lý máy trạm, hỗ trợ từ xa, sổ hỗ trợ + khảo sát,
   giám sát, HTTPS nội bộ (CA riêng của Box), xoay khóa, **khôi phục toàn bộ Box khi hỏng ổ**; giao diện quen thuộc như Windows
   (thanh tác vụ ghim sẵn ứng dụng, Win+E/D/L, LibreOffice dạng Ribbon).
