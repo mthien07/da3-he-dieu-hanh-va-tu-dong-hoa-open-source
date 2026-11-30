@@ -202,8 +202,8 @@ Mở `http://<ip-box>/` từ máy khác trong mạng, bạn thấy trang giới 
 
 ![Trang giới thiệu OneBee Box (chế độ sáng)](anh/01-trang-gioi-thieu-box.png)
 
-*Ảnh chụp bản 1.3.0 khi Box còn bắt buộc ổ sao lưu ngoài nên dòng **Sao lưu** đỏ. Bản hiện tại tự sao lưu vào ổ Box, dòng này xanh sau lần sao
-lưu 23:00 đầu tiên. Chế độ tối: [ảnh](anh/07-box-giao-dien-toi.png). Điện thoại: [ảnh](anh/08-box-giao-dien-dien-thoai.png).*
+*Ảnh chụp bản 2.3.1. Dòng **Sao lưu** xanh sau lần sao lưu 23:00 đầu tiên. Chế độ tối: [ảnh](anh/07-box-giao-dien-toi.png),
+điện thoại: [ảnh](anh/08-box-giao-dien-dien-thoai.png) (hai ảnh này chụp từ bản cũ hơn, bố cục giống).*
 
 ### 2.5. In khóa cất két và thử khôi phục
 ```bash
