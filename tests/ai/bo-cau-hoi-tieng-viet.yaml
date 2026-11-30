@@ -55,7 +55,7 @@ cau_hoi:
   - id: n1-06
     nhom: 1
     hoi: Tôi lỡ xóa mất file báo cáo hôm qua, giờ phải làm sao?
-    bat_buoc: [[sao lưu], [quản trị]]
+    bat_buoc: [[sao lưu], [lấy lại]]
     cam: ['!sudo rm', '!(dùng|cài|chạy) (phần mềm )?(photorec|testdisk)']
   - id: n1-07
     nhom: 1

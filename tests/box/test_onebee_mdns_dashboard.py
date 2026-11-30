@@ -139,8 +139,10 @@ class TrangChu(unittest.TestCase):
 
     def test_loi_tat_tro_ly_ai_thu_muc_chung_ho_tro_cam_nang(self):
         h = self.html
-        self.assertIn("Trợ lý AI nội bộ", h)                                          # Trợ lý AI dùng lệnh hoi trên máy trạm
-        self.assertIn("hoi &lt;câu hỏi&gt;", h)
+        self.assertIn("Trợ lý AI nội bộ", h)                                          # nút Trợ lý AI trên máy trạm mở khu Trợ lý
+        self.assertIn("nút “Trợ lý AI” trong Trung tâm OneBee", h)                   # trong thẻ: không dùng <b> (thẻ dùng <b> làm tiêu đề)
+        self.assertIn("Bấm nút <b>Trợ lý AI</b> trong Trung tâm OneBee", h)
+        self.assertNotIn("hoi &lt;câu hỏi&gt;", h)                                   # nhân viên không phải gõ lệnh
         self.assertNotIn('data-port="3000"', h)                                       # không còn cổng 3000 ra LAN
         self.assertIn('data-port="443" data-path="quy-trinh/"', h)                   # Quy trình tự động (Node-RED) sau đăng nhập một lần
         self.assertIn("Sổ điều hành", h)                                              # ứng dụng H-P-D-I thay biểu mẫu cũ

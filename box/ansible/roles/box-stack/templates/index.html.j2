@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 Dương Minh Thiện, HTX OneBee -->
 {# Trang chủ OneBee Box (cổng 80; HTTPS: cổng 443). Một tệp, không tải gì từ Internet: Box trong LAN có thể không ra mạng được.
-   Trợ lý AI hỏi bằng lệnh hoi trên máy trạm, không có giao diện web riêng.
+   Trợ lý AI dùng ở khu Trợ lý của Sổ điều hành (nút Trợ lý AI trên máy trạm mở thẳng); lệnh hoi còn cho kỹ thuật.
    Lối tắt dịch vụ (động cơ quy trình, giám sát) luôn mở bằng IP của Box — cùng địa chỉ với dấu trang trên máy trạm
    (HOI_URL), để phiên đăng nhập là MỘT origin; trừ khi trang được mở bằng tên NetBird box.<mã>.onebee.internal (kỹ thuật ở xa không tới
    được IP LAN). Tên {{ onebee_box_ten_mdns }}.local chỉ dùng để vào trang chủ và thư mục chung.
@@ -106,7 +106,7 @@
     <div class="the"><b>Thư mục dùng chung</b>
       <small>Windows: bấm <kbd>Windows + R</kbd>, gõ</small><br><code id="smb-win">\\{{ onebee_box_ten_mdns }}.local\{{ onebee_box_samba_share }}</code><br>
       <small>Linux Mint, macOS: thanh địa chỉ trình quản lý tệp, gõ</small><br><code id="smb">smb://{{ onebee_box_ten_mdns }}.local/{{ onebee_box_samba_share }}</code></div>
-    <div class="the"><b>Trợ lý AI nội bộ</b><span>Hỏi đáp, soạn công văn, tóm tắt — AI chạy ngay tại đơn vị. Trên máy trạm mở cửa sổ dòng lệnh, gõ <code>hoi &lt;câu hỏi&gt;</code></span></div>
+    <div class="the"><b>Trợ lý AI nội bộ</b><span>Hỏi đáp, soạn công văn, tóm tắt — AI chạy ngay tại đơn vị. Trên máy trạm bấm nút “Trợ lý AI” trong Trung tâm OneBee</span></div>
   </div>
 
   <section id="trang-thai" aria-labelledby="h-trang-thai">
@@ -154,13 +154,13 @@
         <li>LibreOffice lưu mặc định dạng Word/Excel (.docx/.xlsx) — gửi cho đơn vị khác mở được ngay</li>
         <li>Tài liệu cần dùng chung: lưu vào <b>Thư mục dùng chung</b> trên Box, không gửi qua USB</li>
         <li>Máy văn phòng tự sao lưu lên Box lúc 12:00 hằng ngày (để máy bật); Box tự sao lưu {{ 'ra ổ ngoài' if onebee_box_backup_o_ngoai | bool else 'vào ổ dữ liệu của Box' }} lúc {{ onebee_box_backup_time.split(' ')[1][:5] }}</li>
-        <li>Lỡ xóa/ghi đè tệp: báo kỹ thuật để lấy lại từ bản sao lưu — không tự cài phần mềm khôi phục</li>
+        <li>Lỡ xóa/ghi đè tệp của mình: Trung tâm OneBee → <b>Lấy lại tệp</b>, chọn ngày sao lưu và tệp; tệp trong thư mục phòng: nhờ quản lý lấy lại — không tự cài phần mềm khôi phục</li>
       </ul>
     </details>
     <details>
       <summary>Hỏi Trợ lý AI ngay từ máy văn phòng</summary>
       <ul>
-        <li>Mở cửa sổ dòng lệnh trên máy văn phòng và gõ <code>hoi &lt;câu hỏi&gt;</code></li>
+        <li>Bấm nút <b>Trợ lý AI</b> trong Trung tâm OneBee (hoặc menu Bắt đầu): trình duyệt mở khu Trợ lý AI của Sổ điều hành</li>
         <li>Câu hỏi và tài liệu chỉ đi tới Box trong đơn vị, không gửi ra Internet</li>
       </ul>
     </details>

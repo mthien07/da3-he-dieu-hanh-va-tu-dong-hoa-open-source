@@ -26,8 +26,9 @@ Không còn cổng 3000 hay giao diện web riêng; bật HTTPS xong mới dùng
 `sudo onebee-box them-nguoi <tên> <nhóm>` cấp; không cần khai thêm Origin/CORS.
 ## 1. Chuẩn bị
 - Máy 64-bit cài **Ubuntu Server 24.04 LTS**, nối mạng LAN, nên đặt IP cố định (trên router hoặc netplan).
-- Ổ dữ liệu đủ lớn cho thư mục chung + sao lưu máy trạm. **1 ổ ngoài riêng** để Box tự sao lưu.
-- Cấu hình máy cho AI: chưa chốt — đo ở phần thử nghiệm (Phase 3). Chạy được không cần card đồ họa (chậm hơn).
+- Ổ dữ liệu đủ lớn cho thư mục chung, sao lưu máy trạm và bản sao lưu của chính Box (Box tự sao lưu vào ổ của nó). **Ổ ngoài riêng** là tùy chọn,
+  để hỏng ổ Box vẫn còn bản sao lưu (mục 3 bước 5).
+- RAM tối thiểu 8 GB (Trợ lý AI chiếm khoảng 4 GB), nên 16 GB. Chạy được không cần card đồ họa (chậm hơn); tốc độ trên máy thật chưa đo.
 - **Không mở các cổng trên ra Internet ở router.** Hỗ trợ từ xa qua VPN (NetBird / WireGuard).
 - **Tường lửa tự bật khi cài**: chỉ máy cùng mạng LAN với Box (vd `192.168.1.0/24`) vào được các dịch vụ trên, kể cả
   thư mục chung và SSH. Máy ở mạng khác (Wi-Fi khách tách mạng, mạng ngoài) bị chặn. Đơn vị có nhiều mạng (vd phòng kế toán
@@ -45,14 +46,17 @@ Không còn cổng 3000 hay giao diện web riêng; bật HTTPS xong mới dùng
   Box đổi IP (IP nằm trong CA): đặt `onebee_box_dia_chi` mới và `onebee_box_xoay_ca: true` một lần, chạy lại bộ cài, rồi đặt lại `false`; sau đó `sudo onebee-box dong-bo-may --tat-ca` để đẩy IP và CA mới xuống máy trạm (máy đang tắt: chạy lại cho máy đó khi bật).
 
 ## 2. Cài đặt
-**Trước khi chạy bộ cài**, mở `box/ansible/group_vars/all.yml` và khai 2 giá trị (thiếu **mã đơn vị** thì bộ cài dừng và báo rõ; thiếu IP thì bộ cài lấy IP hiện có và cảnh báo):
+Lấy bộ cài: tải bản phát hành mới nhất (khối lệnh ở mục *Cài đặt* của README, kiểm SHA256) hoặc `git clone` như dưới.
+**Trước khi chạy bộ cài**, mở `box/ansible/group_vars/all.yml` và khai 3 giá trị (thiếu **mã đơn vị** thì bộ cài dừng và báo rõ; thiếu IP thì bộ cài lấy IP hiện có và cảnh báo):
 - `onebee_box_ma_don_vi`: **viết tắt tên khách hàng** (chữ thường không dấu, số, gạch giữa; ví dụ `anphu`). Mã nằm trong chứng chỉ CA riêng của Box
   (chỉ cho phép tên `<mã>.onebee.internal`), nên mỗi khách một mã khác nhau.
 - `onebee_box_dia_chi`: **IP tĩnh của Box** (cùng giá trị bạn đặt "giữ IP cố định" trên router hoặc netplan). Để trống thì bộ cài lấy IP hiện có
   và cảnh báo. IP và mã nằm trong CA: **đổi một trong hai = xoay CA** (mọi máy trạm phải nhận CA mới) — hãy chốt trước khi cấp máy.
+- `onebee_box_https: true`: **Box mới nên bật ngay** (chưa có máy trạm nào nên không phải chờ máy nhận CA). Sổ điều hành, trang Quản trị đơn vị,
+  kho tệp và Trợ lý AI chỉ có khi đã bật HTTPS. Box đã có máy trạm chạy HTTP thì bật theo mục "HTTPS" bên dưới.
 
 Bộ cài sinh **CA riêng của Box** (khóa gốc ở `/etc/onebee-box/secrets/ca/`, có trong bản sao lưu Box, không gắn vào container nào). CA bị ràng buộc
-tên: chỉ cấp được chứng chỉ cho IP của Box và `<mã>.onebee.internal`. Dịch vụ vẫn chạy HTTP ở giai đoạn này; máy trạm nhận CA qua `them-may`/`dong-bo-may`.
+tên: chỉ cấp được chứng chỉ cho IP của Box và `<mã>.onebee.internal`. Máy trạm nhận CA khi xin vào Box (hoặc qua `them-may`/`dong-bo-may` theo cách cũ).
 Xem vân tay CA để đối chiếu khi cài CA lên máy quản lý/laptop kỹ thuật: `sudo onebee-box in-ca` (cũng nằm ở dòng cuối `in-khoa`).
 ```bash
 sudo apt install -y git
@@ -64,8 +68,9 @@ Lần đầu tải vài GB image. Xong mở trang chủ `http://onebee.local` (h
 
 ![Trang giới thiệu OneBee Box](anh/01-trang-gioi-thieu-box.png)
 
-### Bật HTTPS (khuyến nghị — chưa bật mặc định)
-Mật khẩu và khóa đang đi qua LAN dạng rõ ở chế độ HTTP. Bật HTTPS (CA riêng của Box + Caddy, xem `docs/adr/0005-https-noi-bo-caddy-ca-rang-buoc-ten.md`):
+### HTTPS: bật sau cho Box đã có máy trạm
+Box mới đã bật ở mục 2. Box cài trước đây với `onebee_box_https: false` thì mật khẩu và khóa đang đi qua LAN dạng rõ. Bật HTTPS
+(CA riêng của Box + Caddy, xem `docs/adr/0005-https-noi-bo-caddy-ca-rang-buoc-ten.md`):
 1. Cài/cập nhật Box như trên → bộ cài tự đẩy CA xuống mọi máy trạm đã cấp (máy tắt thì bật lên rồi `sudo onebee-box dong-bo-may --tat-ca`).
 2. Kiểm: `sudo onebee-box may-chua-nhan-ca` không in tên máy nào.
 3. Đặt `onebee_box_https: true` trong `box/ansible/group_vars/all.yml`, chạy lại bộ cài. Nếu còn máy chưa nhận CA, bộ cài **giữ HTTP** và nêu tên máy.
@@ -104,7 +109,7 @@ Thử trước trên 1 máy Windows 10 và 1 máy Linux Mint rồi mới áp cho
    Cả hai cách đều chạy tiếp:
    - `sudo onebee-box in-khoa` — **in khóa ra giấy hoặc chép USB, cất két**. Hỏng ổ Box mà mất khóa thì bản sao lưu vô dụng.
    - `sudo onebee-box khoi-phuc-thu` — phải thấy dòng `ĐẠT`
-   Chưa gắn ổ thì lệnh sao lưu **từ chối chạy** (không ghi vào ổ hệ thống) — lịch 23:00 sẽ báo lỗi trong nhật ký.
+   Đã bật ổ ngoài mà ổ chưa gắn thì lệnh sao lưu **từ chối chạy** (không ghi vào ổ hệ thống) — lịch 23:00 sẽ báo lỗi trong nhật ký.
 
 ## 3b. Tài khoản (đăng nhập một lần)
 Chỉ có khi đã bật HTTPS. Một tài khoản dùng cho dữ liệu (`/api/`), kho tệp (`/files/`), hỏi đáp AI qua API (`/ai/`) và trang giám sát.
@@ -116,15 +121,17 @@ thêm bản ghi DNS tĩnh `box.<mã>.onebee.internal → <IP Box>` trên router 
 |---|---|---|
 | `nhan_vien` | Nhân viên | Mật khẩu |
 | `ky_thuat` | Kỹ thuật (thêm: trang giám sát) | Mật khẩu + mã TOTP trên điện thoại |
-| `quan_ly` | Quản lý | Mật khẩu + mã TOTP trên điện thoại |
+| `quan_ly` | Quản lý (thêm: trang Quản trị đơn vị) | Mật khẩu + mã TOTP trên điện thoại |
+| `thu_kho`, `ke_toan` | Thủ kho, kế toán (khu Kho, Kế toán) | Mật khẩu + mã TOTP trên điện thoại |
 
 ```bash
 sudo onebee-box them-nguoi an nhan_vien      # in mật khẩu tạm MỘT lần — đưa trực tiếp, không gửi qua Zalo/email
 sudo onebee-box danh-sach-nguoi
 sudo onebee-box xoa-nguoi an                 # mất quyền ngay ở lần gọi kế tiếp, ghi danh TOTP cũng bị xóa
 ```
-Ghi danh hai lớp (kỹ thuật, quản lý) khi Box chưa có email: người dùng đăng nhập, bấm ghi danh TOTP trên trang; trang đòi mã xác minh 8 ký tự —
-quản trị chạy `sudo onebee-box ma-xac-nhan` và đọc mã cho đúng người đó. Khóa TOTP chỉ hiện trên máy người dùng.
+Tài khoản quản lý, kỹ thuật chỉ tạo bằng lệnh; nhân viên, thủ kho, kế toán thì quản lý tự tạo trên **Quản trị đơn vị → Người dùng**.
+Ghi danh hai lớp khi Box chưa có email: người dùng đăng nhập, bấm ghi danh TOTP trên trang; trang đòi mã xác minh 8 ký tự —
+quản lý bấm **Xem mã xác minh mới nhất** trên trang Quản trị đơn vị (hoặc kỹ thuật chạy `sudo onebee-box ma-xac-nhan`) và đọc mã cho đúng người đó. Khóa TOTP chỉ hiện trên máy người dùng.
 Trang giám sát (`https://box.<mã>.onebee.internal:3001/`) chỉ mở cho nhóm `ky_thuat` đã qua hai lớp, không phải đăng nhập Uptime Kuma lần nữa.
 
 Dịch vụ định danh hỏng, không ai đăng nhập được:
@@ -176,9 +183,12 @@ Dán các dòng in ra (13 dòng: `MAY_TRAM`, `BOX_IP`, `BOX_TEN`, `RESTIC_REPOSI
 - tự sao lưu `/home` lúc 12:00 hằng ngày (máy tắt thì chạy bù khi bật); sao lưu ngay: `sudo onebee-sao-luu`;
 - dùng được lệnh `hoi` (Trợ lý AI chưa chạy lúc cấp thì thiếu dòng `HOI_API_KEY` — chạy lại lệnh sau);
 - báo tình trạng về Box mỗi giờ và cho Box vào cập nhật qua SSH — xem [ky-thuat-may-tram.md](ky-thuat-may-tram.md).
-Máy trạm cài bản v0.1 (file `sao-luu.env`) được bộ cài tự đổi tên sang `may-tram.env`.
+Máy trạm cài bản đầu tiên 0.1 (file `sao-luu.env`) được bộ cài tự đổi tên sang `may-tram.env`.
 
 ## 5. Lệnh quản trị
+Việc hằng ngày (người dùng, phòng ban, cập nhật và thu hồi máy, sao lưu ngay, email, Telegram) quản lý làm trên trang **Quản trị đơn vị**
+([quan-tri-don-vi.md](quan-tri-don-vi.md)); các lệnh dưới đây cho kỹ thuật.
+
 | Lệnh | Việc |
 |---|---|
 | `sudo onebee-box trang-thai` | Dịch vụ đang chạy, dung lượng ổ |
@@ -187,7 +197,7 @@ Máy trạm cài bản v0.1 (file `sao-luu.env`) được bộ cài tự đổi 
 | `sudo onebee-box them-phong <mã> "<tên>" [gói…]` / `xoa-phong <mã>` / `danh-sach-phong` | Tạo hoặc sửa phòng ban (thư mục riêng, phần mềm riêng), xóa phòng (giữ dữ liệu), liệt kê — xem [ky-thuat-phong-ban-va-may-xin-vao.md](ky-thuat-phong-ban-va-may-xin-vao.md) |
 | `sudo onebee-box chuyen-phong <tên-máy> <mã>` | Đổi phòng của máy (chạy tiếp `dong-bo-may <tên-máy>`) |
 | `sudo onebee-box doi-mat-khau-phong <mã>` | Đổi mật khẩu Samba của phòng (khi mất máy) và đẩy xuống các máy còn lại của phòng |
-| `sudo onebee-box xin-vao` / `duyet-may <mã-yêu-cầu> <mã-phòng>` / `tu-choi-may <mã-yêu-cầu> [lý do]` | Yêu cầu xin vào của máy trạm, duyệt hoặc từ chối trên dòng lệnh (trên web: Sổ điều hành → thẻ Máy trạm) |
+| `sudo onebee-box xin-vao` / `duyet-may <mã-yêu-cầu> <mã-phòng>` / `tu-choi-may <mã-yêu-cầu> [lý do]` | Yêu cầu xin vào của máy trạm, duyệt hoặc từ chối trên dòng lệnh (trên web: Sổ điều hành → khu [M] Máy trạm) |
 | `sudo onebee-box khoi-phuc-phong <mã>` | Lấy bản sao lưu mới nhất của một phòng vào `khoi-phuc-<ngày-giờ>/` trong thư mục phòng |
 | `sudo onebee-box may-tram` | Tình trạng các máy trạm (sao lưu, cập nhật, ổ đĩa, liên lạc cuối) |
 | `sudo onebee-box cap-nhat-may <tên>` / `--tat-ca` | Cập nhật phần mềm máy trạm từ Box (lần đầu máy phải chứng minh rồi mới ghim khóa SSH) |
@@ -237,7 +247,8 @@ của chính mình, nhưng người có quyền root trên Box vẫn đọc đư
 ## Giới hạn đã biết
 - Chưa giới hạn dung lượng từng máy trạm trên Box; theo dõi bằng `sudo onebee-box trang-thai`.
 - Sao lưu lỗi được báo qua email (cần cấu hình email); nhật ký: `journalctl -u onebee-box-sao-luu`.
-- Chưa kiểm trên máy thật; đã kiểm tự động trong container "Ubuntu 24.04 + systemd" (xem `tests/box/`).
+- Đã kiểm tự động trong container "Ubuntu 24.04 + systemd" (xem `tests/box/`) và trên máy ảo VMware Ubuntu Server 24.04 (nâng cấp tại chỗ
+  tới 2.3.1, cài lại `changed=0`). **Chưa kiểm trên máy vật lý.**
 - HTTP trong LAN, chưa có TLS nội bộ.
 - Chưa có bản sao ngoài đơn vị (chưa đủ quy tắc 3-2-1).
 - Giám sát (Uptime Kuma) chưa theo dõi Samba và chính máy Box (CPU, ổ đĩa) — kiểm tra bằng `sudo onebee-box chan-doan` (chưa tự chạy theo lịch, chưa gửi cảnh báo).

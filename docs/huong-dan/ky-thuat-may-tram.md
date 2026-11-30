@@ -3,8 +3,8 @@
 
 Dành cho kỹ thuật viên. Quản lý làm các việc thường ngày (xem tình trạng, cập nhật, thu hồi máy) trên trang Quản trị đơn vị: [quan-ly-may-tram.md](quan-ly-may-tram.md).
 
-Cần: Box đã cài; mỗi máy trạm đã dán cấu hình từ `sudo onebee-box them-may <tên>` vào `/etc/onebee/may-tram.env`
-và chạy lại bộ cài OneBee OS (xem [cai-dat-onebee-box.md](cai-dat-onebee-box.md), mục 4). Thiết kế: [ADR 0004](../adr/0004-quan-ly-tap-trung-va-ho-tro-tu-xa.md).
+Cần: Box đã cài; mỗi máy trạm đã xin vào Box và được duyệt ([ky-thuat-phong-ban-va-may-xin-vao.md](ky-thuat-phong-ban-va-may-xin-vao.md)), hoặc
+đã dán cấu hình từ `sudo onebee-box them-may <tên>` vào `/etc/onebee/may-tram.env` theo cách cũ ([cai-dat-onebee-box.md](cai-dat-onebee-box.md), mục 4). Thiết kế: [ADR 0004](../adr/0004-quan-ly-tap-trung-va-ho-tro-tu-xa.md).
 
 ## 1. Xem tình trạng các máy
 ```bash
@@ -116,7 +116,8 @@ Box không → lỗi ở Box (kiểm thêm từ máy khác); Box trả lời mà
 Chạy bằng `sudo` thì đọc thêm cổng nhận sao lưu từ `/etc/onebee/may-tram.env`. Mã thoát: 0 = ổn, 1 = có cảnh báo, 2 = có lỗi.
 
 ## Giới hạn
-- Chưa thử trên máy thật (đã kiểm trong container: báo tình trạng, cập nhật qua SSH giữa 2 container, VNC giả lập).
+- Đã kiểm trong container (báo tình trạng, cập nhật qua SSH giữa 2 container, VNC giả lập) và trên máy ảo VMware: Box đẩy cấu hình, cập nhật
+  và thu hồi máy Mint thật (30/11/2026). Chưa thử trên máy vật lý.
 - Phiên Wayland chưa hỗ trợ hỗ trợ từ xa (Mint 22 mặc định X11).
 - Khóa ở cửa nhận tình trạng (`TINH_TRANG_KEY`) vẫn dùng chung cho các máy của 1 Box và đi qua HTTP cho tới khi có HTTPS (kế hoạch
   `docs/security-audit.md`, Pha 4); từ bản này nó chỉ còn là bộ lọc rác ở cửa — danh tính máy do **chữ ký** bảo đảm, và địa chỉ SSH chỉ

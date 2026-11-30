@@ -202,8 +202,8 @@ Mở `http://<ip-box>/` từ máy khác trong mạng, bạn thấy trang giới 
 
 ![Trang giới thiệu OneBee Box (chế độ sáng)](anh/01-trang-gioi-thieu-box.png)
 
-*Ảnh chụp bản 1.3.0 khi Box còn bắt buộc ổ sao lưu ngoài nên dòng **Sao lưu** đỏ. Bản hiện tại tự sao lưu vào ổ Box, dòng này xanh sau lần sao
-lưu 23:00 đầu tiên. Chế độ tối: [ảnh](anh/07-box-giao-dien-toi.png). Điện thoại: [ảnh](anh/08-box-giao-dien-dien-thoai.png).*
+*Ảnh chụp bản 2.3.1. Dòng **Sao lưu** xanh sau lần sao lưu 23:00 đầu tiên. Chế độ tối: [ảnh](anh/07-box-giao-dien-toi.png),
+điện thoại: [ảnh](anh/08-box-giao-dien-dien-thoai.png) (hai ảnh này chụp từ bản cũ hơn, bố cục giống).*
 
 ### 2.5. In khóa cất két và thử khôi phục
 ```bash
@@ -522,7 +522,7 @@ Chỉ dành cho Box cài **trước đây** với `onebee_box_https: false` và 
    Còn máy chưa nhận chứng chỉ thì bộ cài **giữ HTTP** và nêu tên máy đó (không làm hỏng gì).
 3. Tạo tài khoản quản lý như mục 2.6.
 
-**Điện thoại, laptop cá nhân** muốn vào Box thì cài chứng chỉ theo [cai-dat-onebee-box.md](cai-dat-onebee-box.md) mục "Bật HTTPS" bước 5.
+**Điện thoại, laptop cá nhân** muốn vào Box thì cài chứng chỉ theo [cai-dat-onebee-box.md](cai-dat-onebee-box.md) mục "HTTPS: bật sau cho Box đã có máy trạm" bước 5.
 **Đã cài chứng chỉ mà vẫn thấy cảnh báo bảo mật khi vào Box thì không bấm "tiếp tục"** — báo ngay cho kỹ thuật.
 
 ---
