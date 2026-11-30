@@ -4,6 +4,12 @@
 # Docker + Docker Compose từ kho chính thức của Ubuntu (nhận bản vá bảo mật qua unattended-upgrades).
 # Máy đã cài Docker CE (docker-ce từ kho Docker) thì dùng luôn, không cài đè docker.io (2 gói xung đột).
 
+- name: Kiểm dải mạng của Docker không trùng mạng Box đang nối
+  ansible.builtin.script:
+    cmd: onebee-kiem-dai-mang.py {{ onebee_box_docker_dai | quote }} {{ onebee_box_docker_cau | quote }}
+    executable: python3
+  changed_when: false
+
 - name: Kiểm tra máy đã có Docker CE chưa
   ansible.builtin.command: dpkg-query -W -f=${Status} docker-ce
   register: onebee_docker_ce
@@ -25,3 +31,68 @@
     name: docker
     enabled: true
     state: started
+
+# Dải mạng riêng cho Docker. Giữ mọi khóa khác quản trị đã đặt trong daemon.json; chỉ đặt hai khóa về dải mạng.
+- name: Tạo thư mục cấu hình Docker
+  ansible.builtin.file:
+    path: /etc/docker
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Kiểm tra đã có cấu hình Docker chưa
+  ansible.builtin.stat:
+    path: /etc/docker/daemon.json
+  register: onebee_docker_tep
+
+- name: Đọc cấu hình Docker hiện có
+  ansible.builtin.slurp:
+    src: /etc/docker/daemon.json
+  register: onebee_docker_noi_dung
+  when: onebee_docker_tep.stat.exists
+
+- name: Ghi nhớ cấu hình Docker hiện có
+  ansible.builtin.set_fact:
+    onebee_docker_cu: >-
+      {{ (onebee_docker_noi_dung.content | b64decode | trim or '{}') | from_json if onebee_docker_tep.stat.exists else {} }}
+
+- name: Soạn cấu hình Docker với dải mạng của OneBee Box
+  ansible.builtin.set_fact:
+    onebee_docker_moi: >-
+      {{ onebee_docker_cu | combine({'bip': onebee_box_docker_cau,
+         'default-address-pools': [{'base': onebee_box_docker_dai, 'size': 24}]}) }}
+
+- name: Kiểm tra đã có bộ dịch vụ OneBee của lần cài trước chưa
+  ansible.builtin.stat:
+    path: "{{ onebee_box_dir }}/docker-compose.yml"
+  register: onebee_docker_compose_cu
+
+# Mạng đã tạo giữ dải cũ cho tới khi bị xóa. "down" chỉ xóa container và mạng; dữ liệu nằm ở thư mục gắn ngoài.
+# Các bước sau của bộ cài dựng lại đủ dịch vụ trên mạng mới trong cùng lượt chạy.
+- name: Dừng dịch vụ OneBee để tạo lại mạng theo dải mới
+  # noqa: no-handler — phải dừng TRƯỚC khi ghi cấu hình; lỗi giữa chừng thì lần chạy sau vẫn làm lại
+  ansible.builtin.command: docker compose down
+  args:
+    chdir: "{{ onebee_box_dir }}"
+  when:
+    - onebee_docker_moi != onebee_docker_cu
+    - onebee_docker_compose_cu.stat.exists
+  changed_when: true
+
+- name: Ghi cấu hình Docker
+  ansible.builtin.copy:
+    content: "{{ onebee_docker_moi | to_nice_json }}\n"
+    dest: /etc/docker/daemon.json
+    owner: root
+    group: root
+    mode: "0644"
+  register: onebee_docker_ghi
+  when: onebee_docker_moi != onebee_docker_cu
+
+- name: Khởi động lại Docker để nhận dải mạng mới
+  # noqa: no-handler — mạng của các bước sau phải được tạo trên cấu hình mới
+  ansible.builtin.systemd_service:
+    name: docker
+    state: restarted
+  when: onebee_docker_ghi is changed
