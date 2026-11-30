@@ -119,7 +119,7 @@ cd onebee && sudo ./desktop/onebee-install.sh
 | **Hồ sơ dự thi OLP 2026**: tự chấm có lệnh kiểm, kịch bản trình diễn 15 phút, thư nộp bài | [olp-2026-tu-cham-pof.md](docs/olp-2026-tu-cham-pof.md) · [kịch bản](docs/hoi-thi/olp-2026-kich-ban-trinh-dien.md) · [thư nộp bài](docs/hoi-thi/olp-2026-thu-nop-bai.md) |
 | Quyết định kiến trúc | [docs/adr/](docs/adr/) · Lõi DX-OS open-core (SSO, cổng API, dữ liệu, kho tệp, quy trình): [ADR 0006](docs/adr/0006-loi-dx-os-open-core.md) · Thay đổi: [CHANGELOG.md](CHANGELOG.md) |
 
-## 📌 Trạng thái (2.2.0)
+## 📌 Trạng thái (2.3.0)
 - ✅ **Đủ tính năng cho một đơn vị**: máy trạm, Box, Trợ lý AI chạy tại chỗ, quy trình email, quản lý máy trạm, hỗ trợ từ xa, sổ hỗ trợ + khảo sát,
   giám sát, HTTPS nội bộ (CA riêng của Box), xoay khóa, **khôi phục toàn bộ Box khi hỏng ổ**; giao diện quen thuộc như Windows
   (thanh tác vụ ghim sẵn ứng dụng, Win+E/D/L, LibreOffice dạng Ribbon).
@@ -142,6 +142,9 @@ cd onebee && sudo ./desktop/onebee-install.sh
 - 🆕 **Mới ở 2.2.0**: chuyển kết nối công tác & hỗ trợ từ xa từ Tailscale sang **NetBird (`wt0`)** (thương mại 0 đồng, hạn mặc định 14 ngày, tự dọn Tailscale cũ khi nâng cấp);
   thống nhất tên `BOX_TEN` qua LAN và VPN để không hỏi lại mật khẩu Samba; **giao diện 0 dòng lệnh** trên thẻ *Làm việc từ xa* của Trung tâm OneBee và **Sổ điều hành → `[M] Máy trạm`** (2 lớp TOTP);
   tự động cấp setup key / xóa peer fail-closed qua NetBird REST API ([hướng dẫn](docs/huong-dan/may-tram-di-cong-tac.md), [ADR 0008](docs/adr/0008-may-tram-di-cong-tac-qua-vpn.md), [CHANGELOG.md](CHANGELOG.md)).
+- 🆕 **Mới ở 2.3.0**: **trang Quản trị đơn vị** — quản lý thêm người, phòng ban, máy trạm, sao lưu, email bằng chuột trên Sổ điều hành;
+  **nhân viên tự lấy lại tệp lỡ xóa** trong Trung tâm OneBee; Docker trên Box dùng dải mạng riêng nên vào được khi Box nối wifi điện thoại
+  ([CHANGELOG.md](CHANGELOG.md)).
 - ✅ **Đã kiểm tự động** ở mỗi thay đổi ([CI](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/actions/workflows/ci.yml)):
   Box cài thật trong Docker lồng (đăng nhập một lần, API, kho tệp, AI, sao lưu/khôi phục, tường lửa, máy công tác C1–C11),
   máy trạm cài thật trong container Linux Mint 22.3; cả hai bộ cài chạy lần 2 `changed=0 failed=0`; lint sạch. Cách chạy: [tests/README.md](tests/README.md).
