@@ -116,6 +116,12 @@ class TrangTinh(unittest.TestCase):
         self.assertIn("luu-y-ai", h)     # dòng nhắc "AI có thể sai" luôn hiện cạnh kết quả
         self.assertIn("AI có thể sai", h)
 
+    def test_co_loi_vao_trang_quan_tri_chi_hien_cho_quan_ly_ky_thuat(self):
+        self.assertRegex(self.html, r'<a [^>]*id="nut-quan-tri" href="/so-dieu-hanh/quan-tri/" hidden>Quản trị đơn vị</a>')
+        self.assertIn('getElementById("nut-quan-tri").hidden = VAI_TRO_MAY.indexOf(HOSO.vai_tro) < 0', self.js)
+        # lớp huy hiệu đặt display: inline-block nên phải có quy tắc riêng để thuộc tính hidden vẫn ẩn được
+        self.assertRegex(self.css, r"\[hidden\][^{]*\{[^}]*display:\s*none")
+
     def test_co_khu_m_may_tram_chi_hien_cho_quan_ly_ky_thuat(self):
         h = self.html
         self.assertRegex(h, r'<button [^>]*data-khu="khu-m"[^>]*id="nut-khu-m"[^>]* hidden>\[M\] Máy trạm</button>')
@@ -123,7 +129,8 @@ class TrangTinh(unittest.TestCase):
         for cot in ("Tên máy", "Máy", "IP", "Phòng xin", "Mã đối chiếu", "Lúc", "Trạng thái"):
             self.assertIn(f"<th>{cot}</th>", h)
         self.assertIn("So mã 6 số với màn hình máy trạm trước khi duyệt — khác mã thì Từ chối", h)
-        self.assertIn("sudo onebee-box them-phong", h)
+        self.assertIn('tạo trong <a href="/so-dieu-hanh/quan-tri/#phong-ban">Quản trị đơn vị</a>', h)
+        self.assertNotIn("sudo onebee-box", h)   # quản lý bấm được, không phải gõ lệnh
         self.assertIn('"khu-m"', self.js)
         self.assertIn('VAI_TRO_MAY = ["quan_ly", "ky_thuat"]', self.js)
         self.assertIn('getElementById("nut-khu-m").hidden', self.js)

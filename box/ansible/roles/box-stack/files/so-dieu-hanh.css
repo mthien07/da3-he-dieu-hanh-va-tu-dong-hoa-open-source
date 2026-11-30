@@ -17,6 +17,8 @@ nav.the { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1
 nav.the button { padding: 12px; border: 1px solid var(--vien); border-radius: 10px; background: var(--the); color: var(--chu); font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
 nav.the button[aria-selected="true"] { border-color: var(--nhan); color: var(--nhan); background: #214263; }
 .khu { display: none; }
+a.huy-hieu { text-decoration: none; }
+.huy-hieu[hidden] { display: none; }
 .khu.hien { display: block; }
 .luoi { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 14px; }
 .the-noi-dung { background: var(--the); border: 1px solid var(--vien); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
