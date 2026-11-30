@@ -364,12 +364,12 @@ echo "PASS  C3: Từ may-xa vào được HTTPS 443 (tên Box), kho sao lưu 800
 echo "PASS  C4: Từ may-xa các cổng 22, 3001, 80, 139, 22022 đều hết giờ"
 
 # C5: IP thứ hai 100.64.0.8 chưa duyệt bị chặn
-ip netns exec may-xa ip addr add 100.64.0.8/10 dev ts-xa
+ip netns exec may-xa ip addr add 100.64.0.8/10 dev nb-xa
 if ip netns exec may-xa curl -sf -m 3 --interface 100.64.0.8 --cacert "${CA}" \
    --resolve "${TEN_BOX}:443:100.64.0.1" "https://${TEN_BOX}/" >/dev/null 2>&1; then
   echo "FAIL  C5: IP chưa duyệt 100.64.0.8 vẫn vào được 443"; exit 1
 fi
-ip netns exec may-xa ip addr del 100.64.0.8/10 dev ts-xa
+ip netns exec may-xa ip addr del 100.64.0.8/10 dev nb-xa
 echo "PASS  C5: IP thứ hai 100.64.0.8 trong may-xa thử cổng 443 bị chặn (hết giờ)"
 
 # Công cụ giữ MỘT kết nối HTTPS (keep-alive) từ may-xa: in MO sau lượt yêu cầu đầu, SONG0 sau lượt thứ hai (Caddy giữ kết nối),
