@@ -1185,3 +1185,117 @@ class LamViecTuXa(GoiNode, unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(shutil.which("node"), "cần node")
+class QuanTriDonVi(GoiNode, unittest.TestCase):
+    """Điểm nhận của trang Quản trị đơn vị: chỉ quản lý/kỹ thuật (danh tính từ /api/toi), chỉ việc trong danh sách, chống CSRF;
+    yêu cầu hợp lệ thành tệp <id>.json kèm cookie phiên để root tự xác minh lại; dữ liệu và bí mật một lần của root trả về trang."""
+    AN_TOAN = {"Content-Type": "application/json", "Sec-Fetch-Site": "same-origin"}
+    QL = {"Cookie": "authelia_session=phien-binh", **AN_TOAN}
+    KT = {"Cookie": "authelia_session=phien-thuy", **AN_TOAN}
+    NV = {"Cookie": "authelia_session=phien-an", **AN_TOAN}
+    GIA = {"Remote-User": "binh", "Remote-Groups": "quan_ly", **AN_TOAN}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.t = tempfile.mkdtemp()
+        cls.api = ThreadingHTTPServer(("127.0.0.1", 0), ApiGia)
+        threading.Thread(target=cls.api.serve_forever, daemon=True).start()
+        for d in ("cau-hinh", "quan-tri-yeu-cau", "quan-tri-trang-thai"):
+            os.makedirs(f"{cls.t}/{d}")
+        ch = json.loads(ve("cau-hinh.json.j2"))
+        cls.duong_mac_dinh = (ch["quan_tri_yeu_cau"], ch["quan_tri_trang_thai"])
+        ch.update(quan_tri_yeu_cau=f"{cls.t}/quan-tri-yeu-cau", quan_tri_trang_thai=f"{cls.t}/quan-tri-trang-thai",
+                  api_goc=f"http://127.0.0.1:{cls.api.server_port}", quan_tri_cho_ms=800)
+        json.dump(ch, open(f"{cls.t}/cau-hinh/cau-hinh.json", "w"))
+        shutil.copy(os.path.join(ROLE, "files/onebee-quy-trinh.js"), f"{cls.t}/cau-hinh/")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.api.shutdown()
+        shutil.rmtree(cls.t)
+
+    def setUp(self):
+        for d in ("quan-tri-yeu-cau", "quan-tri-trang-thai"):
+            for f in os.listdir(f"{self.t}/{d}"):
+                os.remove(f"{self.t}/{d}/{f}")
+        self.tra = {}
+        self.root = RootGia(f"{self.t}/quan-tri-yeu-cau", lambda yc: self.tra)
+        self.root.start()
+        self.addCleanup(lambda: setattr(self.root, "dung", True))
+
+    def viec(self, viec="ds-nguoi", tieu_de=None, **than):
+        return self.goi("quan-tri", {"viec": viec, **than}, self.QL if tieu_de is None else tieu_de)
+
+    def test_thu_muc_trong_container(self):
+        self.assertEqual(self.duong_mac_dinh, ("/quan-tri-yeu-cau", "/quan-tri-trang-thai"))
+        dv = compose()["services"]["quy-trinh"]["volumes"]
+        self.assertTrue(any(v.endswith(":/quan-tri-yeu-cau") for v in dv), dv)
+        self.assertTrue(any(v.endswith(":/quan-tri-trang-thai:ro") for v in dv), dv)
+
+    def test_diem_nhan_co_trong_luong_va_danh_sach_bien(self):
+        vao = {n["url"]: n["method"] for n in json.loads(ve("flows.json.j2")) if n.get("type") == "http in"}
+        self.assertEqual((vao.get("/onebee-quan-tri"), vao.get("/onebee-quan-tri-nhat-ky")), ("post", "get"))
+        bien_dn = {d["duong_dan"]: d["phuong_thuc"] for d in bien()["onebee_quy_trinh_diem_nhan"]}
+        self.assertEqual((bien_dn.get("/onebee-quan-tri"), bien_dn.get("/onebee-quan-tri-nhat-ky")), ("post", "get"))
+
+    def test_quan_ly_va_ky_thuat_gui_viec_kem_cookie_ten_lay_tu_api_toi(self):
+        for tieu_de, nguoi, cookie in ((self.QL, "binh", "authelia_session=phien-binh"), (self.KT, "thuy", "authelia_session=phien-thuy")):
+            ma, kq = self.viec(tieu_de=tieu_de, nguoi="admin")
+            self.assertEqual((ma, kq["ok"]), (200, True), kq)
+            yc = self.root.yeu_cau[-1]
+            self.assertEqual((yc["viec"], yc["tham_so"], yc["nguoi"], yc["cookie"]), ("ds-nguoi", {}, nguoi, cookie))
+            self.assertRegex(yc["id"], r"^[0-9a-f]{32}$")
+        self.assertEqual(os.listdir(f"{self.t}/quan-tri-yeu-cau"), [])   # Node-RED dọn cả yêu cầu lẫn kết quả sau khi đọc
+
+    def test_nhan_vien_gia_header_hoac_chua_dang_nhap_bi_chan(self):
+        for tieu_de, ma_mong in ((self.NV, 403), (self.GIA, 401), ({"Cookie": "authelia_session=phien-la", **self.AN_TOAN}, 401)):
+            ma, kq = self.viec(tieu_de=tieu_de)
+            self.assertEqual(ma, ma_mong, tieu_de)
+            self.assertFalse(kq["ok"])
+        self.assertEqual(self.root.yeu_cau, [])
+
+    def test_chong_csrf(self):
+        cookie = {"Cookie": "authelia_session=phien-binh"}
+        for tieu_de in (cookie, {**cookie, "Content-Type": "text/plain", "Sec-Fetch-Site": "same-origin"},
+                        {**cookie, "Content-Type": "application/json", "Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"}):
+            self.assertEqual(self.viec(tieu_de=tieu_de)[0], 403, tieu_de)
+        self.assertEqual(self.root.yeu_cau, [])
+
+    def test_viec_la_va_tham_so_sai_kieu_bi_tu_choi(self):
+        for viec in ("xoay-khoa", "khoi-phuc-toan-bo", "", None, ["ds-nguoi"], "ds-nguoi;id"):
+            self.assertEqual(self.viec(viec=viec)[0], 400, viec)
+        for ts in ([], "x", 5):
+            self.assertEqual(self.viec(tham_so=ts)[0], 400, ts)
+        self.assertEqual(self.viec(tham_so={"x": "y" * 9000})[0], 413)
+        self.assertEqual(self.root.yeu_cau, [])
+
+    def test_du_lieu_va_bi_mat_mot_lan_cua_root_tra_ve_trang(self):
+        self.tra = {"du_lieu": [{"ten": "an", "nhom": ["nhan_vien"], "da_khoa": False}], "bi_mat_mot_lan": "Abc123XYZabc1234"}
+        ma, kq = self.viec()
+        self.assertEqual(ma, 200)
+        self.assertEqual((kq["du_lieu"], kq["bi_mat_mot_lan"]), (self.tra["du_lieu"], "Abc123XYZabc1234"))
+        self.tra = {"bi_mat_mot_lan": "có dấu và\nxuống dòng"}
+        self.assertNotIn("bi_mat_mot_lan", self.viec()[1])
+
+    def test_root_tu_choi_thanh_409_kem_loi_cua_box(self):
+        self.tra = {"thanh_cong": False, "thong_bao": "Phiên đăng nhập không còn hiệu lực — đăng nhập lại rồi bấm lại"}
+        ma, kq = self.viec()
+        self.assertEqual((ma, kq["loi"]), (409, self.tra["thong_bao"]))
+
+    def test_root_cham_tra_dang_xu_ly(self):
+        self.root.tra_loi = None
+        ma, kq = self.viec()
+        self.assertEqual((ma, kq.get("dang_xu_ly")), (200, True))
+
+    def test_nhat_ky_chi_quan_ly_ky_thuat_va_dung_lai_tung_truong(self):
+        json.dump({"cap_nhat_luc": 5, "dong": [{"luc": 4, "nguoi": "binh", "viec": "ds-nguoi", "thanh_cong": True, "thong_bao": "Đã tải",
+                                                "tham_so": {"ten": "an", "mat_khau_la": ["a", "b"]}, "la": "<script>"}, "rac"]},
+                  open(f"{self.t}/quan-tri-trang-thai/nhat-ky.json", "w", encoding="utf-8"))
+        ma, kq = self.goi("quan-tri-nhat-ky", None, self.QL)
+        self.assertEqual(ma, 200, kq)
+        self.assertEqual(kq["dong"], [{"luc": 4, "nguoi": "binh", "viec": "ds-nguoi", "thanh_cong": True, "thong_bao": "Đã tải",
+                                       "tham_so": {"ten": "an", "mat_khau_la": "a, b"}}])
+        self.assertEqual(self.goi("quan-tri-nhat-ky", None, self.NV)[0], 403)
+        self.assertEqual(self.goi("quan-tri-nhat-ky", None, {**self.QL, "Sec-Fetch-Site": "cross-site"})[0], 403)

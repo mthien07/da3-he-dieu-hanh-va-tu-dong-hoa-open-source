@@ -1,0 +1,8 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Dương Minh Thiện, HTX OneBee */
+/* Quản lý bởi OneBee OS. Bổ sung cho so-dieu-hanh.css, chỉ dùng trên trang Quản trị đơn vị (CSP không cho kiểu viết thẳng trong trang). */
+.bi-mat { border-color: var(--nhan); margin-top: 12px; }
+.danh-muc label, .chon-nho { display: flex; align-items: center; gap: 8px; margin: 6px 0; color: var(--chu); }
+.danh-muc input[type="checkbox"], .chon-nho input[type="checkbox"] { width: auto; }
+.hang-nut select, .hang-nut input { width: auto; min-width: 120px; }
+td .hang-nut .nut { margin-top: 0; }

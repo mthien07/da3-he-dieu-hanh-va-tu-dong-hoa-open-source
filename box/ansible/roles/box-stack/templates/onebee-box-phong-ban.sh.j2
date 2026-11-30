@@ -16,6 +16,7 @@ XIN_VAO_NHAT_KY="/var/lib/onebee-box/xin-vao-da-cap.log"
 XIN_VAO_TOI_DA=10
 
 # Sổ phòng ban (root ghi, nên tin được; vẫn kiểm dạng khi đọc). Việc: ghi <sổ> <mã> <tên> [gói…] | doc <sổ> <mã> | ds <sổ>
+# | json <sổ> (cho trang Quản trị: phòng, máy từng phòng, máy chưa có phòng — chỉ máy đã cấp, lấy từ biến MAY_DA_CAP)
 phong_py() {
   python3 -I - "$@" <<'PY'
 import json, os, re, sys, unicodedata
@@ -80,6 +81,18 @@ elif viec == "ds":
     for ma in ds:
         p = doc(ma)
         print("%-20s  %-30s  %-30s  %s" % (ma, p["ten"], " ".join(p["phan_mem"]) or "-", " ".join(may.get(ma, [])) or "-"))
+elif viec == "json":
+    da_cap = [x for x in os.environ.get("MAY_DA_CAP", "").split("\n") if x]
+    ds = sorted(f[:-5] for f in os.listdir(so) if f.endswith(".json") and MA.fullmatch(f[:-5])) if os.path.isdir(so) else []
+    may = may_cua_phong()
+    co_phong = set()
+    phong = []
+    for ma in ds:
+        p = doc(ma)
+        cua = [t for t in may.get(ma, []) if t in da_cap]
+        co_phong.update(cua)
+        phong.append({"ma": ma, "ten": p["ten"], "phan_mem": p["phan_mem"], "may": cua})
+    print(json.dumps({"phong": phong, "may_chua_phong": [t for t in da_cap if t not in co_phong]}, ensure_ascii=False))
 PY
 }
 

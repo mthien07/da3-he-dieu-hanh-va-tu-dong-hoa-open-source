@@ -1,0 +1,213 @@
+<!doctype html>
+{# SPDX-License-Identifier: MIT #}
+{# Copyright (c) 2026 Dương Minh Thiện, HTX OneBee #}
+{# Quản lý bởi OneBee OS. Trang Quản trị đơn vị tại /so-dieu-hanh/quan-tri/ (cùng luật đăng nhập với Sổ điều hành; mọi việc ghi đi qua
+   /quy-trinh/webhook/ nên chỉ quản lý/kỹ thuật đã đăng nhập hai lớp gửi được). Mã ở so-dieu-hanh-quan-tri.js, kiểu dùng chung
+   so-dieu-hanh.css. Trang tách riêng để Sổ điều hành không vượt trần dung lượng và nhân viên không tải mã quản trị. #}
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quản trị đơn vị{% if onebee_box_ten_don_vi %} — {{ onebee_box_ten_don_vi | e }}{% endif %}</title>
+<link rel="stylesheet" href="/so-dieu-hanh/so-dieu-hanh.css">
+<link rel="stylesheet" href="/so-dieu-hanh/quan-tri/so-dieu-hanh-quan-tri.css">
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Quản trị đơn vị</h1>
+{% if onebee_box_ten_don_vi %}
+      <p class="don-vi">{{ onebee_box_ten_don_vi | e }}</p>
+{% endif %}
+      <p class="phu"><a href="/so-dieu-hanh/">Về Sổ điều hành</a> · <a href="/dangnhap/settings/security">Đổi mật khẩu</a></p>
+    </div>
+    <div class="ho-so">
+      <span class="huy-hieu" id="qt-ten">Đang kiểm tra phiên đăng nhập…</span>
+    </div>
+  </header>
+  <div id="qt-chung" class="thong-bao" hidden></div>
+  <div id="qt-viec-nen" class="thong-bao" role="status" hidden></div>
+  <div id="qt-bi-mat" class="the-noi-dung bi-mat" role="alert" hidden></div>
+
+  <div id="qt-noi-dung" hidden>
+    <nav class="the" role="tablist" aria-label="Các việc quản trị">
+      <button type="button" role="tab" aria-selected="true" data-the="nguoi">Người dùng</button>
+      <button type="button" role="tab" aria-selected="false" data-the="phong-ban">Phòng ban</button>
+      <button type="button" role="tab" aria-selected="false" data-the="may">Máy trạm</button>
+      <button type="button" role="tab" aria-selected="false" data-the="sao-luu">Sao lưu</button>
+      <button type="button" role="tab" aria-selected="false" data-the="thong-bao">Thông báo</button>
+      <button type="button" role="tab" aria-selected="false" data-the="nhat-ky">Nhật ký</button>
+    </nav>
+
+    <section id="the-nguoi" class="khu hien" role="tabpanel">
+      <div class="the-noi-dung">
+        <h2>Người dùng</h2>
+        <p class="phu">Tài khoản đăng nhập Sổ điều hành, thư mục chung và Trợ lý AI. Tài khoản quản lý và kỹ thuật do kỹ thuật OneBee tạo.</p>
+        <div class="cuon">
+          <table>
+            <thead><tr><th>Tên đăng nhập</th><th>Nhóm</th><th>Tình trạng</th><th>Thao tác</th></tr></thead>
+            <tbody id="qt-bang-nguoi"><tr><td colspan="4">Đang tải…</td></tr></tbody>
+          </table>
+        </div>
+        <div id="qt-nguoi-kq" class="thong-bao" hidden></div>
+      </div>
+      <div class="luoi">
+        <div class="the-noi-dung">
+          <h2>Thêm người</h2>
+          <label for="qt-ten-moi">Tên đăng nhập (chữ thường không dấu, số, dấu gạch — ví dụ: lan, ke-toan-2)</label>
+          <input id="qt-ten-moi" maxlength="32" autocomplete="off">
+          <label for="qt-nhom-moi">Nhóm</label>
+          <select id="qt-nhom-moi">
+            <option value="nhan_vien">Nhân viên — đăng nhập bằng mật khẩu</option>
+            <option value="thu_kho">Thủ kho — mật khẩu và mã trên điện thoại</option>
+            <option value="ke_toan">Kế toán — mật khẩu và mã trên điện thoại</option>
+          </select>
+          <button type="button" class="nut" id="qt-nut-them">Tạo tài khoản</button>
+          <div id="qt-them-kq" class="thong-bao" hidden></div>
+        </div>
+        <div class="the-noi-dung">
+          <h2>Mã xác minh hai lớp</h2>
+          <p>Thủ kho và kế toán lần đầu đăng nhập phải gắn ứng dụng mã trên điện thoại. Trang đăng nhập sẽ hỏi một mã xác minh: bấm nút dưới đây rồi đọc mã cho đúng người đó.</p>
+          <button type="button" class="nut phu-nut" id="qt-nut-ma">Xem mã xác minh mới nhất</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="the-phong-ban" class="khu" role="tabpanel">
+      <div class="the-noi-dung">
+        <h2>Phòng ban</h2>
+        <p class="phu">Mỗi phòng có thư mục riêng trên Box: chỉ máy của phòng đó vào được. Phần mềm của phòng được cài sẵn lên mọi máy của phòng.</p>
+        <div class="cuon">
+          <table>
+            <thead><tr><th>Mã</th><th>Tên phòng</th><th>Phần mềm</th><th>Máy trong phòng</th><th>Thao tác</th></tr></thead>
+            <tbody id="qt-bang-phong"><tr><td colspan="5">Đang tải…</td></tr></tbody>
+          </table>
+        </div>
+        <h3>Máy chưa thuộc phòng nào</h3>
+        <div class="cuon">
+          <table>
+            <thead><tr><th>Tên máy</th><th>Đưa vào phòng</th></tr></thead>
+            <tbody id="qt-bang-may-chua-phong"><tr><td colspan="2">Đang tải…</td></tr></tbody>
+          </table>
+        </div>
+        <div id="qt-phong-kq" class="thong-bao" hidden></div>
+      </div>
+      <div class="the-noi-dung">
+        <h2 id="qt-tieu-de-phong">Thêm phòng</h2>
+        <label for="qt-ma-phong">Mã phòng (chữ thường không dấu, bắt đầu bằng chữ — ví dụ: ke-toan). Không đổi được sau khi tạo.</label>
+        <input id="qt-ma-phong" maxlength="20" autocomplete="off">
+        <label for="qt-ten-phong">Tên phòng</label>
+        <input id="qt-ten-phong" maxlength="60" autocomplete="off">
+        <p class="phu">Phần mềm của phòng (do kỹ thuật OneBee duyệt sẵn):</p>
+        <div id="qt-danh-muc" class="danh-muc"></div>
+        <div class="hang-nut">
+          <button type="button" class="nut" id="qt-nut-luu-phong">Lưu phòng</button>
+          <button type="button" class="nut phu-nut" id="qt-nut-phong-moi">Làm phòng mới</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="the-may" class="khu" role="tabpanel">
+      <div class="the-noi-dung">
+        <h2>Máy trạm</h2>
+        <p class="phu">Máy tự sao lưu và tự báo tình trạng mỗi giờ. Duyệt máy mới xin vào và máy đi công tác: Sổ điều hành → khu [M] Máy trạm.</p>
+        <div class="cuon">
+          <table>
+            <thead><tr><th>Tên máy</th><th>Phòng</th><th>Tình trạng</th><th>Thao tác</th></tr></thead>
+            <tbody id="qt-bang-may"><tr><td colspan="4">Đang tải…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="hang-nut">
+          <button type="button" class="nut phu-nut" id="qt-nut-cap-nhat-tat-ca">Cập nhật phần mềm mọi máy</button>
+          <button type="button" class="nut phu-nut" id="qt-nut-tai-may">Tải lại</button>
+        </div>
+        <div id="qt-may-kq" class="thong-bao" hidden></div>
+      </div>
+    </section>
+
+    <section id="the-sao-luu" class="khu" role="tabpanel">
+      <div class="luoi">
+        <div class="the-noi-dung">
+          <h2>Sao lưu Box</h2>
+          <p id="qt-sao-luu-tt">Đang tải…</p>
+          <p class="phu">Box tự sao lưu lúc 23:00 mỗi ngày. Bấm Sao lưu ngay trước khi thay đổi lớn hoặc sau khi thu hồi máy.</p>
+          <button type="button" class="nut" id="qt-nut-sao-luu">Sao lưu ngay</button>
+        </div>
+        <div class="the-noi-dung">
+          <h2>Lấy lại thư mục phòng</h2>
+          <p>Lỡ xóa hoặc sửa hỏng tệp trong thư mục của một phòng: Box lấy bản sao lưu mới nhất vào một thư mục <b>khoi-phuc-…</b> ngay trong thư mục phòng đó. Tệp đang có không bị đụng tới.</p>
+          <label for="qt-chon-phong-lay-lai">Phòng</label>
+          <select id="qt-chon-phong-lay-lai"></select>
+          <button type="button" class="nut phu-nut" id="qt-nut-lay-lai-phong">Lấy lại thư mục phòng</button>
+          <p class="phu">Lấy lại tệp trong thư mục riêng của một nhân viên: nhân viên tự làm ở Trung tâm OneBee → Lấy lại tệp.</p>
+        </div>
+      </div>
+      <div id="qt-sao-luu-kq" class="thong-bao" hidden></div>
+    </section>
+
+    <section id="the-thong-bao" class="khu" role="tabpanel">
+      <div class="luoi">
+        <div class="the-noi-dung">
+          <h2>Email báo cáo</h2>
+          <p class="phu">Box gửi báo cáo sao lưu mỗi đêm và cảnh báo sự cố tới các địa chỉ nhận.</p>
+          <label for="qt-email-may-chu">Máy chủ gửi thư (ví dụ: smtp.gmail.com)</label>
+          <input id="qt-email-may-chu" maxlength="253" autocomplete="off">
+          <label for="qt-email-cong">Cổng</label>
+          <select id="qt-email-cong">
+            <option value="587">587 — STARTTLS (thường dùng)</option>
+            <option value="465">465 — SSL</option>
+            <option value="25">25</option>
+          </select>
+          <label for="qt-email-tai-khoan">Tài khoản (địa chỉ email gửi)</label>
+          <input id="qt-email-tai-khoan" maxlength="254" autocomplete="off">
+          <label for="qt-email-mat-khau">Mật khẩu (Gmail: mật khẩu ứng dụng). Để trống = giữ mật khẩu cũ</label>
+          <input id="qt-email-mat-khau" type="password" maxlength="256" autocomplete="new-password">
+          <label for="qt-email-nhan">Gửi tới (tối đa 5 địa chỉ, ngăn bằng dấu phẩy)</label>
+          <input id="qt-email-nhan" maxlength="600" autocomplete="off">
+          <div class="hang-nut">
+            <button type="button" class="nut" id="qt-nut-luu-email">Lưu</button>
+            <button type="button" class="nut phu-nut" id="qt-nut-thu-email">Gửi thư thử</button>
+          </div>
+          <div id="qt-email-kq" class="thong-bao" hidden></div>
+        </div>
+        <div class="the-noi-dung">
+          <h2>Tin nhắn Telegram</h2>
+          <p id="qt-tg-tt" class="phu">Đang tải…</p>
+          <ol>
+            <li>Trên Telegram, nhắn cho <b>@BotFather</b>, gõ /newbot và làm theo; chép <b>Bot Token</b> nó gửi lại.</li>
+            <li>Nhắn một tin bất kỳ cho bot vừa tạo (hoặc thêm bot vào nhóm nhận tin).</li>
+            <li>Lấy <b>Chat ID</b> của bạn hoặc của nhóm (nhắn cho @userinfobot), dán vào đây rồi bấm Lưu.</li>
+          </ol>
+          <label for="qt-tg-token">Bot Token. Để trống = giữ token cũ</label>
+          <input id="qt-tg-token" type="password" maxlength="100" autocomplete="off">
+          <label for="qt-tg-chat">Chat ID</label>
+          <input id="qt-tg-chat" maxlength="21" autocomplete="off">
+          <div class="hang-nut">
+            <button type="button" class="nut" id="qt-nut-luu-tg">Lưu</button>
+            <button type="button" class="nut phu-nut" id="qt-nut-thu-tg">Gửi tin thử</button>
+          </div>
+          <div id="qt-tg-kq" class="thong-bao" hidden></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="the-nhat-ky" class="khu" role="tabpanel">
+      <div class="the-noi-dung">
+        <h2>Nhật ký quản trị</h2>
+        <p class="phu">Ai đã làm gì trên trang này, lúc nào (200 việc gần nhất). Mật khẩu không bao giờ được ghi.</p>
+        <div class="cuon">
+          <table>
+            <thead><tr><th>Lúc</th><th>Người làm</th><th>Việc</th><th>Chi tiết</th><th>Kết quả</th></tr></thead>
+            <tbody id="qt-bang-nhat-ky"><tr><td colspan="5">Đang tải…</td></tr></tbody>
+          </table>
+        </div>
+        <p class="phu" id="qt-nhat-ky-luc"></p>
+        <div id="qt-nhat-ky-kq" class="thong-bao" hidden></div>
+      </div>
+    </section>
+  </div>
+</main>
+<script src="/so-dieu-hanh/quan-tri/so-dieu-hanh-quan-tri.js"></script>
+</body>
+</html>

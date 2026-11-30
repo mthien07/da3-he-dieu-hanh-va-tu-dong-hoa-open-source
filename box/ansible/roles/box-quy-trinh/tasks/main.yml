@@ -10,6 +10,18 @@
     path: "{{ onebee_box_secrets }}/smtp-password"
   register: onebee_qt_smtp_pw_file
 
+# Quản lý nhập máy chủ email trên trang Quản trị đơn vị (onebee-box ghi tệp 0600 này): ghi đè onebee_box_email của group_vars
+# để chạy lại bộ cài không xóa mất. Xóa tệp thì quay về group_vars.
+- name: Kiểm tra cấu hình email nhập trên trang Quản trị đơn vị
+  ansible.builtin.stat:
+    path: "{{ onebee_box_secrets }}/email.json"
+  register: onebee_qt_email_web
+
+- name: Dùng cấu hình email nhập trên trang Quản trị đơn vị
+  ansible.builtin.set_fact:
+    onebee_box_email: "{{ onebee_box_email | combine(lookup('ansible.builtin.file', onebee_box_secrets ~ '/email.json') | from_json) }}"
+  when: onebee_qt_email_web.stat.exists
+
 - name: Kiểm tra mật khẩu trình soạn luồng đã có chưa
   ansible.builtin.stat:
     path: "{{ onebee_box_secrets }}/quy-trinh-soan-luong"
@@ -42,7 +54,7 @@
     onebee_quy_trinh_soan_hash: "{{ lookup('ansible.builtin.file', onebee_box_secrets ~ '/quy-trinh-soan-hash') }}"
   no_log: true
 
-- name: Tạo thư mục cấu hình, dữ liệu, máy đã cấp, yêu cầu xin vào, sổ phòng ban và yêu cầu làm việc từ xa
+- name: Tạo thư mục cấu hình, dữ liệu, máy đã cấp, yêu cầu xin vào, sổ phòng ban, yêu cầu làm việc từ xa và yêu cầu quản trị
   ansible.builtin.file:
     path: "{{ item.path }}"
     state: directory
@@ -59,6 +71,8 @@
     - {path: "{{ onebee_box_data }}/phong-ban-so/may", owner: root, group: "1000", mode: "0750"}
     - {path: "{{ onebee_box_data }}/tu-xa-yeu-cau", owner: "1000", group: "1000", mode: "0700"}
     - {path: "{{ onebee_box_data }}/tu-xa-trang-thai", owner: root, group: "1000", mode: "0750"}
+    - {path: "{{ onebee_box_data }}/quan-tri-yeu-cau", owner: "1000", group: "1000", mode: "0700"}
+    - {path: "{{ onebee_box_data }}/quan-tri-trang-thai", owner: root, group: "1000", mode: "0750"}
 
 - name: Sinh cấu hình động cơ quy trình (cấu hình, settings.js, flows.json)
   ansible.builtin.template:
