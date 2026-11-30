@@ -25,6 +25,24 @@
     group: root
     mode: "0750"
 
+# Nhân viên tự lấy lại tệp của chính mình (Trung tâm OneBee → Lấy lại tệp) qua pkexec, không cần mật khẩu quản trị:
+# chính sách polkit chỉ cho người đang ngồi tại máy; lệnh tự giới hạn ở thư mục nhà của người gọi (PKEXEC_UID)
+- name: Cài lệnh lấy lại tệp từ bản sao lưu
+  ansible.builtin.copy:
+    src: onebee-lay-lai-tep
+    dest: /usr/local/bin/onebee-lay-lai-tep
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Cài chính sách polkit cho lệnh lấy lại tệp
+  ansible.builtin.copy:
+    src: vn.onebee.lay-lai-tep.policy
+    dest: /usr/share/polkit-1/actions/vn.onebee.lay-lai-tep.policy
+    owner: root
+    group: root
+    mode: "0644"
+
 # Bản v0.1 dùng tên sao-luu.env — đổi sang may-tram.env (thêm khóa Trợ lý AI) mà không làm dừng sao lưu
 - name: Kiểm tra file cấu hình tên cũ (v0.1)
   ansible.builtin.stat:

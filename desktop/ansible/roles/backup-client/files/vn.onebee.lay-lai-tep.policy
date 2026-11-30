@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 Dương Minh Thiện, HTX OneBee -->
+<!-- Quản lý bởi OneBee OS. Người đang ngồi tại máy (phiên đang hoạt động) chạy được /usr/local/bin/onebee-lay-lai-tep qua pkexec mà không cần mật khẩu
+     quản trị; phiên SSH, phiên nền không chạy được. Lệnh tự giới hạn việc nó làm theo đúng người gọi (PKEXEC_UID). -->
+<policyconfig>
+  <vendor>OneBee OS</vendor>
+  <action id="vn.onebee.lay-lai-tep">
+    <description>Lấy lại tệp của chính mình từ bản sao lưu trên OneBee Box</description>
+    <message>Lấy lại tệp từ bản sao lưu</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/onebee-lay-lai-tep</annotate>
+  </action>
+</policyconfig>

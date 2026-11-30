@@ -62,7 +62,17 @@
     owner: root
     group: root
     mode: "0755"
-  loop: [onebee-chon-duong-box, onebee-cong-tac]
+  loop: [onebee-chon-duong-box, onebee-cong-tac, onebee-kich-hoat-tu-xa]
+
+# Nút "Kích hoạt bằng mã" của Trung tâm OneBee: nhân viên không có sudo vẫn bật được làm việc từ xa bằng mã quản lý cấp.
+# Chính sách polkit đặt cho lớp bọc onebee-kich-hoat-tu-xa (chỉ làm đúng việc đó), KHÔNG đặt cho onebee-cong-tac
+- name: Cài chính sách polkit cho nút Kích hoạt bằng mã
+  ansible.builtin.copy:
+    src: vn.onebee.kich-hoat-tu-xa.policy
+    dest: /usr/share/polkit-1/actions/vn.onebee.kich-hoat-tu-xa.policy
+    owner: root
+    group: root
+    mode: "0644"
 
 # ---- Dấu bền "máy đã bật HTTPS" (BOX_HTTPS=1): hoi, onebee-bao-tinh-trang, onebee-sao-luu từ chối http:// khi có dấu này, để kẻ chen giữa
 # mạng LAN không hạ cấp được kết nối. Chỉ Box đẩy BOX_HTTPS=0 mới xóa dấu; thiếu dòng BOX_HTTPS (cấu hình cũ) thì giữ nguyên.
