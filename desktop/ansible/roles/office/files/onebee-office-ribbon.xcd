@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 Dương Minh Thiện, HTX OneBee -->
 <!-- OneBee OS: LibreOffice mở mặc định với thanh công cụ dạng tab (Tabbed Notebookbar) giống Ribbon của Microsoft Office,
      và bộ biểu tượng Colibre (kiểu giống Microsoft Office, không phải biểu tượng gốc của Microsoft).
      Người dùng vẫn đổi lại được: Xem → Giao diện người dùng (Ribbon), Công cụ → Tùy chọn → LibreOffice → Xem → Kiểu biểu tượng. -->

@@ -12,7 +12,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 GOC = os.path.abspath(os.path.join(HERE, "../.."))
 SPDX_CHUAN = "SPDX-License-Identifier: MIT"
 
-DUOI_MA = (".sh", ".py", ".yml", ".yaml", ".j2", ".js", ".html", ".sql", ".css")
+DUOI_MA = (
+    ".sh", ".py", ".yml", ".yaml", ".j2", ".js", ".html", ".sql", ".css",
+    # Tệp cấu hình do dự án viết: đơn vị systemd, Ansible, fontconfig, LibreOffice, polkit, Plymouth, gschema, Dockerfile
+    ".service", ".timer", ".conf", ".cfg", ".toml", ".ini", ".desktop", ".xcd", ".policy",
+    ".plymouth", ".script", ".override", ".Dockerfile",
+)
+
+# Tệp cấu hình không có đuôi riêng (nhận theo tên hoặc tiền tố)
+TEN_MA = {".yamllint", ".ansible-lint", "requirements-dev.txt"}
+TIEN_TO_TEN_MA = ("Dockerfile",)
 
 # Danh sách loại trừ kèm lý do rõ ràng
 THU_MUC_LOAI_TRU = {
@@ -29,6 +38,7 @@ DUOI_LOAI_TRU = {
     ".pdf": "Tệp PDF nhị phân",
     ".docx": "Tệp văn bản Word mẫu kiểm thử",
     ".asc": "Khóa PGP công khai của bên thứ ba",
+    ".csv": "Dữ liệu mẫu cho bài kiểm nhập sổ cũ, thêm dòng chú thích làm sai dữ liệu",
 }
 
 TEP_LOAI_TRU = {}
@@ -44,6 +54,8 @@ def la_tep_ma(duong_dan):
     if duoi in DUOI_LOAI_TRU:
         return False
     if duoi in DUOI_MA:
+        return True
+    if ten in TEN_MA or ten.startswith(TIEN_TO_TEN_MA):
         return True
     if duoi == "" and (ten == "hoi" or ten.startswith("onebee-")):
         return True

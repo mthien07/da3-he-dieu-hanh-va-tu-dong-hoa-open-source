@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
 # Công cụ kiểm tra dùng trong CI (ghim phiên bản để CI ổn định)
 ansible-core==2.19.13
 ansible-lint==26.9.0

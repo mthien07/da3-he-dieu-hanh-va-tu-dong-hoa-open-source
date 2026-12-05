@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
 # Image kiểm dịch cục bộ của OneBee Box: ClamAV chính chủ đã ghim digest, bỏ libclamunrar (giấy phép UnRAR, ngoài OSI).
 # Dồn về một lớp (FROM scratch) để thư viện đã xóa không còn nằm trong lớp gốc. Thêm python3 để dịch vụ cổng tệp
 # (mã trong repo, MIT) chạy chung image với clamscan — quét từng lượt, không có clamd thường trú (ADR 0006, QĐ5).

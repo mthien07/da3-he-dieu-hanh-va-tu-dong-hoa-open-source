@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
 # OneBee Plymouth theme (script module, no OpenGL needed, runs on old machines).
 # Background gradient matches the desktop wallpaper, logo centered, thin progress bar below.
 Window.SetBackgroundTopColor(0.086, 0.149, 0.231);

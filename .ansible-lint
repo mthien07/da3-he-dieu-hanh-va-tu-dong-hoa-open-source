@@ -1,4 +1,6 @@
 ---
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
 # Dự án dùng tiền tố chung "onebee_" cho mọi biến (dễ tra cứu, dùng chung giữa các role)
 skip_list:
   - var-naming[no-role-prefix]

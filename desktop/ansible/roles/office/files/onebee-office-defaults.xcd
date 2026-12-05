@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 Dương Minh Thiện, HTX OneBee -->
 <!-- OneBee OS: LibreOffice lưu mặc định theo định dạng Microsoft Office để trao đổi file với cơ quan, đối tác -->
 <oor:data xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:oor="http://openoffice.org/2001/registry">
   <!-- Phải nạp SAU writer/calc/impress.xcd, nếu không giá trị mặc định của chúng sẽ đè lên -->

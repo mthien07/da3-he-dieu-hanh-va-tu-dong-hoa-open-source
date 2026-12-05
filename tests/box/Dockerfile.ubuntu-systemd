@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
 # Máy ảo giả lập "Ubuntu Server 24.04 có systemd" để kiểm thử bộ cài OneBee Box trong container.
 FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
 # Quản lý bởi OneBee OS — bố cục desktop quen thuộc như Windows.
 # Tên zz_ để nạp SAU mint-artwork.gschema.override và 10_cinnamon.gschema.override (file nạp sau thắng).
 # Schema/khóa không có trên máy (ví dụ không cài Nemo) bị glib-compile-schemas bỏ qua, không làm hỏng việc biên dịch.

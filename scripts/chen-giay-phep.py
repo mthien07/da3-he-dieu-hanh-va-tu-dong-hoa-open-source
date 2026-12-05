@@ -15,6 +15,7 @@ sys.path.insert(0, GOC)
 from tests.desktop.test_onebee_giay_phep import SPDX_CHUAN, danh_sach_tep_ma  # noqa: E402
 
 BAN_QUYEN = "Copyright (c) 2026 Dương Minh Thiện, HTX OneBee"
+DUOI_XML = (".html", ".html.j2", ".xml", ".xml.j2", ".xcd", ".policy")
 
 
 def cap_dong_giay_phep(tep, cac_dong):
@@ -24,7 +25,7 @@ def cap_dong_giay_phep(tep, cac_dong):
             f"{{# {SPDX_CHUAN} #}}\n",
             f"{{# {BAN_QUYEN} #}}\n",
         ]
-    if tep.endswith((".html", ".html.j2", ".xml", ".xml.j2")) or dau_trang.startswith(("<?xml", "<!doctype")):
+    if tep.endswith(DUOI_XML) or dau_trang.startswith(("<?xml", "<!doctype")):
         return [
             f"<!-- {SPDX_CHUAN} -->\n",
             f"<!-- {BAN_QUYEN} -->\n",
@@ -54,7 +55,7 @@ def vi_tri_chen(tep, cac_dong):
     if not cac_dong:
         return 0
     dau_trang = cac_dong[0].lstrip().lower()
-    if tep.endswith((".html", ".html.j2", ".xml", ".xml.j2")) or dau_trang.startswith(("<?xml", "<!doctype")):
+    if tep.endswith(DUOI_XML) or dau_trang.startswith(("<?xml", "<!doctype")):
         vi_tri = 0
         for i, dong in enumerate(cac_dong[:3]):
             d = dong.lstrip().lower()
