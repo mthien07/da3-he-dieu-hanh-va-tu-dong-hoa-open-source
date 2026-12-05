@@ -120,7 +120,7 @@ flowchart TD
 | | OneBee Box | Mỗi máy trạm |
 |---|---|---|
 | CPU | 64-bit, 4 nhân trở lên | 64-bit (máy 32-bit **không** cài được) |
-| RAM | **Tối thiểu 8 GB** (Trợ lý AI chiếm khoảng 4 GB). Nên 16 GB *(khuyến nghị, chưa đo trên máy thật)* | 4 GB trở lên |
+| RAM | **Tối thiểu 8 GB** (Trợ lý AI chiếm khoảng 4 GB). Nên 16 GB *(khuyến nghị)* | 4 GB trở lên |
 | Ổ cứng | 120 GB trở lên (thư mục chung + sao lưu của các máy trạm) | 40 GB trở lên |
 | Thêm | *(Tùy chọn)* **1 ổ cứng gắn ngoài** để bản sao lưu Box nằm khác ổ hệ thống (mục 6.2) | — |
 | Mạng | Cắm dây mạng (LAN), có Internet khi cài | Có Internet khi cài |

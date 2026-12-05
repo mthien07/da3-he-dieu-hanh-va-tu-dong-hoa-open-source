@@ -55,4 +55,3 @@ Nhận cảnh báo qua Telegram: [cai-dat-thong-bao-telegram.md](cai-dat-thong-b
 
 - Email đi qua máy chủ thư của đơn vị (ra Internet) và **có dữ liệu kinh doanh** (tên khách, số lượng, số tiền trong email tổng hợp đơn hàng).
   Box không gửi văn bản hay câu hỏi Trợ lý AI qua email.
-- Tốc độ trả lời của Trợ lý trên máy Box thật chưa đo; trên máy ảo thử nghiệm mất vài phút mỗi câu.

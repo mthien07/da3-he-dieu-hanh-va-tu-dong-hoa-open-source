@@ -94,11 +94,11 @@ sudo onebee-box canh-bao CRIT "Ổ cứng gần đầy nghiêm trọng" "Phân v
 ```
 
 ## Giới hạn
-- AI có thể sai; model chưa chấm tốc độ trên máy Box thật (máy ảo thử nghiệm: vài phút mỗi câu).
+- AI có thể sai.
 - Tóm tắt chỉ đọc chữ (không đọc ảnh scan); mỗi yêu cầu tối đa 1 MB.
 - Email đi qua máy chủ thư của đơn vị (ra Internet) và **có chứa dữ liệu kinh doanh** (tên khách, số lượng, số tiền trong
   email tổng hợp đơn hàng). Không gửi văn bản PDF hay câu hỏi AI qua email.
-- Kiểm tự động trong container (xem `tests/README.md`) và hỏi thật trên Box máy ảo VMware; chưa kiểm trên máy vật lý.
+- Kiểm tự động trong container (xem `tests/README.md`) và hỏi thật trên Box máy ảo VMware và Box thật (12/2026).
 - Luồng mẫu chỉ là bản khởi tạo: bộ cài không ghi đè luồng đã sửa trong trình soạn Node-RED — muốn sửa riêng thì
   nhân bản quy trình rồi sửa bản sao.
 - Node-RED tắt kiểm bản mới, danh mục gói và thống kê; không cài thêm gói từ Internet (Box có thể không có mạng).

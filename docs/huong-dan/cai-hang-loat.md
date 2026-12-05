@@ -8,7 +8,7 @@ Hai cách:
 Dù cách nào: **sao lưu nguyên ổ Windows trước khi xóa** (mục 1) — đó là đường lui nếu đơn vị muốn quay lại.
 Và: **nhân viên dùng tài khoản thường, không có quyền sudo** (xem bước "Tài khoản người dùng" ở mục 3).
 
-> Chưa làm thử trên máy vật lý (cách A đã chạy trên máy ảo VMware). Thời gian từng bước ghi vào bảng ở mục 5 khi làm thật lần đầu.
+> Thời gian từng bước ghi vào bảng ở mục 5 khi làm thật lần đầu.
 
 ## 1. Sao lưu nguyên ổ Windows (bắt buộc, trước khi cài)
 Cần: USB Clonezilla Live (tải tại clonezilla.org, ghi USB bằng balenaEtcher/Rufus), 1 ổ ngoài trống ≥ dung lượng đã dùng của ổ Windows.

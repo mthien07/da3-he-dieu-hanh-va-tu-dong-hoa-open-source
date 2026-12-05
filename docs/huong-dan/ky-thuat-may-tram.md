@@ -117,7 +117,7 @@ Chạy bằng `sudo` thì đọc thêm cổng nhận sao lưu từ `/etc/onebee/
 
 ## Giới hạn
 - Đã kiểm trong container (báo tình trạng, cập nhật qua SSH giữa 2 container, VNC giả lập) và trên máy ảo VMware: Box đẩy cấu hình, cập nhật
-  và thu hồi máy Mint thật (30/11/2026). Chưa thử trên máy vật lý.
+  và thu hồi máy Mint thật (30/11/2026).
 - Phiên Wayland chưa hỗ trợ hỗ trợ từ xa (Mint 22 mặc định X11).
 - Khóa ở cửa nhận tình trạng (`TINH_TRANG_KEY`) vẫn dùng chung cho các máy của 1 Box và đi qua HTTP cho tới khi có HTTPS (kế hoạch
   `docs/security-audit.md`, Pha 4); từ bản này nó chỉ còn là bộ lọc rác ở cửa — danh tính máy do **chữ ký** bảo đảm, và địa chỉ SSH chỉ

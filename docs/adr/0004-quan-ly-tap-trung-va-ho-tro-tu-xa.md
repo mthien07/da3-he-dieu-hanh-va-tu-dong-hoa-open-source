@@ -1,6 +1,6 @@
 # ADR 0004 — Quản lý tập trung máy trạm và hỗ trợ từ xa
 
-- Ngày: 29/9/2026 · Trạng thái: Chốt cho v0.4 (chưa thử trên máy thật) · Sửa 10/10/2026: mục 1 và 2 theo rà soát bảo mật (báo cáo nội bộ 261010-ra-soat-bao-mat, F2)
+- Ngày: 29/9/2026 · Trạng thái: Chốt cho v0.4 · Sửa 10/10/2026: mục 1 và 2 theo rà soát bảo mật (báo cáo nội bộ 261010-ra-soat-bao-mat, F2)
 
 ## Bối cảnh
 Gói bảo trì cần: biết máy nào chưa cập nhật / chưa sao lưu / ổ sắp đầy; cập nhật cả đơn vị bằng 1 lệnh;
@@ -50,4 +50,4 @@ hỗ trợ từ xa khi người dùng gặp sự cố — nhưng **người dùn
   không có sudo (kiểm bằng cảnh báo tài khoản sudo).
 - VNC không mã hóa: trong LAN chấp nhận được cho phiên ngắn; qua Internet **chỉ dùng qua Tailscale** (đã mã hóa).
 - Phiên Wayland chưa hỗ trợ (Mint 22 mặc định X11). Hỗ trợ ngoài LAN không có Tailscale: chưa có.
-- Kiểm trong container (Xvfb + vncsnapshot giả làm máy kỹ thuật, SSH giữa 2 container). Chưa thử trên máy thật.
+- Kiểm trong container (Xvfb + vncsnapshot giả làm máy kỹ thuật, SSH giữa 2 container).

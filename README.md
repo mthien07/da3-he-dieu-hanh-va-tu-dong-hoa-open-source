@@ -172,7 +172,7 @@ Bài kiểm `tests/test_khong_dong_lenh.py` chặn dòng lệnh lọt vào bộ 
 - ✅ **Đã kiểm tự động** ở mỗi thay đổi ([CI](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/actions/workflows/ci.yml)):
   Box cài thật trong Docker lồng (đăng nhập một lần, API, kho tệp, AI, sao lưu/khôi phục, tường lửa, máy công tác C1–C11),
   máy trạm cài thật trong container Linux Mint 22.3; cả hai bộ cài chạy lần 2 `changed=0 failed=0`; lint sạch. Cách chạy: [tests/README.md](tests/README.md).
-- ✅ **Đã thử trên máy ảo VMware** (chưa phải máy vật lý; phiếu thử chi tiết giữ nội bộ): máy Mint sạch cài từ đầu bằng đúng lệnh ở mục Cài đặt và Box nâng cấp 1.2.0 → 1.3.1; máy công tác qua NetBird `wt0`, nâng cấp 2.1.x → 2.2.0 và luồng E2E Sổ điều hành/Trung tâm OneBee; sổ kho và kế toán đầu-cuối với 4 vai trò trên Box; bài kiểm Box đầy đủ (bản 2.0.2, máy ảo Linux) đạt **251/251 mục**,
+- ✅ **Đã thử trên Box thật và máy Linux Mint thật** (12/2026: cài đặt, máy trạm xin vào Box, sao lưu, Trợ lý AI đều đạt) **và trên máy ảo VMware** (phiếu thử chi tiết giữ nội bộ): máy Mint sạch cài từ đầu bằng đúng lệnh ở mục Cài đặt và Box nâng cấp 1.2.0 → 1.3.1; máy công tác qua NetBird `wt0`, nâng cấp 2.1.x → 2.2.0 và luồng E2E Sổ điều hành/Trung tâm OneBee; sổ kho và kế toán đầu-cuối với 4 vai trò trên Box; bài kiểm Box đầy đủ (bản 2.0.2, máy ảo Linux) đạt **251/251 mục**,
   Box thật nâng sạch lên 2.0.2 kèm xoay CA sang IP mới, cài lại `changed=0`;
   Box nâng cấp tại chỗ 2.2.0 → 2.3.0: mạng Docker chuyển sang dải riêng, cài lại `changed=0 failed=0`, trang web và thư mục chung chạy bình thường;
   bản 2.3.1 trên Box và máy Mint: nút Trợ lý AI mở đúng khu và hỏi được, nút Đổi mật khẩu tới trang đổi mật khẩu, cả hai bộ cài lần 2 `changed=0`.

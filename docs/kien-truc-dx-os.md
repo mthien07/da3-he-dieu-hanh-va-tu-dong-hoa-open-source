@@ -129,5 +129,5 @@ Mã do dự án viết (cầu nối danh tính, dịch vụ tệp, `onebee-ai-ra
 | Hỏng ổ Box, khôi phục, dữ liệu và tệp còn nguyên | [`tests/box/check-khoi-phuc-toan-bo.sh`](../tests/box/check-khoi-phuc-toan-bo.sh) |
 | Cài trên máy sạch, lần hai không đổi gì | `tests/box/run-box-test-in-systemd-container.sh` (CI: `gh workflow run ci.yml -f box=true`) |
 
-Giới hạn đã biết: số đo RAM và thời gian ở [ADR 0006](adr/0006-loi-dx-os-open-core.md) lấy trên máy ảo 4 vCPU, 10 GB; chưa đo trên Box thật hay có tải thật.
-Quét ClamAV chạy từng lượt (khoảng 10 giây mỗi lượt, gần hết là nạp chữ ký) nên mỗi tệp tải lên chậm khoảng 10 giây và tệp gửi cùng lúc phải chờ lượt trước.
+Đã thử trên Box thật và máy Linux Mint thật (12/2026): cài đặt, máy trạm xin vào Box, sao lưu, Trợ lý AI đều đạt.
+Giới hạn đã biết: quét ClamAV chạy từng lượt (khoảng 10 giây mỗi lượt, gần hết là nạp chữ ký) nên mỗi tệp tải lên chậm khoảng 10 giây và tệp gửi cùng lúc phải chờ lượt trước.

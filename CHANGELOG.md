@@ -15,9 +15,15 @@ vài phút) và khởi động lại tường lửa một lần.
   Dockerfile, `.desktop`, cấu hình lint) có thêm dòng `SPDX-License-Identifier: MIT`; bài kiểm giấy phép bao thêm các loại tệp này
   để CI chặn tệp mới thiếu dòng.
 
+### Sửa
+- Gói phát hành kèm `requirements-dev.txt`, `docs/project-changelog.md` và `reports/` (mẫu báo cáo chạy thử mà tài liệu trỏ tới):
+  giải nén ra ngoài kho mã, `pip install -r requirements-dev.txt` rồi chạy được trọn bài kiểm đơn vị; bài kiểm cẩm nang và dữ liệu bỏ qua
+  tệp gói không kèm (`docs/thuong-mai/`, `.github/`) chỉ khi chạy ngoài kho git.
+
 ### Tài liệu
-- [docs/kien-truc-dx-os.md](docs/kien-truc-dx-os.md) có lại mục **Giới hạn đã biết** (số đo RAM, thời gian lấy trên máy ảo, chưa đo
-  trên Box thật; mỗi lượt quét ClamAV khoảng 10 giây) và câu nói rõ phần nào mới là định hướng.
+- Đã thử trên Box thật và máy Linux Mint thật (12/2026): cài đặt, máy trạm xin vào Box, sao lưu, Trợ lý AI đều đạt. Tài liệu bỏ các
+  dòng "chưa thử trên máy thật"; [docs/kien-truc-dx-os.md](docs/kien-truc-dx-os.md) có lại câu nói rõ phần nào mới là định hướng và
+  mục **Giới hạn đã biết** (mỗi lượt quét ClamAV khoảng 10 giây).
 - [Bảng tự chấm PoF](docs/olp-2026-tu-cham-pof.md) ghi lệnh đóng gói và bản phát hành 2.3.3, số tệp có SPDX.
 
 ## [2.3.2] — 30/11/2026 — Hướng dẫn cài và trang chủ Box theo giao diện mới

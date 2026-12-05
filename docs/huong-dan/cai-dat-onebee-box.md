@@ -248,7 +248,7 @@ của chính mình, nhưng người có quyền root trên Box vẫn đọc đư
 - Chưa giới hạn dung lượng từng máy trạm trên Box; theo dõi bằng `sudo onebee-box trang-thai`.
 - Sao lưu lỗi được báo qua email (cần cấu hình email); nhật ký: `journalctl -u onebee-box-sao-luu`.
 - Đã kiểm tự động trong container "Ubuntu 24.04 + systemd" (xem `tests/box/`) và trên máy ảo VMware Ubuntu Server 24.04 (nâng cấp tại chỗ
-  tới 2.3.1, cài lại `changed=0`). **Chưa kiểm trên máy vật lý.**
+  tới 2.3.1, cài lại `changed=0`) và trên Box thật (12/2026).
 - HTTP trong LAN, chưa có TLS nội bộ.
 - Chưa có bản sao ngoài đơn vị (chưa đủ quy tắc 3-2-1).
 - Giám sát (Uptime Kuma) chưa theo dõi Samba và chính máy Box (CPU, ổ đĩa) — kiểm tra bằng `sudo onebee-box chan-doan` (chưa tự chạy theo lịch, chưa gửi cảnh báo).

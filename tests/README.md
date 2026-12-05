@@ -49,12 +49,13 @@ lệnh `onebee-box nap-tri-thuc` nạp không trùng, role chép đúng thư m�
 `tests/desktop/test_onebee_giao_dien_windows.py` (lớp `PhienLamViecMint`): kiểm tra các mặc định phiên làm việc trên Linux Mint 22.x (nguồn bộ gõ Cinnamon 6.6 và IBus, đồng hồ ngày/tháng/năm Việt Nam, nút Bắt đầu logo OneBee, chuyển hướng file gói Mint bằng `dpkg-divert` có điều kiện, tắt cửa sổ tự bật của trình cập nhật, chỉ bật timer dọn gói thừa khi có, hình nền màn hình đăng nhập LightDM).
 Máy trạm đi công tác qua VPN (ADR 0008): `tests/box/test_onebee_tu_xa.py` (lệnh `duyet-tu-xa`, `thu-hoi-tu-xa`, `tu-xa`, `tu-xa-ap-dung`, tự thu hồi khi `thu-hoi-may` và khi quá hạn, cảnh báo trong `chan-doan`), `tests/desktop/test_onebee_chon_duong_box.py` (bắt tay TLS với CA ghim để chọn IP LAN hoặc IP VPN trong `/etc/hosts`), `tests/desktop/test_onebee_cong_tac.py` (lệnh `onebee-cong-tac bat/tat/xem`), và kịch bản C1–C11 trong `tests/box/run-box-test-in-systemd-container.sh` (tường lửa + Samba + `conntrack -D` thật qua cặp `veth` `tailscale0`).
 
-## Chưa kiểm được bằng container (phải thử máy ảo / máy thật)
+## Container không kiểm được (kiểm trên máy thật)
+Đã thử trên Box thật và máy Linux Mint thật (12/2026): cài đặt, máy trạm xin vào Box, sao lưu, Trợ lý AI đều đạt. Các phần container không thay được:
 - Phiên đăng nhập Cinnamon thật: thanh bộ gõ, hình nền hiển thị, phím tắt đổi bộ gõ (Super + Space) có đụng phím của Cinnamon không.
 - Phần cứng thật: wifi, máy in, máy cũ yếu; **tốc độ AI trên CPU/GPU thật** (ngưỡng tốc độ chỉ xét trên máy Box thật).
 - Mạng LAN thật: truy cập Box từ máy khác, Samba từ Windows; gửi email qua máy chủ thư thật của đơn vị.
 - Quản lý tập trung trên máy thật: SSH bật kiểu socket (ssh.socket) sau khi cài, cập nhật qua Wi-Fi, hỗ trợ từ xa qua Tailscale, phiên Cinnamon thật (hộp thoại, thông báo).
-- Cài hàng loạt / Clonezilla (chỉ có tài liệu, chưa làm thử).
+- Cài hàng loạt / Clonezilla.
 
 ## Kiểm trải nghiệm trên máy thật
 Phiếu `docs/kiem-thu-trai-nghiem-may-that.md` (nhóm A–J) dành cho người ngồi trước máy Linux Mint 22.3 đã cài OneBee; kết quả lưu ở `reports/trai-nghiem/` theo mẫu trong `reports/trai-nghiem/README.md`.

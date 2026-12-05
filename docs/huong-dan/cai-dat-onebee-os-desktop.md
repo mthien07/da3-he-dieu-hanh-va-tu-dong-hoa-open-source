@@ -73,8 +73,8 @@ Tất cả dòng phải là `PASS`.
   Nên cài OneBee ngay sau khi cài Mint mới, trước khi người dùng tùy chỉnh.
 - Không gỡ riêng Writer/Calc/Impress: cấu hình định dạng mặc định của LibreOffice cần đủ cả 3.
 - Đã kiểm tự động trong container Linux Mint 22.3 (gồm gõ Telex thật qua IBus trong màn hình ảo, xem `tests/README.md`) và trên máy ảo
-  VMware Linux Mint 22.3 (phiên Cinnamon thật: màn hình khởi động, đăng nhập, Trung tâm OneBee, nút Trợ lý AI, lấy lại tệp). **Chưa kiểm trên
-  máy vật lý.** Nút Bắt đầu dùng logo OneBee (biểu tượng `onebee-logo`); người dùng đã tự chọn biểu tượng menu riêng thì giữ lựa chọn của họ.
+  VMware Linux Mint 22.3 (phiên Cinnamon thật: màn hình khởi động, đăng nhập, Trung tâm OneBee, nút Trợ lý AI, lấy lại tệp). Đã thử trên
+  máy Linux Mint thật (12/2026). Nút Bắt đầu dùng logo OneBee (biểu tượng `onebee-logo`); người dùng đã tự chọn biểu tượng menu riêng thì giữ lựa chọn của họ.
 - Ctrl+Shift+Esc là phím tùy chỉnh đặt làm mặc định qua CSDL dconf hệ thống (`/etc/dconf/db/local.d/50-onebee-phim-tat`): người dùng tự thêm phím tùy chỉnh trong Cài đặt vẫn giữ được phím này; xóa đi thì không tự thêm lại.
 - Lối tắt Chia sẻ nội bộ chỉ đặt một lần cho mỗi tài khoản (lúc đăng nhập); người dùng xóa thì không đặt lại; Box đổi IP thì lối tắt tự cập nhật.
 - Win+L khóa màn hình nên phím Super+L mặc định của Cinnamon (bảng gỡ lỗi Looking Glass cho lập trình viên) bị gỡ; kỹ thuật vẫn mở bằng Alt+F2 → gõ `lg`.

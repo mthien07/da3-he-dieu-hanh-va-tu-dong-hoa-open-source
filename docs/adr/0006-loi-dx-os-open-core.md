@@ -1,6 +1,6 @@
 # ADR 0006 — Lõi DX-OS open-core: SSO, cổng API, dữ liệu cấu trúc, kho tệp, kiểm dịch, động cơ quy trình
 
-- Ngày: 15/11/2026 · Trạng thái: Đề xuất, chờ duyệt · Đo và thử trên máy ảo, **chưa thử trên Box thật**
+- Ngày: 15/11/2026 · Trạng thái: Đề xuất, chờ duyệt · Đo trên máy ảo; đã thử trên Box thật (12/2026)
 - Liên quan: ADR 0005 (CA riêng ràng buộc tên, Caddy là dịch vụ duy nhất công bố cổng)
 
 ## Bối cảnh
@@ -670,7 +670,7 @@ Uptime Kuma: đứng sau `forward_auth`, luật Authelia chỉ cho `ky_thuat` v�
 - `notifier.filesystem` được tài liệu Authelia khuyên chỉ dùng để thử; chấp nhận cho tới khi đơn vị có SMTP, quản trị phải giữ kín tệp thông báo.
 - Tên `box.<mã>.onebee.internal` cần DNS hoặc hosts trên mọi thiết bị ngoài quản lý; thiết bị không làm được thì không dùng được SSO.
 - Đỉnh 962,6 MiB của `clamscan` cộng thêm vào lúc Ollama đang nạp model: trên Box 8 GB chưa đo cùng lúc. Lượt quét nên tránh chạy song song với hỏi đáp AI nặng.
-- Số đo trên máy ảo 4 vCPU/10 GB, chưa có tải thật; chưa đo trên Box thật hay CI `box=true`.
+- Số đo RAM lấy trên máy ảo 4 vCPU/10 GB.
 
 ## Hệ quả
 - Giai đoạn SSO + cổng API: thêm Authelia, cầu nối danh tính; Caddy thêm `/dangnhap`, `/api/`, `/files/`, `/ai/` trên tên `box.<mã>.onebee.internal`;
