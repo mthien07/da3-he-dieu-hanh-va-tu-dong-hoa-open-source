@@ -28,11 +28,12 @@ if git ls-files | grep -Eq '(^|/)(\.env|.*\.pem|id_(rsa|ed25519)|.*secrets?/.+)$
 ten="onebee-os-${ver}"
 mkdir -p dist
 rm -f "dist/${ten}.tar.gz" dist/SHA256SUMS dist/ghi-chu-phat-hanh.md
-# Gói sản phẩm: bộ cài, tài liệu, kiểm thử, giấy phép. Không gồm hồ sơ hội thi, kế hoạch nội bộ, demo mô phỏng.
+# Gói sản phẩm: bộ cài, tài liệu, kiểm thử (kèm danh sách thư viện để chạy), mẫu báo cáo chạy thử, giấy phép.
+# Không gồm hồ sơ hội thi, kế hoạch nội bộ, demo mô phỏng.
 git archive --format=tar.gz --prefix="${ten}/" -o "dist/${ten}.tar.gz" HEAD \
-  desktop box tests scripts docs/huong-dan docs/adr docs/api \
-  docs/kien-truc-dx-os.md docs/olp-2026-tu-cham-pof.md ROADMAP.md \
-  LICENSE LICENSES.md CHANGELOG.md CONTRIBUTING.md SECURITY.md README.md
+  desktop box tests scripts reports docs/huong-dan docs/adr docs/api \
+  docs/kien-truc-dx-os.md docs/olp-2026-tu-cham-pof.md docs/project-changelog.md ROADMAP.md \
+  LICENSE LICENSES.md CHANGELOG.md CONTRIBUTING.md SECURITY.md README.md requirements-dev.txt
 (cd dist && sha256sum "${ten}.tar.gz" > SHA256SUMS)
 # Ghi chú phát hành = mục của phiên bản này trong changelog
 awk -v v="${muc_ghi_chu}" 'index($0, v) == 1 {p = 1; print; next} p && /^## \[/ {exit} p' CHANGELOG.md \

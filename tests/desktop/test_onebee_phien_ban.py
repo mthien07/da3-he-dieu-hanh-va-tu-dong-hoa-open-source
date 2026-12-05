@@ -68,7 +68,7 @@ class PhienBanNhatQuan(unittest.TestCase):
     def test_goi_phat_hanh_co_license_va_changelog_goc(self):
         self.assertTrue(os.path.isfile(CHANGELOG), "Thiếu CHANGELOG.md ở gốc repo")
         nd_dong_goi = doc(DONG_GOI)
-        for tep in ("LICENSE", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md"):
+        for tep in ("LICENSE", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "requirements-dev.txt"):
             self.assertIn(tep, nd_dong_goi, "scripts/dong-goi-ban-phat-hanh.sh chưa đóng gói %s" % tep)
 
 
@@ -85,9 +85,10 @@ class GoiThu(unittest.TestCase):
         self.viet("desktop/ansible/group_vars/all.yml", 'onebee_version: "1.2.0"\n')
         self.viet("box/ansible/group_vars/all.yml", 'onebee_box_version: "1.2.0"\n')
         self.viet("CHANGELOG.md", "# Nhật ký thay đổi\n\n## [1.3.0] — 17/11/2026\n- Thay đổi chưa phát hành\n\n## [1.2.0] — 14/11/2026\n- Bản cũ\n")
-        for tep in ("tests/a.txt", "docs/huong-dan/a.md", "docs/adr/a.md",
-                    "docs/api/a.md", "docs/kien-truc-dx-os.md", "docs/olp-2026-tu-cham-pof.md", "ROADMAP.md",
-                    "LICENSE", "LICENSES.md", "CONTRIBUTING.md", "SECURITY.md", "README.md"):
+        for tep in ("tests/a.txt", "reports/a.md", "docs/huong-dan/a.md", "docs/adr/a.md",
+                    "docs/api/a.md", "docs/kien-truc-dx-os.md", "docs/olp-2026-tu-cham-pof.md",
+                    "docs/project-changelog.md", "ROADMAP.md", "LICENSE", "LICENSES.md", "CONTRIBUTING.md",
+                    "SECURITY.md", "README.md", "requirements-dev.txt"):
             self.viet(tep, "x\n")
         for lenh in (["init", "-q"], ["add", "-A"],
                      ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "ban dau"]):
@@ -116,7 +117,8 @@ class GoiThu(unittest.TestCase):
         self.assertIn("Đã tạo:", kq.stdout)
         ds = subprocess.run(["tar", "tzf", os.path.join(self.tmp, "dist/onebee-os-1.3.0-dev.tar.gz")],
                             capture_output=True, text=True, check=True).stdout.splitlines()
-        for tep in ("LICENSE", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md"):
+        for tep in ("LICENSE", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "requirements-dev.txt",
+                    "docs/project-changelog.md"):
             self.assertEqual(sum(1 for d in ds if d.endswith("/" + tep)), 1, "gói thiếu %s" % tep)
         with open(os.path.join(self.tmp, "dist/ghi-chu-phat-hanh.md"), encoding="utf-8") as f:
             ghi_chu = f.read()

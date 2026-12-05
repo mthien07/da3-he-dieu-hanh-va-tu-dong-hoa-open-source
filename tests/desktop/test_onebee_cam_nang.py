@@ -32,6 +32,12 @@ BE_MAT = [
     "docs/huong-dan/kich-ban-video-huong-dan.md",
     "box/ansible/roles/box-stack/templates/index.html.j2",
 ]
+TRONG_KHO_GIT = os.path.exists(os.path.join(GOC, ".git"))
+
+
+def cac_be_mat():
+    """Trong kho git đòi đủ mọi bề mặt; gói phát hành không kèm docs/thuong-mai nên bỏ qua tệp vắng khi chạy ngoài kho git."""
+    return [b for b in BE_MAT if TRONG_KHO_GIT or os.path.isfile(os.path.join(GOC, b))]
 
 
 def doc_dong(duong_dan):
@@ -98,7 +104,7 @@ class CamNangNhatQuan(unittest.TestCase):
 
     def test_be_mat_khong_dung_ten_sai(self):
         loi = []
-        for be_mat in BE_MAT:
+        for be_mat in cac_be_mat():
             for so_dong, dong in enumerate(doc_dong(os.path.join(GOC, be_mat)), 1):
                 dong = chuan_hoa(dong)
                 for ten_sai in self.nguon["ten_sai"]:
@@ -108,7 +114,7 @@ class CamNangNhatQuan(unittest.TestCase):
 
     def test_be_mat_ghi_dung_phim(self):
         loi = []
-        for be_mat in BE_MAT:
+        for be_mat in cac_be_mat():
             for so_dong, dong in enumerate(doc_dong(os.path.join(GOC, be_mat)), 1):
                 dong = chuan_hoa(dong)
                 dong_thuong = dong.lower()
