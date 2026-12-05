@@ -1,7 +1,7 @@
 # Lộ trình OneBee OS
 
 Tài liệu này tách rõ **đã phát hành**, **đang hoàn thiện** và **định hướng**. Chỉ mục đầu có bằng chứng chạy được; hai mục sau là kế hoạch, chưa có cam kết về thời điểm.
-Chi tiết thay đổi từng bản: [docs/project-changelog.md](docs/project-changelog.md). Kiến trúc: [docs/kien-truc-dx-os.md](docs/kien-truc-dx-os.md).
+Chi tiết thay đổi từng bản: [CHANGELOG.md](CHANGELOG.md). Kiến trúc: [docs/kien-truc-dx-os.md](docs/kien-truc-dx-os.md).
 
 ## Đã phát hành
 | Bản | Ngày | Nội dung | File tải |
@@ -12,6 +12,14 @@ Chi tiết thay đổi từng bản: [docs/project-changelog.md](docs/project-ch
 | 1.3.0 | 17/11/2026 | Lõi DX-OS Open-Core: đăng nhập một lần, cổng API, PostgreSQL có API tự sinh, kho tệp có kiểm dịch, Node-RED, AI trên lõi, Sổ điều hành H-P-D-I | `.tar.gz` + `SHA256SUMS` |
 | 1.3.1 | 17/11/2026 | Sửa cảnh báo giả của Node-RED trong bộ tự chẩn đoán | `.tar.gz` + `SHA256SUMS` |
 | 2.0.0 | 18/11/2026 | Sổ kho và sổ kế toán nhật ký kép, máy trạm đi công tác qua VPN, sửa các lỗi tìm ra khi thử trên Box thật | `.tar.gz` + `SHA256SUMS` |
+| 2.0.1, 2.0.2, 2.0.3 | 18/11/2026 | Bản vá: quyền cập nhật chữ ký ClamAV, cài lại Box không còn thay đổi, tường lửa Box theo kịp khi đổi mạng | `.tar.gz` + `SHA256SUMS` |
+| 2.1.0 | 19/11/2026 | Phòng ban, máy trạm xin vào Box và được duyệt trên web, sao lưu vào ổ Box | `.tar.gz` + `SHA256SUMS` |
+| 2.1.1 | 20/11/2026 | Bản vá: Box nâng cấp từ 2.0.x nhận đủ luồng xin vào | `.tar.gz` + `SHA256SUMS` |
+| 2.2.0 | 29/11/2026 | Máy trạm đi công tác qua NetBird và giao diện 0 dòng lệnh | `.tar.gz` + `SHA256SUMS` |
+| 2.3.0 | 30/11/2026 | Quản trị đơn vị bằng chuột, nhân viên tự lấy lại tệp | `.tar.gz` + `SHA256SUMS` |
+| 2.3.1 | 30/11/2026 | Trợ lý AI trên web, đổi mật khẩu, tài liệu không dòng lệnh | `.tar.gz` + `SHA256SUMS` |
+| 2.3.2 | 30/11/2026 | Hướng dẫn cài và trang chủ Box theo giao diện mới | `.tar.gz` + `SHA256SUMS` |
+| 2.3.3 | 05/12/2026 | Giấy phép từng tệp đủ hơn, dữ liệu nội bộ thôi công khai, gói phát hành chạy được bài kiểm ngoài kho mã | `.tar.gz` + `SHA256SUMS` |
 
 Nguồn: [Releases](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/releases).
 
@@ -25,7 +33,7 @@ Biến OneBee Box thành nền tảng lõi chạy ngầm theo Khung kiến trúc
 - Ứng dụng Sổ điều hành đi trọn bốn không gian H-P-D-I; chế độ bản chạy thử công khai với dữ liệu giả lập tự đặt lại lúc 03:00.
 - Dòng giấy phép trong từng tệp mã, gói phát hành có `LICENSE`.
 
-Đã chạy thử trên Box thật (phiếu thử giữ nội bộ). Việc còn mở trước khi nộp bài: dựng bản chạy thử công khai trên một host thật (cần nhà cung cấp, tên miền).
+Đã thử trên Box thật và máy Linux Mint thật (phiếu thử giữ nội bộ).
 
 ## Định hướng (chưa làm, chưa có lịch)
 Xếp theo thứ tự ưu tiên hiện tại.

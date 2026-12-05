@@ -1,6 +1,6 @@
 # ADR 0006 — Lõi DX-OS open-core: SSO, cổng API, dữ liệu cấu trúc, kho tệp, kiểm dịch, động cơ quy trình
 
-- Ngày: 15/11/2026 · Trạng thái: Đề xuất, chờ duyệt · Đo trên máy ảo; đã thử trên Box thật (12/2026)
+- Ngày: 15/11/2026 · Trạng thái: Đã chấp nhận, phát hành từ 1.3.0 · Đo trên máy ảo; đã thử trên Box thật (12/2026)
 - Liên quan: ADR 0005 (CA riêng ràng buộc tên, Caddy là dịch vụ duy nhất công bố cổng)
 
 ## Bối cảnh

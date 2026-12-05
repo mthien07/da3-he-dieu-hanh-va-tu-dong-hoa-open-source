@@ -169,6 +169,8 @@ Bài kiểm `tests/test_khong_dong_lenh.py` chặn dòng lệnh lọt vào bộ 
 - 🆕 **Mới ở 2.3.1**: nút **Trợ lý AI** mở thẳng khu Trợ lý trên trình duyệt, nút **Đổi mật khẩu** trong Trung tâm OneBee và Sổ điều hành;
   tài liệu chia hai bộ — **dùng hằng ngày** chỉ bấm chuột ([quan-tri-don-vi.md](docs/huong-dan/quan-tri-don-vi.md)) và **kỹ thuật**; bài kiểm chặn dòng lệnh lọt vào
   tài liệu và giao diện người dùng ([CHANGELOG.md](CHANGELOG.md)).
+- 🔧 **2.3.2–2.3.3**: hướng dẫn cài và trang chủ Box theo giao diện mới; dòng giấy phép SPDX cho cả tệp cấu hình, dữ liệu chấm AI và hồ sơ nội bộ
+  thôi công khai, gói phát hành chạy được bài kiểm đơn vị ngoài kho mã ([CHANGELOG.md](CHANGELOG.md)).
 - ✅ **Đã kiểm tự động** ở mỗi thay đổi ([CI](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/actions/workflows/ci.yml)):
   Box cài thật trong Docker lồng (đăng nhập một lần, API, kho tệp, AI, sao lưu/khôi phục, tường lửa, máy công tác C1–C11),
   máy trạm cài thật trong container Linux Mint 22.3; cả hai bộ cài chạy lần 2 `changed=0 failed=0`; lint sạch. Cách chạy: [tests/README.md](tests/README.md).
