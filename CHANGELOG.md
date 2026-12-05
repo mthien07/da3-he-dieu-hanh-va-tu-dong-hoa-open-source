@@ -16,7 +16,8 @@ vài phút) và khởi động lại tường lửa một lần.
   để CI chặn tệp mới thiếu dòng.
 
 ### Sửa
-- Gói phát hành kèm `requirements-dev.txt`, `docs/project-changelog.md` và `reports/` (mẫu báo cáo chạy thử mà tài liệu trỏ tới):
+- Gói phát hành kèm `requirements-dev.txt`, `docs/project-changelog.md`, `docs/kiem-thu-trai-nghiem-may-that.md`, `CODE_OF_CONDUCT.md`
+  và `reports/` (mẫu báo cáo chạy thử) mà README và tài liệu trỏ tới:
   giải nén ra ngoài kho mã, `pip install -r requirements-dev.txt` rồi chạy được trọn bài kiểm đơn vị; bài kiểm cẩm nang và dữ liệu bỏ qua
   tệp gói không kèm (`docs/thuong-mai/`, `.github/`) chỉ khi chạy ngoài kho git.
 

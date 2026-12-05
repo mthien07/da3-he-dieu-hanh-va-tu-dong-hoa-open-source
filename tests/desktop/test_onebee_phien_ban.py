@@ -87,8 +87,9 @@ class GoiThu(unittest.TestCase):
         self.viet("CHANGELOG.md", "# Nhật ký thay đổi\n\n## [1.3.0] — 17/11/2026\n- Thay đổi chưa phát hành\n\n## [1.2.0] — 14/11/2026\n- Bản cũ\n")
         for tep in ("tests/a.txt", "reports/a.md", "docs/huong-dan/a.md", "docs/adr/a.md",
                     "docs/api/a.md", "docs/kien-truc-dx-os.md", "docs/olp-2026-tu-cham-pof.md",
-                    "docs/project-changelog.md", "ROADMAP.md", "LICENSE", "LICENSES.md", "CONTRIBUTING.md",
-                    "SECURITY.md", "README.md", "requirements-dev.txt"):
+                    "docs/project-changelog.md", "docs/kiem-thu-trai-nghiem-may-that.md", "ROADMAP.md", "LICENSE",
+                    "LICENSES.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md", "README.md",
+                    "requirements-dev.txt"):
             self.viet(tep, "x\n")
         for lenh in (["init", "-q"], ["add", "-A"],
                      ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "ban dau"]):
