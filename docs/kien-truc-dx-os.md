@@ -2,7 +2,7 @@
 
 OneBee DX-OS Open-Core là OneBee Box (máy chủ nội bộ đặt tại đơn vị) làm lại theo Khung kiến trúc Hệ điều hành Chuyển đổi số (DX-OS) của Đề thi
 OLP Phần mềm nguồn mở 2026: một nền tảng lõi chạy ngầm (headless) ở Tầng 1, một ứng dụng minh họa H-P-D-I ở Tầng 2, mọi thành phần có giấy phép OSI.
-Tài liệu này mô tả **kiến trúc đích**. Quyết định chọn thành phần, số đo RAM và các phương án đã loại:
+Tài liệu này mô tả **kiến trúc đích** và nói rõ phần nào mới là **định hướng**. Quyết định chọn thành phần, số đo RAM và các phương án đã loại:
 [ADR 0006](adr/0006-loi-dx-os-open-core.md). Đặc tả giao diện: [openapi-dxos.md](api/openapi-dxos.md). Điểm tự chấm có lệnh kiểm: [olp-2026-tu-cham-pof.md](olp-2026-tu-cham-pof.md).
 
 ## 1. Ba tầng theo Đề thi
@@ -128,3 +128,6 @@ Mã do dự án viết (cầu nối danh tính, dịch vụ tệp, `onebee-ai-ra
 | Luồng H → P → D → I trọn vẹn | `tests/box/check-so-dieu-hanh.sh` |
 | Hỏng ổ Box, khôi phục, dữ liệu và tệp còn nguyên | [`tests/box/check-khoi-phuc-toan-bo.sh`](../tests/box/check-khoi-phuc-toan-bo.sh) |
 | Cài trên máy sạch, lần hai không đổi gì | `tests/box/run-box-test-in-systemd-container.sh` (CI: `gh workflow run ci.yml -f box=true`) |
+
+Giới hạn đã biết: số đo RAM và thời gian ở [ADR 0006](adr/0006-loi-dx-os-open-core.md) lấy trên máy ảo 4 vCPU, 10 GB; chưa đo trên Box thật hay có tải thật.
+Quét ClamAV chạy từng lượt (khoảng 10 giây mỗi lượt, gần hết là nạp chữ ký) nên mỗi tệp tải lên chậm khoảng 10 giây và tệp gửi cùng lúc phải chờ lượt trước.
