@@ -20,6 +20,7 @@ Chi tiết thay đổi từng bản: [CHANGELOG.md](CHANGELOG.md). Kiến trúc:
 | 2.3.1 | 30/11/2026 | Trợ lý AI trên web, đổi mật khẩu, tài liệu không dòng lệnh | `.tar.gz` + `SHA256SUMS` |
 | 2.3.2 | 30/11/2026 | Hướng dẫn cài và trang chủ Box theo giao diện mới | `.tar.gz` + `SHA256SUMS` |
 | 2.3.3 | 05/12/2026 | Giấy phép từng tệp đủ hơn, dữ liệu nội bộ thôi công khai, gói phát hành chạy được bài kiểm ngoài kho mã | `.tar.gz` + `SHA256SUMS` |
+| 2.3.4 | 05/12/2026 | Tài liệu khớp mã có bài kiểm trong CI, việc còn mở chuyển thành issue, kiểm quy ước commit | `.tar.gz` + `SHA256SUMS` |
 
 Nguồn: [Releases](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/releases).
 

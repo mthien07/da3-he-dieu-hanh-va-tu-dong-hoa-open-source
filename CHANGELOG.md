@@ -2,7 +2,21 @@
 
 ## [Unreleased]
 
+## [2.3.4] — 05/12/2026 — Tài liệu khớp mã, việc còn mở trên Issues
+
+Chỉ đổi tài liệu, kiểm thử và CI; không đổi bộ cài, không cần nâng cấp.
+
+### Thêm
+- Bài kiểm `tests/test_tai_lieu_dong_bo.py` (chạy trong CI): mọi liên kết nội bộ trong tài liệu trỏ tới tệp có thật, ROADMAP đủ mọi bản đã
+  phát hành, README và hướng dẫn A–Z ghi đúng phiên bản, phiên bản thành phần trong `LICENSES.md` khớp image đã ghim, ADR đã làm không còn
+  ghi "đề xuất". Chạy được cả trong gói phát hành đã giải nén.
+- `scripts/kiem-commit.sh` (chạy trong CI): commit mới từ `v2.3.3` và tiêu đề PR phải theo Conventional Commits; Renovate đặt tiêu đề cùng
+  quy ước. [CONTRIBUTING.md](CONTRIBUTING.md) giải thích commit phát hành cũ dạng `2.3.2: …`.
+- Việc còn mở (bảo mật, thử trên máy thật, kho tệp, cổng API, định hướng) thành issue có nhãn và milestone, mỗi issue ghi nguồn;
+  [ROADMAP.md](ROADMAP.md), [kiến trúc](docs/kien-truc-dx-os.md) và [rà soát bảo mật](docs/tong-ket-ra-soat-bao-mat.md) trỏ tới issue.
+
 ### Tài liệu
+- ROADMAP liệt kê đủ các bản 2.0.1 → 2.3.4 và bỏ câu việc trước hạn nộp đã cũ; ADR 0006, 0009 ghi "Đã chấp nhận" kèm bản phát hành đầu tiên.
 - [Tổng kết rà soát bảo mật](docs/tong-ket-ra-soat-bao-mat.md) cập nhật theo 2.3.3: các script Docker lồng nay chạy trong CI Box,
   N2, N4, N6, F9 đã đóng, bỏ mục của Open WebUI và Tailscale đã gỡ, bỏ liên kết tới tệp không còn trong kho mã.
 
