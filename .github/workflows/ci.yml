@@ -52,6 +52,7 @@ jobs:
           python3 -m unittest discover -s tests/desktop -p 'test_*.py'
           python3 -m unittest tests/ai/test_scoring_and_report.py
           python3 -m unittest tests/test_khong_dong_lenh.py         # tài liệu dùng hằng ngày và giao diện không có dòng lệnh
+          python3 -m unittest tests/test_tai_lieu_dong_bo.py        # tài liệu khớp mã: liên kết, lộ trình, phiên bản thành phần, ADR
           python3 tests/kiem-tra-mau-jinja.py
           tests/box/check-diagnosis.sh                         # onebee-box chan-doan (lệnh giả, CA thật)
           tests/box/check-csdl-rls.sh                          # lược đồ + RLS trên PostgreSQL thật (image đã ghim digest)
