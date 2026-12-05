@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Tài liệu
+- [Tổng kết rà soát bảo mật](docs/tong-ket-ra-soat-bao-mat.md) cập nhật theo 2.3.3: các script Docker lồng nay chạy trong CI Box,
+  N2, N4, N6, F9 đã đóng, bỏ mục của Open WebUI và Tailscale đã gỡ, bỏ liên kết tới tệp không còn trong kho mã.
+
 ## [2.3.3] — 05/12/2026 — Giấy phép từng tệp đủ hơn, dữ liệu nội bộ thôi công khai
 
 Không đổi chức năng. Nâng cấp không bắt buộc; nếu chạy lại bộ cài Box, lượt đầu dựng lại image kiểm dịch ClamAV (cần Internet,
