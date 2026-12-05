@@ -130,4 +130,4 @@ Mã do dự án viết (cầu nối danh tính, dịch vụ tệp, `onebee-ai-ra
 | Cài trên máy sạch, lần hai không đổi gì | `tests/box/run-box-test-in-systemd-container.sh` (CI: `gh workflow run ci.yml -f box=true`) |
 
 Đã thử trên Box thật và máy Linux Mint thật (12/2026): cài đặt, máy trạm xin vào Box, sao lưu, Trợ lý AI đều đạt.
-Giới hạn đã biết: quét ClamAV chạy từng lượt (khoảng 10 giây mỗi lượt, gần hết là nạp chữ ký) nên mỗi tệp tải lên chậm khoảng 10 giây và tệp gửi cùng lúc phải chờ lượt trước.
+Giới hạn đã biết: quét ClamAV chạy từng lượt (khoảng 10 giây mỗi lượt, gần hết là nạp chữ ký) nên mỗi tệp tải lên chậm khoảng 10 giây và tệp gửi cùng lúc phải chờ lượt trước ([#84](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/84)). Cổng API chưa có giới hạn tốc độ ([#83](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/83)).
