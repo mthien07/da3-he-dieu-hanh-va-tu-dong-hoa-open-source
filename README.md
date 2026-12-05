@@ -85,6 +85,7 @@ cd "$(mktemp -d)" && R=mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source \
 Nâng cấp Box từ 2.2.0 lên 2.3.x: lượt cài đầu tạo lại mạng của Docker theo dải riêng `10.213.0.0/16`, dịch vụ gián đoạn vài phút; chạy vào giờ không ai dùng.
 Từ 2.3.0 lên 2.3.x chỉ đổi trang web, không tạo lại mạng Docker; nâng Box trước, rồi chạy lại bộ cài trên từng máy trạm để có nút Trợ lý AI trên web và Đổi mật khẩu.
 Từ 2.3.1 lên 2.3.2 chỉ cần chạy lại bộ cài Box (trang chủ, lời dặn của Trợ lý AI); máy trạm không bắt buộc.
+Từ 2.3.2 lên 2.3.3 không đổi chức năng, không bắt buộc nâng cấp; nếu chạy lại bộ cài Box, lượt đầu dựng lại image kiểm dịch ClamAV (cần Internet, vài phút).
 
 **Nối máy trạm với Box** (từ 2.1.0, không chép file cấu hình bằng tay):
 1. Tạo phòng ban một lần: quản lý mở Sổ điều hành → **Quản trị đơn vị** → thẻ **Phòng ban** (Box đã bật HTTPS), hoặc kỹ thuật chạy trên Box `sudo onebee-box them-phong ke-toan "Phòng Kế toán" gnucash`. Mỗi phòng có thư mục riêng (phòng khác không vào được, không thấy) và phần mềm riêng.
@@ -139,7 +140,7 @@ Bài kiểm `tests/test_khong_dong_lenh.py` chặn dòng lệnh lọt vào bộ 
 | **Tự chấm theo tiêu chí OLP 2026** (có lệnh kiểm) | [olp-2026-tu-cham-pof.md](docs/olp-2026-tu-cham-pof.md) |
 | Quyết định kiến trúc | [docs/adr/](docs/adr/) · Lõi DX-OS open-core (SSO, cổng API, dữ liệu, kho tệp, quy trình): [ADR 0006](docs/adr/0006-loi-dx-os-open-core.md) · Thay đổi: [CHANGELOG.md](CHANGELOG.md) |
 
-## 📌 Trạng thái (2.3.2)
+## 📌 Trạng thái (2.3.3)
 - ✅ **Đủ tính năng cho một đơn vị**: máy trạm, Box, Trợ lý AI chạy tại chỗ, quy trình email, quản lý máy trạm, hỗ trợ từ xa, sổ hỗ trợ + khảo sát,
   giám sát, HTTPS nội bộ (CA riêng của Box), xoay khóa, **khôi phục toàn bộ Box khi hỏng ổ**; giao diện quen thuộc như Windows
   (thanh tác vụ ghim sẵn ứng dụng, Win+E/D/L, LibreOffice dạng Ribbon).

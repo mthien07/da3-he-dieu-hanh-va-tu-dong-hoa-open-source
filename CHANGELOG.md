@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [2.3.3] — 05/12/2026 — Giấy phép từng tệp đủ hơn, dữ liệu nội bộ thôi công khai
+
+Không đổi chức năng. Nâng cấp không bắt buộc; nếu chạy lại bộ cài Box, lượt đầu dựng lại image kiểm dịch ClamAV (cần Internet,
+vài phút) và khởi động lại tường lửa một lần.
+
+### Đổi
+- Câu trả lời model, phiếu chấm tay, báo cáo chấm Trợ lý AI, bộ 40 câu chấm, phiếu thử nội bộ, tài liệu kinh doanh và hồ sơ hội thi
+  thôi nằm trong kho mã công khai (giữ riêng trên máy nhóm). Công cụ chấm ghi kết quả ra thư mục riêng nằm trong `.gitignore`;
+  CI kiểm công cụ chấm bằng bộ câu mẫu `tests/ai/bo-cau-hoi-mau.yaml` (#72, #73).
+- 19 tệp cấu hình do dự án viết (đơn vị systemd, `ansible.cfg`, `inventory.ini`, fontconfig, `.xcd` LibreOffice, Plymouth, gschema,
+  Dockerfile, `.desktop`, cấu hình lint) có thêm dòng `SPDX-License-Identifier: MIT`; bài kiểm giấy phép bao thêm các loại tệp này
+  để CI chặn tệp mới thiếu dòng.
+
+### Tài liệu
+- [docs/kien-truc-dx-os.md](docs/kien-truc-dx-os.md) có lại mục **Giới hạn đã biết** (số đo RAM, thời gian lấy trên máy ảo, chưa đo
+  trên Box thật; mỗi lượt quét ClamAV khoảng 10 giây) và câu nói rõ phần nào mới là định hướng.
+- [Bảng tự chấm PoF](docs/olp-2026-tu-cham-pof.md) ghi lệnh đóng gói và bản phát hành 2.3.3, số tệp có SPDX.
+
 ## [2.3.2] — 30/11/2026 — Hướng dẫn cài và trang chủ Box theo giao diện mới
 
 ### Sửa
