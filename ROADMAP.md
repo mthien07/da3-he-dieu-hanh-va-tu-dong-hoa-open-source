@@ -42,7 +42,7 @@ Xếp theo thứ tự ưu tiên hiện tại.
 2. **Kết nối thiết bị hiện trường (IoT / OT):** thu cảm biến nhà kho, vườn trồng theo chuẩn NGSI-LD vào cùng đường ống PostgreSQL và Node-RED. Chưa có; hiện chỉ hội tụ tình trạng máy trạm. ([#86](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/86))
 3. **Danh mục dữ liệu và phả hệ (OpenMetadata)** khi một đơn vị có nhiều cơ sở dữ liệu liên phòng ban. ([#87](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/87))
 4. **Chuỗi cung ứng bản phát hành:** ký gói phát hành và image (Cosign hoặc Minisign) trong quy trình phát hành. ([#74](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/74))
-5. **Tầng Nền tảng Kinh doanh số:** ứng dụng cắm-rút đầu tiên (hóa đơn điện tử, thanh toán QR) trên API đã có của Tầng 1. ([#88](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/88))
+5. **Tầng Nền tảng Kinh doanh số:** khung phát triển ứng dụng cắm-rút (tệp khai báo, lược đồ riêng, lệnh cài/gỡ, ứng dụng mẫu và hướng dẫn cho người ngoài đội) ([#91](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/91)), rồi ứng dụng cắm-rút đầu tiên (hóa đơn điện tử, thanh toán QR) trên API đã có của Tầng 1 ([#88](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/88)).
 6. **Nhiều Box chi nhánh:** đồng bộ giữa các Box qua WireGuard hoặc Tailscale, định danh liên kết. ([#89](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/89))
 7. **Bản chạy thử công khai** trên một host thật, chạy chế độ dữ liệu giả lập của Sổ điều hành. ([#90](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/90))
 
