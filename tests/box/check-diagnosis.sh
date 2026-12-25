@@ -43,7 +43,7 @@ def sua(s):
              .replace("/etc/onebee-box/samba-tu-xa.conf", f"{t}/samba-tu-xa.conf")
              .replace("[[ ${EUID} -eq 0 ]] ||", "[[ 1 -eq 1 ]] ||"))
 for src, dst in (("onebee-box-common.sh.j2", "lib/common.sh"), ("onebee-box-sao-luu.sh.j2", "lib/sao-luu.sh"),
-                 ("onebee-box-tu-xa.sh.j2", "lib/tu-xa.sh"), ("onebee-box-chan-doan.sh.j2", "lib/chan-doan.sh"),
+                 ("onebee-box-tu-xa.sh.j2", "lib/tu-xa.sh"), ("onebee-box-chan-doan.sh.j2", "lib/chan-doan.sh"), ("onebee-box-doi-khoa.sh.j2", "lib/doi-khoa.sh"),
                  ("onebee-box.sh.j2", "bin/onebee-box")):
     with open(os.path.join(tpl, src), encoding="utf-8") as f:
         out = sua(env.from_string(f.read()).render(**v))

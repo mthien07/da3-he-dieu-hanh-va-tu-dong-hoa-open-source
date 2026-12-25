@@ -34,11 +34,12 @@ HAVE_TOOLS = all(shutil.which(t) for t in ("ssh-keygen", "htpasswd", "bash", "py
 # Giống ssh thật ở chỗ cần kiểm: StrictHostKeyChecking=yes mà chưa ghim / khóa lệch thì thất bại; accept-new thì ghim lần đầu vào
 # UserKnownHostsFile (theo HostKeyAlias). Chỉ trả mật khẩu khi vào được.
 SSH_GIA = r'''#!/usr/bin/env python3
-import json, os, sys
+import json, os, subprocess, sys
 a = sys.argv[1:]
+vao = ""
 if "-n" not in a:   # ssh thật không có -n sẽ đọc hết stdin → nuốt các dòng còn lại của vòng lặp "while read" gọi nó
-    sys.stdin.read()
-opts = {}
+    vao = sys.stdin.read()
+opts, khoa = {}, []
 i = 0
 while i < len(a):
     if a[i] == "-o":
@@ -46,6 +47,7 @@ while i < len(a):
         opts[k] = v
         i += 2
     elif a[i] == "-i":
+        khoa.append(a[i + 1])
         i += 2
     else:
         i += 1
@@ -67,6 +69,25 @@ if not da_ghim:
     if mode == "yes":
         print("Host key verification failed.", file=sys.stderr); sys.exit(255)
     open(kh, "a").write(alias + " " + may["hostkey"] + "\n")
+lenh = a[-1]
+goc = may.get("goc")   # có thư mục gốc của máy: kiểm khóa với authorized_keys và chạy thật lệnh gửi tới
+if goc:
+    nhan = open(goc + "/ssh/authorized_keys").read()
+    b64 = [subprocess.run(["ssh-keygen", "-y", "-f", k], capture_output=True, text=True).stdout.split()[1] for k in khoa]
+    ten_viec = lenh.split(" ")[5] if " sh -s -- " in lenh else lenh
+    open(os.environ["ONEBEE_SSH_LOG"] + ".viec", "a").write("%s %s %s\n" % (alias, "+".join(os.path.basename(k) for k in khoa), ten_viec))
+    if not any(k in nhan for k in b64):
+        print("onebee-quantri@%s: Permission denied (publickey)." % target, file=sys.stderr); sys.exit(255)
+    if os.path.exists(goc + "/dut-truoc-" + ten_viec):
+        print("client_loop: send disconnect: Broken pipe", file=sys.stderr); sys.exit(255)
+    if " sh -s -- " in lenh:
+        vao = vao.replace("/var/lib/onebee-quantri/.ssh", goc + "/ssh").replace("/etc/onebee", goc + "/etc")
+        rc = subprocess.run(["sh", "-s", "--"] + lenh.split(" ")[5:], input=vao, text=True).returncode
+        if rc == 0 and os.path.exists(goc + "/dut-sau-" + ten_viec):
+            print("client_loop: send disconnect: Broken pipe", file=sys.stderr); rc = 255
+        sys.exit(rc)
+    if "RESTIC_PASSWORD" not in lenh:
+        sys.exit(0)
 print("RESTIC_PASSWORD=" + may["password"])
 '''
 
@@ -173,12 +194,13 @@ class OnebeeBoxShell(unittest.TestCase):
             # /run/onebee-box.lock: khóa chống chạy chồng (with_lock) — CI không phải root nên không ghi được /run
             return (txt.replace("/usr/local/lib/onebee-box", lib).replace("/var/log/onebee-box", f"{t}/log")
                     .replace("/run/onebee-box.lock", f"{t}/onebee-box.lock")
+                    .replace("/run/onebee-box-ssh.lock", f"{t}/onebee-box-ssh.lock")
                     .replace("/etc/onebee-box/samba-phong-ban.conf", f"{t}/etc/samba-phong-ban.conf")
                     .replace("/var/lib/onebee-box/xin-vao-da-cap.log", f"{t}/out/xin-vao-da-cap.log")
                     .replace("/usr/local/bin/onebee-canh-bao", f"{t}/bin/onebee-canh-bao")
                     .replace("[[ ${EUID} -eq 0 ]] ||", "[[ 1 -eq 1 ]] ||"))
         files = {"common.sh": "onebee-box-common.sh.j2", "sao-luu.sh": "onebee-box-sao-luu.sh.j2", "chan-doan.sh": "onebee-box-chan-doan.sh.j2",
-                 "phong-ban.sh": "onebee-box-phong-ban.sh.j2"}
+                 "phong-ban.sh": "onebee-box-phong-ban.sh.j2", "doi-khoa.sh": "onebee-box-doi-khoa.sh.j2"}
         for dst, src in files.items():
             open(f"{lib}/{dst}", "w", encoding="utf-8").write(sua(render(env, src, **v)))
         self.cmd = f"{t}/bin/onebee-box"
@@ -266,7 +288,7 @@ class OnebeeBoxShell(unittest.TestCase):
         return open(f).read() if os.path.exists(f) else ""
 
     def test_ma_nguon_shell_hop_le(self):
-        for f in ("lib/common.sh", "lib/sao-luu.sh", "lib/phong-ban.sh", "bin/onebee-box"):
+        for f in ("lib/common.sh", "lib/sao-luu.sh", "lib/phong-ban.sh", "lib/doi-khoa.sh", "bin/onebee-box"):
             r = subprocess.run(["bash", "-n", f"{self.t}/{f}"], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
         if shutil.which("shellcheck"):
@@ -679,6 +701,211 @@ class OnebeeBoxShell(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("Đang có lệnh", r.stderr)
         self.assertEqual(open(f"{self.t}/secrets/may-ketoan-01-http").read(), http_cu)          # chưa đổi gì
+
+    # ---- Đổi khóa SSH quản trị ----
+    def chuan_bi_doi_khoa(self, *ds, sao_luu=True):
+        """restic giả: "backup" chép thư mục bí mật vào kho, "dump" đọc lại từ kho. Mỗi máy có authorized_keys và may-tram.env thật."""
+        open(f"{self.t}/bin/restic", "w").write("""#!/bin/bash
+echo "restic $*" >>"$ONEBEE_OUT/restic.log"
+K="$ONEBEE_OUT/kho"
+case "$1" in
+  backup) [ -e "$ONEBEE_OUT/sao-luu-hong" ] || for d in "$@"; do case "$d" in */secrets)
+    rm -rf "$K"; mkdir -p "$K$(dirname "$SSH_THAT")"; cp -a "$SSH_THAT" "$K$(dirname "$SSH_THAT")/";; esac; done ;;
+  dump) cat "$K${!#}" ;;
+  snapshots) echo '[]' ;;
+esac
+""")
+        os.chmod(f"{self.t}/bin/restic", 0o755)
+        open(f"{self.t}/bin/sync", "w").write("#!/bin/sh\nexit 0\n")
+        os.chmod(f"{self.t}/bin/sync", 0o755)
+        self.env["SSH_THAT"] = f"{self.t}/ssh"
+        self.docker_csdl_gia()
+        for i, ten in enumerate(ds):
+            ip = f"10.1.1.{i + 5}"
+            self.cap_may(ten, ip)
+            self.may_nhan_khoa(ten, ip)
+        self.khoa_goc = self.khoa_box()
+
+    def may_nhan_khoa(self, ten, ip):
+        """Như bộ cài máy trạm: authorized_keys dựng từ may-tram.env mà Box in ra lúc này."""
+        goc = f"{self.t}/may/{ten}"
+        for d in ("ssh", "etc"):
+            os.makedirs(f"{goc}/{d}", exist_ok=True)
+        cau_hinh = "".join(d + "\n" for d in self.chay("them-may", ten).stdout.splitlines() if not d.startswith("#"))
+        open(f"{goc}/etc/may-tram.env", "w").write(cau_hinh)
+        self.cai_lai_may(ten)
+        self.sim[ip] = dict(self.sim[ip], goc=goc)
+        self.dat_sim()
+
+    def cai_lai_may(self, ten):
+        goc = f"{self.t}/may/{ten}"
+        khoa = re.search(r'(?m)^QUAN_TRI_SSH_KEY="(.*)"$', open(f"{goc}/etc/may-tram.env").read()).group(1)
+        open(f"{goc}/ssh/authorized_keys", "w").write(
+            f'from="192.168.1.10",no-agent-forwarding,no-port-forwarding,no-X11-forwarding {khoa}\n')
+
+    def khoa_box(self, ten="quan-tri"):
+        return subprocess.run(["ssh-keygen", "-y", "-f", f"{self.t}/ssh/{ten}"], capture_output=True, text=True, check=True).stdout.split()[1]
+
+    def khoa_may(self, ten):
+        return [d.split("ssh-ed25519 ")[1].split()[0] for d in open(f"{self.t}/may/{ten}/ssh/authorized_keys").read().splitlines()]
+
+    def con_khoa_cu(self):
+        return os.path.exists(f"{self.t}/ssh/quan-tri.cu")
+
+    def viec_ssh(self):
+        p = f"{self.t}/out/ssh.log.viec"
+        return open(p).read().splitlines() if os.path.exists(p) else []
+
+    def test_doi_khoa_moi_may_nhan_khoa_moi_roi_moi_bo_khoa_cu(self):
+        self.chuan_bi_doi_khoa("ketoan-01", "kho-02")
+        dong_cu = open(f"{self.t}/may/ketoan-01/ssh/authorized_keys").read()
+        r = self.chay("doi-khoa-quan-tri", "--dong-y")
+        moi = self.khoa_box()
+        self.assertNotEqual(moi, self.khoa_goc)
+        for ten in ("ketoan-01", "kho-02"):
+            self.assertEqual(self.khoa_may(ten), [moi], r.stderr)
+            self.assertIn(moi, open(f"{self.t}/may/{ten}/etc/may-tram.env").read())
+            self.assertIn(f"RESTIC_PASSWORD={self.mat_khau(ten)}", open(f"{self.t}/may/{ten}/etc/may-tram.env").read())
+        dong_moi = open(f"{self.t}/may/ketoan-01/ssh/authorized_keys").read()
+        self.assertEqual(dong_moi.split("ssh-ed25519")[0], dong_cu.split("ssh-ed25519")[0])   # giữ from= và các cờ cấm
+        self.cai_lai_may("ketoan-01")                                        # bộ cài máy trạm dựng lại đúng như vậy
+        self.assertEqual(open(f"{self.t}/may/ketoan-01/ssh/authorized_keys").read(), dong_moi)
+        self.assertFalse(self.con_khoa_cu())
+        self.assertIn(moi, open(f"{self.t}/ssh/quan-tri.pub").read())
+        # trên từng máy: thêm bằng khóa cũ → vào thử CHỈ bằng khóa mới → sửa cấu hình → gỡ → khóa cũ phải bị từ chối
+        self.assertEqual([v.split(" ", 1)[1] for v in self.viec_ssh() if v.startswith("kho-02") and "RESTIC" not in v],
+                         ["quan-tri sudo -n true", "quan-tri.cu them", "quan-tri sudo -n true", "quan-tri cau-hinh", "quan-tri go",
+                          "quan-tri kiem", "quan-tri.cu true", "quan-tri sudo -n true"])
+        self.assertNotIn("PRIVATE KEY", r.stdout + r.stderr)
+        self.assertEqual(os.listdir(f"{self.t}/tmp"), [])
+
+    def test_doi_khoa_sao_luu_khong_co_hai_khoa_thi_khong_dung_may_nao(self):
+        self.chuan_bi_doi_khoa("ketoan-01")
+        open(f"{self.t}/out/sao-luu-hong", "w").close()                      # restic báo xong mà không ghi gì
+        r = self.chay("doi-khoa-quan-tri", "--dong-y", kiem=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("KHÔNG có đủ hai khóa", r.stderr)
+        self.assertEqual((self.viec_ssh(), self.khoa_may("ketoan-01")), ([], [self.khoa_goc]))
+        os.remove(f"{self.t}/out/sao-luu-hong")
+        moi = self.khoa_box()
+        self.chay("doi-khoa-quan-tri", "--dong-y")
+        self.assertEqual((self.khoa_box(), self.khoa_may("ketoan-01")), (moi, [moi]))   # làm tiếp, không sinh khóa thứ ba
+
+    def test_doi_khoa_may_tat_giu_khoa_cu_va_lam_tiep_khi_bat_lai(self):
+        self.chuan_bi_doi_khoa("ketoan-01", "kho-02")
+        tat = self.sim.pop("10.1.1.6")
+        self.dat_sim()
+        r = self.chay("doi-khoa-quan-tri", "--dong-y", kiem=False)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("CHƯA đổi: kho-02", r.stderr)
+        self.assertNotIn("CHƯA đổi: ketoan-01", r.stderr)
+        self.assertTrue(self.con_khoa_cu())
+        self.assertEqual(self.khoa_may("kho-02"), [self.khoa_goc])
+        self.sim["10.1.1.6"] = tat
+        self.dat_sim()
+        # đang chuyển tiếp: lệnh thường vẫn vào được máy chưa đổi (thử cả hai khóa)
+        self.chay("cap-nhat-may", "kho-02")
+        self.assertIn("IdentityFile=" + self.t + "/ssh/quan-tri.cu", open(f"{self.t}/out/{self.ansible_goi()[-1]}/env").read())
+        moi = self.khoa_box()
+        self.chay("doi-khoa-quan-tri", "--dong-y")
+        self.assertEqual((self.khoa_may("kho-02"), self.khoa_may("ketoan-01"), self.con_khoa_cu()), ([moi], [moi], False))
+
+    def test_doi_khoa_dut_o_buoc_nao_cung_con_duong_vao_va_chay_lai_duoc(self):
+        self.chuan_bi_doi_khoa("ketoan-01")
+        goc = f"{self.t}/may/ketoan-01"
+        for luc in ("truoc", "sau"):
+            for viec in ("them", "cau-hinh", "go", "kiem"):
+                with self.subTest(luc=luc, viec=viec):
+                    dut = f"{goc}/dut-{luc}-{viec}"
+                    open(dut, "w").close()
+                    r = self.chay("doi-khoa-quan-tri", "--dong-y", kiem=False)
+                    self.assertEqual(r.returncode, 1, r.stderr)
+                    self.assertTrue(self.con_khoa_cu())
+                    cua_box = {self.khoa_box(), self.khoa_box("quan-tri.cu")}
+                    self.assertTrue(cua_box & set(self.khoa_may("ketoan-01")))
+                    self.cai_lai_may("ketoan-01")                             # bộ cài máy trạm chạy đúng lúc này vẫn còn đường vào
+                    self.assertTrue(cua_box & set(self.khoa_may("ketoan-01")))
+                    os.remove(dut)
+                    self.chay("doi-khoa-quan-tri", "--dong-y")
+                    self.assertEqual((self.khoa_may("ketoan-01"), self.con_khoa_cu()), ([self.khoa_box()], False))
+
+    def test_doi_khoa_mat_dien_tren_box_khong_mat_khoa_va_khong_sinh_khoa_thua(self):
+        self.chuan_bi_doi_khoa("ketoan-01")
+        ssh = f"{self.t}/ssh"
+        # vừa cất khóa cũ xong, chưa đổi chỗ khóa mới; tệp .pub còn là khóa cũ
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", f"{ssh}/quan-tri.moi"], check=True)
+        shutil.copy(f"{ssh}/quan-tri", f"{ssh}/quan-tri.cu")
+        moi = self.khoa_box("quan-tri.moi")
+        self.chay("doi-khoa-quan-tri", "--dong-y")
+        self.assertEqual((self.khoa_box(), self.khoa_may("ketoan-01")), (moi, [moi]))
+        self.assertIn(moi, open(f"{ssh}/quan-tri.pub").read())
+        self.assertEqual([f for f in os.listdir(ssh) if f.startswith("quan-tri")].__len__(), 2)
+
+    def test_doi_khoa_trung_khoa_cu_thi_dung(self):
+        self.chuan_bi_doi_khoa("ketoan-01")
+        shutil.copy(f"{self.t}/ssh/quan-tri", f"{self.t}/ssh/quan-tri.cu")
+        r = self.chay("doi-khoa-quan-tri", "--dong-y", kiem=False)
+        self.assertIn("trùng khóa cũ", r.stderr)
+        self.assertEqual((self.viec_ssh(), self.khoa_may("ketoan-01")), ([], [self.khoa_goc]))
+
+    def test_doi_khoa_may_cap_lai_bang_cau_hinh_cu_thi_chua_bo_khoa_cu(self):
+        self.chuan_bi_doi_khoa("ketoan-01", "kho-02")
+        tat = self.sim.pop("10.1.1.6")
+        self.dat_sim()
+        env_cu = open(f"{self.t}/may/ketoan-01/etc/may-tram.env").read()
+        self.chay("doi-khoa-quan-tri", "--dong-y", kiem=False)
+        # ketoan-01 cài lại bằng tệp cấu hình cất từ trước, rồi tắt; kho-02 bật lại
+        open(f"{self.t}/may/ketoan-01/etc/may-tram.env", "w").write(env_cu)
+        self.cai_lai_may("ketoan-01")
+        self.chay("ghim-lai-may", "ketoan-01")
+        self.sim = {"10.1.1.6": tat}
+        self.dat_sim()
+        r = self.chay("doi-khoa-quan-tri", "--dong-y", kiem=False)
+        self.assertIn("CHƯA đổi: ketoan-01", r.stderr)
+        self.assertTrue(self.con_khoa_cu())
+        # máy mất hẳn: thu hồi thì không còn chặn việc bỏ khóa cũ
+        self.chay("thu-hoi-may", "ketoan-01", "--dong-y")
+        self.chay("doi-khoa-quan-tri", "--dong-y")
+        self.assertFalse(self.con_khoa_cu())
+
+    def test_doi_khoa_khong_chay_chong_voi_day_cau_hinh(self):
+        import fcntl
+        self.chuan_bi_doi_khoa("ketoan-01")
+        with open(f"{self.t}/onebee-box-ssh.lock", "w") as khoa:              # đang đẩy cấu hình (mang khóa cũ)
+            fcntl.flock(khoa, fcntl.LOCK_SH)
+            r = self.chay("doi-khoa-quan-tri", "--dong-y", kiem=False)
+            self.assertIn("đẩy cấu hình", r.stderr)
+            self.assertEqual((self.khoa_box(), self.con_khoa_cu()), (self.khoa_goc, False))
+            self.chay("dong-bo-may", "ketoan-01")                            # hai lệnh đẩy cấu hình thì chạy cùng lúc được
+
+    def test_sao_luu_dem_cho_khoa_thay_vi_bo_luot(self):
+        import fcntl
+        self.chuan_bi_doi_khoa("ketoan-01")
+        dich_vu = open(os.path.join(ROLES, "box-backup/templates/onebee-box-sao-luu.service.j2"), encoding="utf-8").read()
+        self.assertIn("onebee-box sao-luu --cho\n", dich_vu)
+        with open(f"{self.t}/onebee-box.lock", "w") as khoa:
+            fcntl.flock(khoa, fcntl.LOCK_EX)
+            self.assertIn("Đang có lệnh", self.chay("sao-luu", kiem=False).stderr)
+            p = subprocess.Popen(["bash", self.cmd, "sao-luu", "--cho"], env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            with self.assertRaises(subprocess.TimeoutExpired):
+                p.wait(1.5)
+        self.assertIn("Sao lưu xong", p.communicate(timeout=60)[0])
+
+    def test_khoi_phuc_toan_bo_loi_thi_khong_mat_khoa_ssh(self):
+        self.chuan_bi_doi_khoa("ketoan-01")
+        gia = open(f"{self.t}/bin/restic").read()
+        gia = gia.replace("snapshots) echo '[]'", "snapshots) echo '[{}]'").replace("esac\n", "", 0)
+        open(f"{self.t}/bin/restic", "w").write(gia.rstrip().removesuffix("esac") + "  restore) exit 1 ;;\nesac\n")
+        open(f"{self.t}/khoa.txt", "w").write("restic-box=x\n")
+        r = self.chay("khoi-phuc-toan-bo", f"{self.t}/khoa.txt", kiem=False)
+        self.assertIn("Khôi phục dữ liệu Box lỗi", r.stderr)
+        self.assertEqual(self.khoa_box(), self.khoa_goc)
+
+    def test_doi_khoa_can_xac_nhan(self):
+        self.chuan_bi_doi_khoa("ketoan-01")
+        r = subprocess.run(["bash", self.cmd, "doi-khoa-quan-tri"], capture_output=True, text=True, env=self.env, input="khong\n")
+        self.assertIn("Đã hủy", r.stderr)
+        self.assertEqual((self.khoa_box(), self.con_khoa_cu()), (self.khoa_goc, False))
 
     def lam_trung_gian_sap_het_han(self):
         ca = f"{self.t}/secrets/ca"

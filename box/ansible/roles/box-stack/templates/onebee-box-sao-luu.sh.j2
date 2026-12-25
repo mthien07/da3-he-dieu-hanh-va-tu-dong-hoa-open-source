@@ -265,7 +265,18 @@ cmd_khoi_phuc_toan_bo() {
   rm -rf "${DATA}/ai-rag" "${DATA}/knowledge" "${DATA}/node-red" "${DATA}/uptime-kuma" "${DATA}/ho-tro" "${DATA}/authelia" "${DATA}/seaweedfs" "${KET_XUAT_DIR}" "${PHONG_SO}"
   # CA riêng do lần cài lại vừa sinh phải nhường chỗ cho CA cũ (máy trạm đã tin CA cũ): xóa CA mới rồi khôi phục CA cũ từ bản sao lưu
   rm -rf "${CA_DIR}" "${HTTPS_DAU}" "${DATA}/caddy/data/caddy/certificates"   # chứng chỉ lá Caddy đã cấp bằng CA của bản cài lại cũng bỏ   # dấu HTTPS do bản cài lại ghi cũng nhường chỗ cho dấu trong bản sao lưu (nếu có)
-  restic restore latest --tag onebee-box,csdl --target / || die "Khôi phục dữ liệu Box lỗi — chưa chạy lại dịch vụ"
+  # Khóa SSH quản trị: khóa đang có trên Box cất sang bên (không xóa — có thể là khóa duy nhất máy trạm còn nhận). Để lẫn quan-tri.cu của hai
+  # thời điểm thì doi-khoa-quan-tri hiểu sai khóa nào là khóa cũ
+  local cat_khoa
+  cat_khoa="${SSH_DIR}/truoc-khoi-phuc-$(date +%Y%m%d-%H%M%S)"
+  (umask 077; mkdir -p "${cat_khoa}")
+  for f in "${SSH_DIR}"/quan-tri*; do [[ ! -f "${f}" ]] || mv "${f}" "${cat_khoa}/"; done
+  rm -rf "${SSH_DIR}/da-doi-khoa"
+  if ! restic restore latest --tag onebee-box,csdl --target /; then
+    # Chưa lấy lại được khóa thì trả khóa vừa cất về chỗ: thiếu quan-tri, bộ cài sẽ sinh khóa mới mà không máy trạm nào nhận
+    [[ -s "${SSH_DIR}/quan-tri" ]] || cp -p "${cat_khoa}"/quan-tri* "${SSH_DIR}/" 2>/dev/null || true
+    die "Khôi phục dữ liệu Box lỗi — chưa chạy lại dịch vụ"
+  fi
   restic restore latest --tag onebee-box,chung --target / || warn "Khôi phục thư mục chung lỗi — thử lại lệnh này"
   # Thư mục từng phòng có trong sổ vừa lấy lại (bản chụp riêng, thẻ phong-<mã>)
   local ma

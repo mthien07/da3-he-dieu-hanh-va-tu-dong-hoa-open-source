@@ -4,7 +4,7 @@
 # Kiểm tra xoay khóa (rà soát bảo mật Pha 4b) trên máy test, sau khi Box + máy trạm ketoan-01 chạy ở chế độ HTTP:
 # xoay khóa máy (mật khẩu kho HTTP cũ hết hiệu lực, khóa Trợ lý AI của máy cũ hết hiệu lực, máy nhận mật khẩu mới qua dong-bo-may,
 # sao lưu vẫn chạy) → xoay khóa Box (mật khẩu trình soạn luồng mới dùng được, cũ bị từ chối; khóa webhook của động cơ quy trình
-# đổi và khóa mới dùng được; dịch vụ chạy lại; email-thu vẫn gửi được).
+# đổi và khóa mới dùng được; dịch vụ chạy lại; email-thu vẫn gửi được) → đổi khóa SSH quản trị (máy trạm từ chối khóa cũ, nhận khóa mới).
 # Cách dùng: check-xoay-khoa.sh <container-Box> <container-máy-trạm>   (chưa chạy trên máy tác giả — cần Docker lồng)
 set -euo pipefail
 BOX="$1"; CLIENT="$2"
@@ -40,6 +40,35 @@ tram <<'EOF'
 onebee-sao-luu >/dev/null || { echo 'FAIL  Máy trạm không sao lưu được sau khi nhận mật khẩu mới'; exit 1; }
 grep -q '^HOI_API_KEY=obk-' /etc/onebee-hoi.conf || { echo 'FAIL  Máy trạm không nhận khóa Trợ lý AI mới'; exit 1; }
 echo 'PASS  Máy trạm nhận mật khẩu + khóa Trợ lý AI mới qua dong-bo-may: sao lưu vẫn chạy'
+EOF
+
+echo "===== ĐỔI KHÓA SSH QUẢN TRỊ ====="
+box <<'EOF'
+SSH=/etc/onebee-box/secrets/ssh
+cp -p ${SSH}/quan-tri /root/quan-tri-cu
+# Lệnh trả 1 khi còn máy khác chưa vào được (máy cấp thử, không có container): chỉ xét ketoan-01
+onebee-box doi-khoa-quan-tri --dong-y > /root/doi-khoa.log 2>&1 || true
+grep -q '^Đã đổi khóa: ketoan-01$' /root/doi-khoa.log || { tail -30 /root/doi-khoa.log; echo 'FAIL  Chưa đổi được khóa SSH quản trị của ketoan-01'; exit 1; }
+! cmp -s ${SSH}/quan-tri /root/quan-tri-cu || { echo 'FAIL  Khóa SSH quản trị trên Box không đổi'; exit 1; }
+if grep -q 'CHƯA đổi:' /root/doi-khoa.log; then
+  cmp -s ${SSH}/quan-tri.cu /root/quan-tri-cu || { echo 'FAIL  Còn máy chưa đổi mà Box đã bỏ khóa cũ'; exit 1; }
+else
+  [ ! -e ${SSH}/quan-tri.cu ] || { echo 'FAIL  Mọi máy đã đổi mà Box còn giữ khóa cũ'; exit 1; }
+fi
+IP="$(python3 -c 'import json; d = json.load(open("/srv/onebee/tinh-trang-may/ketoan-01.json")); print(json.loads(d["du_lieu"])["ip"])')"
+vao() { ssh -n -F /dev/null -i "$1" -o BatchMode=yes -o IdentitiesOnly=yes -o IdentityAgent=none -o ControlPath=none -o ConnectTimeout=10 \
+  -o UserKnownHostsFile=${SSH}/known_hosts -o HostKeyAlias=ketoan-01 "onebee-quantri@${IP}" sudo -n true; }
+vao ${SSH}/quan-tri || { echo 'FAIL  Khóa SSH mới không vào được máy trạm'; exit 1; }
+if vao /root/quan-tri-cu 2>/root/vao-cu.log; then echo 'FAIL  Khóa SSH cũ vẫn vào được máy trạm'; exit 1; fi
+grep -q 'Permission denied' /root/vao-cu.log || { cat /root/vao-cu.log; echo 'FAIL  Không rõ máy trạm có từ chối khóa cũ không'; exit 1; }
+onebee-box dong-bo-may ketoan-01 > /root/dong-bo-sau-doi.log 2>&1 || { tail -30 /root/dong-bo-sau-doi.log; echo 'FAIL  dong-bo-may không chạy được bằng khóa mới'; exit 1; }
+rm -f /root/quan-tri-cu
+echo 'PASS  doi-khoa-quan-tri: máy trạm nhận khóa mới, từ chối khóa cũ; dong-bo-may chạy bằng khóa mới'
+EOF
+tram <<'EOF'
+[ "$(grep -c ssh-ed25519 /var/lib/onebee-quantri/.ssh/authorized_keys)" = 1 ] || { echo 'FAIL  Máy trạm còn nhiều hơn một khóa quản trị'; exit 1; }
+grep -q '^from="' /var/lib/onebee-quantri/.ssh/authorized_keys || { echo 'FAIL  Khóa mới mất giới hạn địa chỉ Box (from=)'; exit 1; }
+echo 'PASS  Máy trạm chỉ còn một khóa quản trị, vẫn giới hạn địa chỉ Box'
 EOF
 
 echo "===== XOAY KHÓA: BOX ====="

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Thêm
+- `sudo onebee-box doi-khoa-quan-tri`: đổi khóa SSH mà Box dùng để vào máy trạm. Máy đang tắt giữ khóa cũ, chạy lại lệnh để làm tiếp; khóa cũ
+  chỉ bị bỏ khi mọi máy đã nhận khóa mới. Xem [kỹ thuật máy trạm](docs/huong-dan/ky-thuat-may-tram.md).
+
+### Sửa
+- Lịch sao lưu 23:00 chờ lệnh đang giữ khóa (xoay khóa, cấp máy…) xong rồi chạy, không còn bỏ lượt đêm đó.
+- `khoi-phuc-toan-bo` bị lỗi giữa chừng không làm Box mất khóa SSH vào máy trạm.
+
 ## [2.3.4] — 05/12/2026 — Tài liệu khớp mã, việc còn mở trên Issues
 
 Chỉ đổi tài liệu, kiểm thử và CI; không đổi bộ cài, không cần nâng cấp.

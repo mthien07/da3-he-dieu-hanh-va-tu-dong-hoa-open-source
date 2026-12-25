@@ -1,0 +1,191 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
+# shellcheck shell=bash
+# shellcheck disable=SC2154  # biến đặt ở common.sh / onebee-box
+# Đổi khóa SSH quản trị máy trạm: sudo onebee-box doi-khoa-quan-tri (quản lý bởi OneBee OS, không sửa tay)
+#
+# Khóa này là đường DUY NHẤT để Box vào máy trạm, nên lúc nào mỗi máy cũng phải nhận ít nhất một khóa mà Box còn giữ:
+#  - trên Box: quan-tri = khóa mới, quan-tri.cu = khóa cũ. Còn quan-tri.cu nghĩa là đang chuyển tiếp: mọi lệnh vào máy trạm thử cả hai khóa;
+#  - bản sao lưu Box phải có cả hai khóa TRƯỚC khi đụng máy đầu tiên (hỏng ổ giữa chừng vẫn khôi phục được đường vào);
+#  - trên từng máy: thêm khóa mới → vào thử bằng đúng khóa mới → sửa may-tram.env (bộ cài máy trạm dựng authorized_keys từ tệp này)
+#    → gỡ khóa cũ → khóa cũ phải bị từ chối. Dừng ở bước nào cũng chạy lại được;
+#  - chỉ xóa quan-tri.cu khi MỌI máy đã cấp đều xong.
+KHOA_QT="${SSH_DIR}/quan-tri"
+KHOA_QT_CU="${SSH_DIR}/quan-tri.cu"
+DA_DOI_KHOA="${SSH_DIR}/da-doi-khoa"   # <tên-máy>: phần base64 của khóa mới mà máy đã nhận xong
+KHOA_SSH_CHAY=/run/onebee-box-ssh.lock   # giữ bằng số 7: 9 là khóa sao lưu, 8 là khóa làm việc từ xa (tu-xa.sh)
+
+# Đẩy cấu hình (chia sẻ) và đổi khóa (độc quyền) không chạy chồng nhau: cấu hình dựng trước lúc đổi khóa mang khóa cũ,
+# đẩy xuống sau khi máy đã đổi thì lần chạy bộ cài sau máy chỉ còn nhận khóa đã bỏ.
+giu_khoa_ssh_chung() { exec 7>"${KHOA_SSH_CHAY}"; flock -s -w 1800 7 || { exec 7>&-; return 1; }; }
+tha_khoa_ssh() { exec 7>&-; }
+
+dang_doi_khoa() { [[ -e "${KHOA_QT_CU}" ]]; }
+khoa_b64() { ssh-keygen -y -P '' -f "$1" </dev/null | awk 'NR == 1 {print $2}'; }
+quen_da_doi_khoa() { rm -f "${DA_DOI_KHOA}/$1"; }
+
+# Bước trên Box. Không lúc nào thiếu tệp quan-tri: thiếu thì bộ cài sẽ sinh thêm một khóa mà không máy nào nhận.
+doi_khoa_tren_box() {
+  local moi="${KHOA_QT}.moi"
+  if ! dang_doi_khoa; then
+    rm -f "${moi}" "${moi}.pub"   # lần trước dừng trước khi chuyển tiếp: khóa đó chưa máy nào nhận
+    ssh-keygen -q -t ed25519 -N '' -C "onebee-box-$(hostname)-$(date +%Y%m%d)" -f "${moi}" || die "Không sinh được khóa SSH mới"
+    [[ "$(khoa_b64 "${moi}")" =~ ^[A-Za-z0-9+/=]{60,80}$ && "$(khoa_b64 "${moi}")" != "$(khoa_b64 "${KHOA_QT}")" ]] \
+      || die "Khóa SSH mới không hợp lệ — chưa đổi gì"
+    rm -rf "${DA_DOI_KHOA}"
+    sync
+    cp -p "${KHOA_QT}" "${KHOA_QT_CU}.tam"
+    sync
+    mv -f "${KHOA_QT_CU}.tam" "${KHOA_QT_CU}"
+  fi
+  [[ ! -s "${moi}" ]] || mv -f "${moi}" "${KHOA_QT}"
+  rm -f "${moi}.pub"
+  # Khóa công khai luôn tính lại từ khóa riêng: tệp .pub lệch thì máy cấp mới nhận nhầm khóa
+  ssh-keygen -y -P '' -f "${KHOA_QT}" </dev/null >"${KHOA_QT}.pub.tam"
+  chmod 0644 "${KHOA_QT}.pub.tam"
+  mv -f "${KHOA_QT}.pub.tam" "${KHOA_QT}.pub"
+  sync
+  [[ "$(khoa_b64 "${KHOA_QT}")" != "$(khoa_b64 "${KHOA_QT_CU}")" ]] \
+    || die "Khóa mới trùng khóa cũ (${KHOA_QT_CU}) — dừng, không gỡ khóa nào trên máy trạm"
+}
+
+# Bản sao lưu Box mới nhất đã có đúng cả hai khóa chưa
+sao_luu_co_hai_khoa() {
+  local f
+  for f in "${KHOA_QT}" "${KHOA_QT_CU}"; do
+    restic dump latest --tag onebee-box,csdl "${f}" 2>/dev/null | cmp -s - "${f}" || return 1
+  done
+}
+
+# Vào máy trạm bằng ĐÚNG MỘT khóa. Không qua ansible: kết nối dùng chung (ControlMaster) của nó vẫn cho qua khi khóa đưa vào đã sai.
+# $1=khóa riêng $2=tên $3=IP, còn lại = lệnh; stdin chuyển sang máy trạm
+vao_bang_khoa() {
+  local khoa="$1" ten="$2" ip="$3"; shift 3
+  ssh -F /dev/null -i "${khoa}" -o BatchMode=yes -o IdentitiesOnly=yes -o IdentityAgent=none -o ControlMaster=no -o ControlPath=none \
+    -o PreferredAuthentications=publickey -o UserKnownHostsFile="${SSH_DIR}/known_hosts" -o StrictHostKeyChecking=yes -o HostKeyAlias="${ten}" \
+    -o UpdateHostKeys=no -o ConnectTimeout=10 -o ServerAliveInterval=10 -o ServerAliveCountMax=3 "onebee-quantri@${ip}" "$@" 7>&- 9>&-
+}
+
+# Chạy bằng sudo trên máy trạm. $1 = việc, $2 = khóa mới (base64), $3 = khóa cũ (base64), $4 = ghi chú khóa mới.
+# Khóa cũ gỡ theo đúng chuỗi base64: ghi chú và from= của hai dòng giống nhau. Mọi tệp ghi bản tạm rồi đổi tên.
+MA_TREN_MAY="$(cat <<'SH'
+set -eu
+umask 077
+viec="$1" moi="$2" cu="$3" chu="$4"
+ak=/var/lib/onebee-quantri/.ssh/authorized_keys
+cau_hinh=/etc/onebee/may-tram.env
+dong_env="QUAN_TRI_SSH_KEY=\"ssh-ed25519 ${moi} ${chu}\""
+thay_ak() {
+  grep -qF -- "ssh-ed25519 ${moi}" "${ak}.moi" || { rm -f "${ak}.moi"; echo "bản mới của authorized_keys thiếu khóa mới" >&2; exit 5; }
+  chown onebee-quantri:onebee-quantri "${ak}.moi"
+  chmod 0600 "${ak}.moi"
+  mv -f "${ak}.moi" "${ak}"
+}
+case "${viec}" in
+  them)
+    if ! grep -qF -- "ssh-ed25519 ${moi}" "${ak}"; then
+      # Dòng mới = dòng khóa cũ, chỉ thay khóa: giữ nguyên from="<IP Box>" và các cờ cấm chuyển tiếp
+      awk -v cu="ssh-ed25519 ${cu}" -v moi="ssh-ed25519 ${moi} ${chu}" \
+        '{print} !xong && (i = index($0, cu)) {them = substr($0, 1, i - 1) moi; xong = 1} END {if (xong) print them}' "${ak}" >"${ak}.moi"
+      thay_ak
+    fi ;;
+  cau-hinh)
+    [ "$(grep -c '^QUAN_TRI_SSH_KEY=' "${cau_hinh}")" = 1 ] || { echo "may-tram.env không có đúng một dòng QUAN_TRI_SSH_KEY" >&2; exit 4; }
+    if ! grep -qxF -- "${dong_env}" "${cau_hinh}"; then
+      awk -v dong="${dong_env}" '/^QUAN_TRI_SSH_KEY=/ {print dong; next} {print}' "${cau_hinh}" >"${cau_hinh}.doi-khoa"
+      chown root:root "${cau_hinh}.doi-khoa"
+      chmod 0600 "${cau_hinh}.doi-khoa"
+      mv -f "${cau_hinh}.doi-khoa" "${cau_hinh}"
+      sync
+    fi ;;
+  go)
+    grep -qxF -- "${dong_env}" "${cau_hinh}" || { echo "may-tram.env chưa có khóa mới" >&2; exit 4; }
+    if grep -qF -- "ssh-ed25519 ${cu}" "${ak}"; then
+      grep -vF -- "ssh-ed25519 ${cu}" "${ak}" >"${ak}.moi" || true
+      thay_ak
+      sync
+    fi ;;
+  kiem)
+    grep -qxF -- "${dong_env}" "${cau_hinh}" && grep -qF -- "ssh-ed25519 ${moi}" "${ak}" && ! grep -qF -- "ssh-ed25519 ${cu}" "${ak}" ;;
+esac
+SH
+)"
+
+# Đổi khóa trên một máy đã vào được. In lý do khi chưa xong; dừng ở bước nào máy cũng còn nhận khóa mới hoặc khóa cũ
+doi_khoa_mot_may() {
+  local ten="$1" ip="$2" moi="$3" cu="$4" chu="$5" loi viec
+  loi="$(mktemp)"; TAM_DON+=("${loi}")
+  tren_may() { vao_bang_khoa "$1" "${ten}" "${ip}" "sudo -n sh -s -- $2 ${moi} ${cu} ${chu}" <<<"${MA_TREN_MAY}" 2>"${loi}"; }
+  if ! vao_bang_khoa "${KHOA_QT}" "${ten}" "${ip}" 'sudo -n true' </dev/null 2>"${loi}"; then
+    tren_may "${KHOA_QT_CU}" them || { warn "${ten}: chưa thêm được khóa mới, máy giữ khóa cũ — $(tail -n 1 "${loi}")"; return 1; }
+    vao_bang_khoa "${KHOA_QT}" "${ten}" "${ip}" 'sudo -n true' </dev/null 2>"${loi}" \
+      || { warn "${ten}: đã thêm khóa mới nhưng vào thử bằng khóa mới KHÔNG được, máy giữ cả khóa cũ — $(tail -n 1 "${loi}")"; return 1; }
+  fi
+  for viec in cau-hinh go kiem; do
+    tren_may "${KHOA_QT}" "${viec}" || { warn "${ten}: dừng ở bước '${viec}' — $(tail -n 1 "${loi}")"; return 1; }
+  done
+  # Chỉ câu "Permission denied" mới là khóa cũ bị từ chối; hết giờ hay rớt mạng thì chưa biết
+  if vao_bang_khoa "${KHOA_QT_CU}" "${ten}" "${ip}" true </dev/null 2>"${loi}"; then
+    warn "${ten}: khóa cũ VẪN vào được — xem /var/lib/onebee-quantri/.ssh trên máy đó"; return 1
+  fi
+  grep -q 'Permission denied (.*publickey' "${loi}" || { warn "${ten}: chưa rõ khóa cũ đã bị từ chối chưa — $(tail -n 1 "${loi}")"; return 1; }
+  vao_bang_khoa "${KHOA_QT}" "${ten}" "${ip}" 'sudo -n true' </dev/null 2>"${loi}" \
+    || { warn "${ten}: kiểm lại bằng khóa mới không được — $(tail -n 1 "${loi}")"; return 1; }
+  (umask 077; mkdir -p "${DA_DOI_KHOA}"; printf '%s\n' "${moi}" >"${DA_DOI_KHOA}/${ten}")
+}
+
+cmd_doi_khoa_quan_tri() {
+  local tra_loi="${1:-}" moi cu chu inv t ip
+  local -a con=()
+  [[ $# -le 1 && ( -z "${tra_loi}" || "${tra_loi}" == --dong-y ) ]] || die "Cách dùng: sudo onebee-box doi-khoa-quan-tri [--dong-y]"
+  [[ -s "${KHOA_QT}" ]] || die "Chưa có khóa SSH quản trị (${KHOA_QT}) — chạy bộ cài OneBee Box"
+  if [[ -z "${tra_loi}" ]]; then
+    read -rp "$(dang_doi_khoa && echo 'Làm tiếp việc đổi' || echo 'Đổi') khóa SSH quản trị trên mọi máy trạm. Box sao lưu trước, máy đang tắt giữ khóa cũ tới lần chạy sau. Gõ 'doi khoa' để xác nhận: " tra_loi \
+      || die "Cần xác nhận: chạy trong cửa sổ dòng lệnh, hoặc thêm --dong-y"
+    [[ "${tra_loi}" == "doi khoa" ]] || die "Đã hủy"
+  fi
+  exec 7>"${KHOA_SSH_CHAY}"
+  flock -n 7 || die "Đang có lệnh đẩy cấu hình / đổi khóa khác chạy — thử lại sau"
+  lay_khoa
+  require_backup_disk
+  box_repo_env
+  restic cat config >/dev/null 2>&1 || die "Chưa có kho sao lưu Box — chạy: sudo onebee-box khoi-tao. Chưa đổi gì"
+  doi_khoa_tren_box
+  if ! sao_luu_co_hai_khoa; then
+    echo "Sao lưu Box để giữ cả khóa mới lẫn khóa cũ..."
+    ( cmd_sao_luu ) 7>&-   # tiến trình con: cmd_sao_luu đổi trap EXIT, chạy thẳng thì tệp tạm của lệnh này không được dọn
+    box_repo_env
+    sao_luu_co_hai_khoa || die "Bản sao lưu Box mới nhất KHÔNG có đủ hai khóa — chưa đụng máy trạm nào. Sửa sao lưu rồi chạy lại lệnh này"
+  fi
+  exec 9>&-   # phần còn lại có thể lâu: không chặn sao lưu đêm
+
+  moi="$(khoa_b64 "${KHOA_QT}")"; cu="$(khoa_b64 "${KHOA_QT_CU}")"
+  chu="$(awk 'NR == 1 {print $3}' "${KHOA_QT}.pub")"
+  [[ "${chu}" =~ ^[A-Za-z0-9._-]+$ ]] || chu="onebee-box"
+  if chon_may --tat-ca; then
+    inv="$(mktemp)"; TEN_BO_QUA="$(mktemp)"; TAM_DON+=("${inv}" "${TEN_BO_QUA}")
+    chuan_bi_may "${inv}" "${CHON_MAY[@]}"   # chỉ máy đã ghim khóa SSH và chứng minh được là máy đã cấp
+    for t in "${VAO_DUOC[@]}"; do
+      ip="$(awk -v t="${t}" '$1 == t {sub("ansible_host=", "", $2); print $2}' "${inv}")"
+      if doi_khoa_mot_may "${t}" "${ip}" "${moi}" "${cu}" "${chu}"; then echo "Đã đổi khóa: ${t}"; else quen_da_doi_khoa "${t}"; fi
+    done
+  fi
+  # Đọc lại danh sách ngay trước khi bỏ khóa cũ: có thể có máy vừa được cấp trong lúc chạy
+  while read -r t; do
+    [[ "$(cat "${DA_DOI_KHOA}/${t}" 2>/dev/null)" == "${moi}" ]] || con+=("${t}")
+  done < <(may_da_cap)
+  if [[ -n "${con[*]:-}" ]]; then
+    for t in "${con[@]}"; do
+      if declare -F co_luot_tu_xa >/dev/null && co_luot_tu_xa "${t}"; then
+        warn "CHƯA đổi: ${t} — máy đang đi công tác (máy trạm chỉ nhận Box từ mạng nội bộ); chạy lại khi máy về văn phòng"
+      else
+        warn "CHƯA đổi: ${t} — máy tắt, chưa vào được hoặc lỗi ở trên"
+      fi
+    done
+    echo "Khóa cũ vẫn được giữ. Bật các máy trên rồi chạy lại: sudo onebee-box doi-khoa-quan-tri. Máy đã mất: sudo onebee-box thu-hoi-may <tên>."
+    return 1
+  fi
+  rm -f "${KHOA_QT_CU}"
+  rm -rf "${DA_DOI_KHOA}"
+  echo "Xong: mọi máy trạm đã nhận khóa mới, khóa cũ đã bỏ. Tệp may-tram.env cất trước hôm nay không dùng lại được (in mới: them-may)."
+}

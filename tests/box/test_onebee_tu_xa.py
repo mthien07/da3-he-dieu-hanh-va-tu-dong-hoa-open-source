@@ -123,7 +123,7 @@ class TuXa(unittest.TestCase):
                      .replace("/var/log/onebee-box", f"{t}/log")
                      .replace("/run/onebee-box-tu-xa-xu-ly.lock", f"{t}/lock-tu-xa-xu-ly")
                      .replace("/run/onebee-box-tu-xa.lock", f"{t}/lock-tu-xa")
-                     .replace("/run/onebee-box.lock", f"{t}/lock")
+                     .replace("/run/onebee-box.lock", f"{t}/lock").replace("/run/onebee-box-ssh.lock", f"{t}/ssh-lock")
                      .replace("/etc/onebee-box/tu-xa", f"{t}/tu-xa")
                      .replace("/etc/onebee-box/tuong-lua-tu-xa.conf", f"{t}/tuong-lua-tu-xa.conf")
                      .replace("/etc/onebee-box/samba-tu-xa.conf", f"{t}/samba-tu-xa.conf")
@@ -133,7 +133,7 @@ class TuXa(unittest.TestCase):
                      .replace("[[ ${EUID} -eq 0 ]] ||", "[[ 1 -eq 1 ]] ||"))
 
         for src, dst in (("onebee-box-common.sh.j2", "lib/common.sh"), ("onebee-box-sao-luu.sh.j2", "lib/sao-luu.sh"),
-                         ("onebee-box-tu-xa.sh.j2", "lib/tu-xa.sh"), ("onebee-box-chan-doan.sh.j2", "lib/chan-doan.sh"),
+                         ("onebee-box-tu-xa.sh.j2", "lib/tu-xa.sh"), ("onebee-box-chan-doan.sh.j2", "lib/chan-doan.sh"), ("onebee-box-doi-khoa.sh.j2", "lib/doi-khoa.sh"),
                          ("onebee-box.sh.j2", "bin/onebee-box")):
             duong = f"{tpl}/{src}"
             if not os.path.exists(duong):

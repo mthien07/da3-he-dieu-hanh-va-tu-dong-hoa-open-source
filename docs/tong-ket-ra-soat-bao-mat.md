@@ -28,10 +28,11 @@ Chi tiết quan trọng:
   - N4: gia hạn CA chạy trước mọi kiểm tra ổ sao lưu, Box chưa gắn ổ vẫn gia hạn mỗi đêm; từ 2.1.0 Box sao lưu mặc định vào ổ của Box (`onebee-box-sao-luu`).
   - N6: không còn áp dụng — kỹ thuật vào Box qua NetBird (`wt0`, biến `onebee_box_vpn_ky_thuat`), bộ lọc `wt0` nằm ở bảng `mangle` nên vẫn đúng khi NetBird khởi động lại.
 - F9 (tài khoản biểu mẫu theo phòng hoặc người): biểu mẫu nay nằm trong ứng dụng Sổ điều hành, mỗi người đăng nhập tài khoản riêng (Authelia), quyền tới từng dòng dữ liệu (RLS của PostgreSQL).
+- Đổi khóa SSH quản trị máy trạm (`onebee-box doi-khoa-quan-tri`): hai khóa chạy song song tới khi mọi máy đã đổi, khóa cũ phải bị từ chối mới tính là xong.
+  Đã kiểm bằng lệnh giả và sshd trong container, [Unverified] trên máy trạm thật. ([#76](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/76))
 
 ## 2. Chưa làm
 
-- `doi-khoa-quan-tri` (xoay khóa SSH quản trị). Cần giai đoạn chạy song song hai khóa trên mọi máy. ([#76](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/76))
 - Ký bản phát hành (hiện chỉ có `SHA256SUMS`), cờ phiên bản desktop tối thiểu, thẻ restic `truoc-nang-cap`, nâng Ollama 0.40 (đang ghim 0.34.4), quét image rest-server. ([#74](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/74), [#79](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/79), [#78](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/78), [#75](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/75), [#77](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/77))
 - N5, N7, N8, N9: lỗi mức thấp còn mở, mô tả trong phiếu kiểm nội bộ.
 
