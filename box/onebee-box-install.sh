@@ -46,7 +46,8 @@ status=${PIPESTATUS[0]}
 set -e
 
 if [[ ${status} -eq 0 ]]; then
-  rm -f /var/lib/onebee-box/ap-dung-do-dang   # cài xong: lần chạy sau lại sao lưu trước khi nâng cấp
+  # Ghi nhận bản đã cài xong: chạy lại đúng bản này thì không sao lưu nữa, đổi bản thì sao lưu
+  bash "${SCRIPT_DIR}/onebee-sao-luu-truoc-nang-cap.sh" cai-xong || log "CẢNH BÁO: chưa ghi nhận được bản đã cài — lần chạy sau sẽ sao lưu lại"
   log "Hoàn tất. Mở trình duyệt vào http://$(hostname -I | awk '{print $1}')/ để xem các dịch vụ."
   log "Việc tiếp theo: in khóa sao lưu ra giấy 'sudo onebee-box in-khoa', thử khôi phục 'sudo onebee-box khoi-phuc-thu'; cấp sao lưu cho máy trạm: 'sudo onebee-box them-may <tên>'."
 else

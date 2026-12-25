@@ -140,6 +140,8 @@ def tao_lenh_docker(image: str, ten: str) -> list[str]:
         "HIGH,CRITICAL",
         "--format",
         "json",
+        "--timeout",
+        f"{TIMEOUT_GIAY - 60}s",   # mặc định của Trivy là 5 phút, gồm cả lúc tải dữ liệu lỗ hổng
         "--platform",
         "linux/amd64",
         image,

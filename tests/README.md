@@ -25,7 +25,7 @@ Các bài unit mới: `test_onebee_ca.py` (CA, ràng buộc tên bằng openssl/
 (`kiem-bat-bien.sh`), máy trạm qua HTTPS (sao lưu + `hoi`).
 `tests/box/check-quy-trinh-inside.sh` (chạy trên Box): động cơ quy trình Node-RED gửi thư báo cáo sao lưu/nhắc hạn qua Mailpit, máy trạm chưa cấp bị từ chối, báo cáo sai chữ ký bị gắn nhãn; chế độ `phe-duyet` kiểm quản lý duyệt đơn người khác, tự duyệt bị chặn, từ chối thiếu lý do, không phiên.
 `tests/box/kiem-bat-bien.sh` (chạy trên Box, cả HTTP lẫn HTTPS): chỉ Caddy công bố cổng, tuyến lõi trả 401 khi không phiên dù tự gửi `Remote-User`, trình soạn luồng không vào được khi chưa phiên, webhook tự kiểm khóa, cổng 5678 không còn mở.
-Nâng cấp Box: `test_onebee_sao_luu_truoc_nang_cap.py` (restic **thật**, lệnh `onebee-box` giả: gắn thẻ, qua lần dọn, giữ 3 lần, lỗi thì dừng; máy
+Nâng cấp Box: `test_onebee_sao_luu_truoc_nang_cap.py` (restic **thật**, lệnh `onebee-box` giả: gắn thẻ, qua lần dọn, gỡ thẻ theo tuổi, cài hỏng rồi chạy lại, lỗi thì dừng; máy
 không có restic thì bỏ qua); đoạn "NÂNG CẤP" trong `run-box-test-in-systemd-container.sh` kiểm bằng bộ cài thật. `test_onebee_quet_image.py` kiểm
 `scripts/quet-image.py` bằng docker giả; quét thật: `python3 scripts/quet-image.py` (cần Docker và Internet).
 Đăng nhập một lần + cổng API: `test_onebee_dinh_danh.py` (cấu hình Authelia, luật nhóm, lệnh them-nguoi/xoa-nguoi/ma-xac-nhan với docker giả),

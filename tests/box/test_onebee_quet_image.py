@@ -374,6 +374,11 @@ class QuetImageTest(unittest.TestCase):
         self.assertIn("--scanners", tham_so)
         self.assertEqual(tham_so[tham_so.index("--scanners") + 1], "vuln")
 
+        # Quét đúng kiến trúc của Box, kể cả khi chạy trên máy ARM: cờ cho container Trivy và cờ cho image được quét
+        self.assertEqual([tham_so[i + 1] for i, x in enumerate(tham_so) if x == "--platform"], ["linux/amd64"] * 2)
+        self.assertLess(300, int(tham_so[tham_so.index("--timeout") + 1].rstrip("s")))
+        self.assertLess(int(tham_so[tham_so.index("--timeout") + 1].rstrip("s")), qi.TIMEOUT_GIAY)
+
         toan_bo = " ".join(tham_so)
         self.assertNotIn("docker.sock", toan_bo)
         for co_cam in ("-v", "--volume", "--privileged"):

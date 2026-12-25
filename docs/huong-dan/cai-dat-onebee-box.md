@@ -240,11 +240,15 @@ ghim lại image cũ rồi chạy lại bộ cài.
 hoặc không quét được, bảng chi tiết ở trang lượt chạy. Kiểm bản mới: sửa tag và digest trên một nhánh, rồi chạy
 `python3 scripts/quet-image.py rest_server` trên máy có Docker, hoặc chạy tay workflow trên nhánh đó. Thử trên Box thử trước khi đưa vào `main`.
 
-**Bản sao lưu trước nâng cấp.** Khi bộ cài khác lần chạy trước (bản mới, hoặc đã sửa cấu hình), nó sao lưu Box trước rồi gắn thẻ
+**Bản sao lưu trước nâng cấp.** Khi bộ cài khác lần cài xong gần nhất (bản mới, hoặc đã sửa cấu hình), nó sao lưu Box trước rồi gắn thẻ
 `truoc-nang-cap` cho các bản vừa chụp: dữ liệu kèm khóa bí mật, thư mục chung, từng phòng ban. Trong lúc đó vài dịch vụ tạm dừng ít phút và
-quản trị nhận một email báo cáo sao lưu như mọi đêm. Lịch dọn không xóa các bản có thẻ; bộ cài giữ thẻ của 3 lần nâng cấp gần nhất.
+quản trị nhận một email báo cáo sao lưu như mọi đêm. Lịch dọn không xóa các bản có thẻ; bộ cài giữ thẻ của mọi lần trong 30 ngày
+và luôn giữ 3 lần gần nhất.
 - Không sao lưu được (ổ dùng trên 90%, ổ ngoài chưa gắn, dịch vụ hỏng…): bộ cài **dừng, chưa đổi gì** và nêu lý do. Sửa xong chạy lại.
-- Bộ cài hỏng giữa chừng, sửa rồi chạy lại trong vòng một ngày: không chụp thêm trạng thái đang dở, bản chụp trước nâng cấp vẫn giữ nguyên.
+- Bộ cài hỏng giữa chừng, sửa rồi chạy lại trong vòng một ngày: không chụp trạng thái đang dở. Bộ cài kiểm bản chụp trước nâng cấp còn trong kho;
+  không còn thì gắn thẻ cho bản sao lưu đêm gần nhất trước lúc hỏng và in giờ chụp của bản đó. Để quá một ngày thì chụp lại.
+- Đổi bản bộ cài rồi chạy `xoay-khoa`, `tat-sso-tam` hoặc `bat-sso-lai` trước khi chạy bộ cài: các lệnh này không chụp mới được, chỉ gắn thẻ cho bản
+  sao lưu đêm gần nhất. Nên chạy bộ cài trước.
 - Chấp nhận nâng cấp không có bản sao lưu: `sudo ONEBEE_BO_QUA_SAO_LUU=1 ./box/onebee-box-install.sh` (có ghi vào nhật ký hệ thống).
 - Box chưa tạo kho sao lưu (chưa chạy `khoi-tao` với ổ ngoài): bộ cài chỉ cảnh báo rồi cài tiếp.
 - Xem các bản có thẻ (kho mặc định trong ổ Box; dùng ổ ngoài thì đổi đường dẫn kho):
