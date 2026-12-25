@@ -175,8 +175,6 @@ class OnebeeBoxShell(unittest.TestCase):
                     .replace("/run/onebee-box.lock", f"{t}/onebee-box.lock")
                     .replace("/etc/onebee-box/samba-phong-ban.conf", f"{t}/etc/samba-phong-ban.conf")
                     .replace("/var/lib/onebee-box/xin-vao-da-cap.log", f"{t}/out/xin-vao-da-cap.log")
-                    .replace("/var/lib/onebee-box/ap-dung-do-dang", f"{t}/varlib/ap-dung-do-dang")
-                    .replace("install -d -m 0755 /var/lib/onebee-box", f"install -d -m 0755 {t}/varlib")
                     .replace("/usr/local/bin/onebee-canh-bao", f"{t}/bin/onebee-canh-bao")
                     .replace("[[ ${EUID} -eq 0 ]] ||", "[[ 1 -eq 1 ]] ||"))
         files = {"common.sh": "onebee-box-common.sh.j2", "sao-luu.sh": "onebee-box-sao-luu.sh.j2", "chan-doan.sh": "onebee-box-chan-doan.sh.j2",
@@ -432,12 +430,10 @@ class OnebeeBoxShell(unittest.TestCase):
                       ("authelia-jwt-secret", "aj-cu")):
             open(f"{self.t}/secrets/{f}", "w").write(nd)
         bo_cai = f"{self.t}/bo-cai.sh"
-        open(bo_cai, "w").write(f"#!/bin/sh\ncp {self.t}/varlib/ap-dung-do-dang {self.t}/out/bo-cai.log\n")
+        open(bo_cai, "w").write(f"#!/bin/sh\necho chay > {self.t}/out/bo-cai.log\n")
         os.chmod(bo_cai, 0o755)
         open(f"{self.t}/lib/duong-dan-bo-cai", "w").write(bo_cai + "\n")
         self.chay("xoay-khoa", "--box", "--dong-y")
-        # Bộ cài được gọi khi lệnh này đang giữ khóa sao lưu: dấu báo cho nó đừng đòi sao lưu trước nâng cấp
-        self.assertEqual(open(f"{self.t}/out/bo-cai.log").read(), "xoay-khoa\n")
         soan = open(f"{self.t}/secrets/quy-trinh-soan-luong").read()
         self.assertNotEqual(soan, "soan-cu")
         self.assertTrue(open(f"{self.t}/secrets/quy-trinh-soan-hash").read().startswith("$2"))      # bcrypt
@@ -998,7 +994,6 @@ class OnebeeBoxShell(unittest.TestCase):
         r = self.chay("tat-sso-tam")
         dau = f"{self.t}/secrets/sso-tam-tat"
         self.assertTrue(os.path.exists(dau))
-        self.assertEqual(open(f"{self.t}/varlib/ap-dung-do-dang").read(), "tat-sso-tam\n")
         self.assertEqual(stat.S_IMODE(os.stat(dau).st_mode), 0o600)
         self.assertEqual(self.bo_cai_log(), ["tat"])            # dấu ghi TRƯỚC khi bộ cài dựng lại Caddyfile
         ra = r.stdout + r.stderr
@@ -1008,7 +1003,6 @@ class OnebeeBoxShell(unittest.TestCase):
         r = self.chay("bat-sso-lai")
         self.assertFalse(os.path.exists(dau))
         self.assertEqual(self.bo_cai_log(), ["tat", "bat"])
-        self.assertEqual(open(f"{self.t}/varlib/ap-dung-do-dang").read(), "bat-sso-lai\n")
         self.assertIn("Đã bật lại", r.stdout)
         r = self.chay("bat-sso-lai")                             # đang bật sẵn: không chạy bộ cài nữa
         self.assertEqual(self.bo_cai_log(), ["tat", "bat"])

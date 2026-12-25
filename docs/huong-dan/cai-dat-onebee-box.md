@@ -244,6 +244,7 @@ hoặc không quét được, bảng chi tiết ở trang lượt chạy. Kiểm
 `truoc-nang-cap` cho các bản vừa chụp: dữ liệu kèm khóa bí mật, thư mục chung, từng phòng ban. Trong lúc đó vài dịch vụ tạm dừng ít phút và
 quản trị nhận một email báo cáo sao lưu như mọi đêm. Lịch dọn không xóa các bản có thẻ; bộ cài giữ thẻ của 3 lần nâng cấp gần nhất.
 - Không sao lưu được (ổ dùng trên 90%, ổ ngoài chưa gắn, dịch vụ hỏng…): bộ cài **dừng, chưa đổi gì** và nêu lý do. Sửa xong chạy lại.
+- Bộ cài hỏng giữa chừng, sửa rồi chạy lại trong vòng một ngày: không chụp thêm trạng thái đang dở, bản chụp trước nâng cấp vẫn giữ nguyên.
 - Chấp nhận nâng cấp không có bản sao lưu: `sudo ONEBEE_BO_QUA_SAO_LUU=1 ./box/onebee-box-install.sh` (có ghi vào nhật ký hệ thống).
 - Box chưa tạo kho sao lưu (chưa chạy `khoi-tao` với ổ ngoài): bộ cài chỉ cảnh báo rồi cài tiếp.
 - Xem các bản có thẻ (kho mặc định trong ổ Box; dùng ổ ngoài thì đổi đường dẫn kho):

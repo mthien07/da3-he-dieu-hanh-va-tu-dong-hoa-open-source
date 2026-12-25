@@ -12,7 +12,7 @@ LIB=/usr/local/lib/onebee-box
 LENH=/usr/local/sbin/onebee-box
 TRANG_THAI=/var/lib/onebee-box
 DAU_VAN_TAY="${TRANG_THAI}/truoc-nang-cap"        # vân tay bộ cài đã sao lưu trước khi áp dụng (chạy lại cùng bản thì không sao lưu nữa)
-DAU_DO_DANG="${TRANG_THAI}/ap-dung-do-dang"       # onebee-box xoay-khoa/tat-sso-tam/bat-sso-lai ghi trước khi gọi bộ cài
+DAU_DO_DANG="${TRANG_THAI}/ap-dung-do-dang"       # việc đang áp dụng; onebee-box-install.sh xóa khi cài xong → còn dấu = lần trước hỏng giữa chừng
 THE='truoc-nang-cap'
 GIU_LAN=3                                         # số lần nâng cấp gần nhất còn giữ thẻ
 
@@ -20,7 +20,7 @@ log() { printf '[OneBee Box] %s\n' "$*"; }
 canh_bao() { printf '[OneBee Box] CẢNH BÁO: %s\n' "$*" >&2; }
 die() {
   printf '[OneBee Box] LỖI: %s\n' "$*" >&2
-  printf '[OneBee Box] Chưa đổi gì trên Box. Sửa lỗi rồi chạy lại bộ cài. Chấp nhận nâng cấp KHÔNG có bản sao lưu: sudo ONEBEE_BO_QUA_SAO_LUU=1 ./onebee-box-install.sh\n' >&2
+  printf '[OneBee Box] Lần chạy này chưa đổi gì trên Box. Sửa lỗi rồi chạy lại bộ cài. Chấp nhận nâng cấp KHÔNG có bản sao lưu: sudo ONEBEE_BO_QUA_SAO_LUU=1 ./onebee-box-install.sh\n' >&2
   exit 1
 }
 
@@ -37,6 +37,26 @@ ghi_van_tay() {
   install -d -m 0755 "${TRANG_THAI}"
   (umask 077; printf '%s\n' "${VAN_TAY}" >"${DAU_VAN_TAY}.moi")
   mv -f "${DAU_VAN_TAY}.moi" "${DAU_VAN_TAY}"
+}
+
+ghi_do_dang() {
+  install -d -m 0755 "${TRANG_THAI}"
+  printf '%s\n' "$1" >"${DAU_DO_DANG}"
+}
+
+# Tên lệnh onebee-box đang gọi bộ cài (dò các tiến trình cha), rỗng nếu người chạy tay. Dò tiến trình thay vì để lệnh đó báo:
+# lệnh đang cài trên Box có thể là bản cũ, chưa biết bước này
+lenh_box_dang_goi() {
+  local p="${PPID}" i
+  local -a ds
+  while [[ "${p}" =~ ^[0-9]+$ ]] && (( p > 1 )); do
+    ds=(); mapfile -d '' -t ds <"/proc/${p}/cmdline" || return 0
+    for (( i = 0; i + 1 < ${#ds[@]}; i++ )); do
+      [[ "${ds[i]}" == "${LENH}" ]] || continue
+      case "${ds[i + 1]}" in xoay-khoa | tat-sso-tam | bat-sso-lai) printf '%s' "${ds[i + 1]}"; return 0 ;; esac
+    done
+    p="$(awk '$1 == "PPid:" { print $2 }' "/proc/${p}/status")" || return 0
+  done
 }
 
 # In "<ID đủ 64 ký tự> <ID gốc trước khi gắn thẻ, hoặc -> <thẻ,thẻ…>" của mọi bản chụp có đủ các thẻ $1 (cách nhau bằng dấu phẩy)
@@ -65,16 +85,28 @@ if [[ -f "${DAU_VAN_TAY}" && "$(cat "${DAU_VAN_TAY}")" == "${VAN_TAY}" ]]; then
   exit 0
 fi
 
-# Đang áp dụng dở (xoay khóa, tắt/bật đăng nhập một lần): lệnh gọi đang giữ khóa sao lưu và dịch vụ có thể đang hỏng, bắt sao lưu
-# là chặn luôn đường sửa. Dấu cũ hơn một ngày thì không tin nữa. Không ghi vân tay: lần chạy sau vẫn sao lưu
-if [[ -n "$(find "${DAU_DO_DANG}" -maxdepth 0 -mmin -1440 2>/dev/null)" ]]; then
-  canh_bao "Box đang áp dụng dở lệnh $(head -c 40 "${DAU_DO_DANG}" | tr -cd 'a-z-') — bỏ qua sao lưu trước nâng cấp lần này"
+# Được xoay-khoa/tat-sso-tam/bat-sso-lai gọi: lệnh đó đang giữ khóa sao lưu, đã đổi bí mật và dịch vụ có thể đang hỏng; bắt sao lưu là
+# chặn luôn đường sửa. Không ghi vân tay: lần chạy sau vẫn sao lưu
+lenh_goi="$(lenh_box_dang_goi)"
+if [[ -n "${lenh_goi}" ]]; then
+  canh_bao "Đang áp dụng lệnh onebee-box ${lenh_goi} — bỏ qua sao lưu trước nâng cấp lần này"
+  ghi_do_dang "${lenh_goi}"
   exit 0
 fi
 
-# Chưa cài Box bao giờ (hoặc lần cài đầu chưa xong): chưa có gì để sao lưu
+# Lần cài trước hỏng giữa chừng trong vòng một ngày: đang sửa để cài cho xong. Bản trước nâng cấp đã chụp là bản tốt, trạng thái lúc này
+# thì dở → không chụp thêm (và không để dịch vụ hỏng chặn việc cài lại)
+if [[ -n "$(find "${DAU_DO_DANG}" -maxdepth 0 -mmin -1440 2>/dev/null)" ]]; then
+  viec="$(head -c 40 "${DAU_DO_DANG}" | tr -cd 'a-z-')"
+  canh_bao "Lần chạy bộ cài trước (${viec}) chưa xong — không sao lưu trạng thái đang dở; bản sao lưu đã có vẫn giữ nguyên"
+  case "${viec}" in nang-cap | cai-lan-dau) ghi_van_tay ;; esac
+  exit 0
+fi
+
+# Chưa cài Box bao giờ: chưa có gì để sao lưu
 if [[ ! -x "${LENH}" || ! -f "${LIB}/common.sh" || ! -f /etc/systemd/system/onebee-box-sao-luu.timer ]]; then
   ghi_van_tay
+  ghi_do_dang cai-lan-dau
   exit 0
 fi
 
@@ -92,7 +124,8 @@ fi
 
 log "Sao lưu Box trước khi nâng cấp (dịch vụ có dữ liệu tạm dừng ít phút)..."
 truoc="$(ban_chup onebee-box)" || die "Không đọc được kho sao lưu Box"
-"${LENH}" sao-luu || die "Sao lưu trước nâng cấp không thành công (xem lỗi ở trên)"
+# Không để hai biến kho lọt sang: restic ưu tiên RESTIC_PASSWORD_FILE hơn RESTIC_PASSWORD, kho của máy trạm sẽ bị mở bằng mật khẩu kho Box
+env -u RESTIC_REPOSITORY -u RESTIC_PASSWORD_FILE "${LENH}" sao-luu || die "Sao lưu trước nâng cấp không thành công (xem lỗi ở trên)"
 sau="$(ban_chup onebee-box)" || die "Không đọc được kho sao lưu Box sau khi sao lưu"
 
 # Bản mới = có sau mà không có trước. Bắt buộc có cả bản CSDL (kèm khóa bí mật) lẫn bản thư mục chung; phòng ban nào có thì gắn luôn
@@ -113,12 +146,15 @@ for id in "${moi[@]}"; do
   [[ "${da_gan}" == *" ${id} "* ]] || die "Bản sao lưu ${id:0:8} chưa mang thẻ ${THE}"
 done
 
-# Chỉ giữ thẻ cho vài lần nâng cấp gần nhất: gỡ thẻ khỏi lần cũ, lịch dọn thường lệ sẽ xóa dần. Lỗi ở đây không chặn nâng cấp
-co_the="$(ban_chup "onebee-box,${THE}")" || co_the=""
+# Chỉ giữ thẻ cho vài lần nâng cấp gần nhất: gỡ thẻ khỏi lần cũ, lịch dọn thường lệ sẽ xóa dần. Lỗi ở đây không chặn nâng cấp.
+# Lần cài trước hỏng mà để quá một ngày: chưa gỡ gì, vì bản tốt gần nhất có thể nằm trong các lần cũ
+co_the=""
+[[ -e "${DAU_DO_DANG}" ]] || co_the="$(ban_chup "onebee-box,${THE}")" || co_the=""
 while read -r cu; do
   [[ -n "${cu}" ]] || continue
   restic tag --retry-lock 5m --remove "${THE}" --tag "onebee-box,${THE},${cu}" >/dev/null || canh_bao "Chưa gỡ được thẻ ${THE} khỏi lần ${cu}"
 done < <(grep -oE 'nang-cap-[0-9]{8}-[0-9]{6}' <<<"${co_the}" | sort -ru | tail -n "+$((GIU_LAN + 1))" || true)
 
 ghi_van_tay
+ghi_do_dang nang-cap
 log "Đã sao lưu trước nâng cấp: ${#moi[@]} bản mang thẻ ${THE} (${the_lan}), được giữ qua ${GIU_LAN} lần nâng cấp gần nhất"

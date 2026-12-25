@@ -46,7 +46,7 @@ status=${PIPESTATUS[0]}
 set -e
 
 if [[ ${status} -eq 0 ]]; then
-  rm -f /var/lib/onebee-box/ap-dung-do-dang   # việc áp dụng dở của onebee-box (xoay khóa, tắt/bật đăng nhập một lần) đã xong
+  rm -f /var/lib/onebee-box/ap-dung-do-dang   # cài xong: lần chạy sau lại sao lưu trước khi nâng cấp
   log "Hoàn tất. Mở trình duyệt vào http://$(hostname -I | awk '{print $1}')/ để xem các dịch vụ."
   log "Việc tiếp theo: in khóa sao lưu ra giấy 'sudo onebee-box in-khoa', thử khôi phục 'sudo onebee-box khoi-phuc-thu'; cấp sao lưu cho máy trạm: 'sudo onebee-box them-may <tên>'."
 else

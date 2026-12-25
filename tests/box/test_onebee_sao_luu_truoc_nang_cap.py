@@ -15,6 +15,8 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../..")
 LENH_GIA = """#!/bin/bash
 set -e
 echo "$*" >> {t}/lenh.log
+echo "${{RESTIC_PASSWORD_FILE-}}${{RESTIC_REPOSITORY-}}" >> {t}/bien-lot.log
+export RESTIC_REPOSITORY={t}/sao-luu/restic-box RESTIC_PASSWORD=mk-kho
 [[ ! -e {t}/loi ]] || {{ echo "LỖI: Ổ dữ liệu Box đã dùng 95%" >&2; exit 1; }}
 [[ ! -e {t}/khong-chup ]] || exit 0
 date +%s%N > {t}/du-lieu/csdl/tep; date +%s%N > {t}/du-lieu/chung/tep
@@ -64,6 +66,10 @@ class SaoLuuTruocNangCap(unittest.TestCase):
         self.env.pop("ONEBEE_BO_QUA_SAO_LUU", None)
         self.restic("init")
 
+    def cai_xong(self):
+        """onebee-box-install.sh làm việc này khi Ansible chạy xong."""
+        os.remove(f"{self.t}/varlib/ap-dung-do-dang")
+
     def phien_ban(self, v):
         ghi(f"{self.t}/kho/box/ansible/group_vars/all.yml", f'onebee_box_version: "{v}"\n')
 
@@ -95,11 +101,14 @@ class SaoLuuTruocNangCap(unittest.TestCase):
         self.assertEqual(len(ban), 3)
         self.assertFalse([b for b in ban if b["time"].startswith("2020")])
         self.assertEqual(os.stat(f"{self.t}/varlib/truoc-nang-cap").st_mode & 0o777, 0o600)
+        # Biến kho của Box lọt sang thì kho từng máy trạm bị mở bằng sai mật khẩu → báo nhầm máy bị giả mạo
+        self.assertEqual(doc(f"{self.t}/bien-lot.log"), "\n")
 
     def test_chay_lai_cung_ban_khong_sao_luu_nua_doi_tep_thi_sao_luu(self):
         self.chay()
         self.assertIn("không đổi", self.chay())
         self.assertEqual(self.lan_sao_luu(), 1)
+        self.cai_xong()
         ghi(f"{self.t}/kho/desktop/ansible/roles/a.yml", "a: 2\n")                   # bộ cài Box dùng cả vai trò của desktop
         self.chay()
         self.assertEqual(self.lan_sao_luu(), 2)
@@ -118,6 +127,7 @@ class SaoLuuTruocNangCap(unittest.TestCase):
         for i in range(4):
             self.phien_ban(f"3.0.{i}")
             self.chay()
+            self.cai_xong()
             time.sleep(1.1)                                                           # thẻ của mỗi lần tính theo giây
         lan = {x for b in self.co_the() for x in b["tags"] if x.startswith("nang-cap-")}
         self.assertEqual(len(lan), 3)
@@ -159,15 +169,44 @@ class SaoLuuTruocNangCap(unittest.TestCase):
                 self.assertIn("Chưa gắn ổ", self.chay(1))
                 self.assertEqual(self.lan_sao_luu(), 0)
 
-    def test_dang_ap_dung_do_thi_bo_qua_nhung_dau_qua_mot_ngay_thi_khong(self):
-        dau = f"{self.t}/varlib/ap-dung-do-dang"
-        ghi(dau, "xoay-khoa\n")
-        self.assertIn("xoay-khoa", self.chay())
-        self.assertEqual(self.lan_sao_luu(), 0)
-        self.assertFalse(self.da_ghi_van_tay())
-        os.utime(dau, (time.time() - 90000,) * 2)
+    def test_cai_hong_roi_sua_va_chay_lai_thi_giu_nguyen_ban_tot(self):
         self.chay()
+        tot = {b["id"] for b in self.co_the()}
+        for i in range(4):                                                             # Ansible hỏng, kỹ thuật sửa cấu hình rồi chạy lại
+            self.phien_ban(f"2.4.{i}")
+            self.assertIn("chưa xong", self.chay())
         self.assertEqual(self.lan_sao_luu(), 1)
+        self.assertEqual({b["id"] for b in self.co_the()}, tot)
+        # Để quá một ngày mới cài lại: chụp thêm nhưng chưa gỡ thẻ của lần nào
+        for i in range(4):
+            os.utime(f"{self.t}/varlib/ap-dung-do-dang", (time.time() - 90000,) * 2)
+            self.phien_ban(f"2.5.{i}")
+            time.sleep(1.1)
+            self.chay()
+        self.assertLessEqual(tot, {b["id"] for b in self.co_the()})
+
+    def test_cai_lan_dau_hong_roi_sua_cau_hinh_van_cai_tiep_duoc(self):
+        os.remove(f"{self.t}/systemd/onebee-box-sao-luu.timer")
+        self.chay()
+        ghi(f"{self.t}/systemd/onebee-box-sao-luu.timer", "")
+        ghi(f"{self.t}/loi", "")                                                       # dịch vụ chưa dựng xong nên chưa sao lưu được
+        self.phien_ban("2.3.5")
+        self.chay()
+        self.assertEqual(self.lan_sao_luu(), 0)
+
+    def test_lenh_box_dang_ap_dung_goi_bo_cai_thi_khong_sao_luu(self):
+        """xoay-khoa… giữ khóa sao lưu lúc gọi bộ cài; lệnh bản cũ không báo gì cho bộ cài nên phải tự nhận ra."""
+        ghi(f"{self.t}/onebee-box", f"#!/usr/bin/env bash\necho x >> {self.t}/lenh.log\nbash {self.sh} 2>&1 | cat\nexit ${{PIPESTATUS[0]}}\n", 0o755)
+        for lenh in ("xoay-khoa", "tat-sso-tam", "bat-sso-lai"):
+            r = subprocess.run([f"{self.t}/onebee-box", lenh, "--box"], env=self.env, capture_output=True, text=True, timeout=60)
+            self.assertEqual(r.returncode, 0, r.stdout)
+            self.assertIn(f"onebee-box {lenh}", r.stdout)
+            self.assertEqual(doc(f"{self.t}/varlib/ap-dung-do-dang"), lenh + "\n")
+            self.assertFalse(self.da_ghi_van_tay())
+            self.cai_xong()
+        ghi(f"{self.t}/onebee-box", LENH_GIA.format(t=self.t), 0o755)
+        self.chay()                                                                    # người chạy tay sau đó: sao lưu bình thường
+        self.assertEqual(len(self.co_the()), 3)
 
     def test_bien_bo_qua_chi_nhan_gia_tri_1(self):
         self.chay(1, ONEBEE_BO_QUA_SAO_LUU="0")
