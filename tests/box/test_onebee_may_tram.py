@@ -9,7 +9,7 @@ import os
 import tempfile
 import time
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPEC = importlib.util.spec_from_file_location(
@@ -82,7 +82,7 @@ class ChuKy(unittest.TestCase):
         with open(os.path.join(self.bi_mat, "may-ketoan-01-repo"), "w") as f:
             f.write("mat-khau-kho-ketoan-01\n")
         self.addCleanup(self._tmp.cleanup)
-        self.addCleanup(lambda: [os.environ.pop(k, None) for k in ("ONEBEE_BI_MAT", "ONEBEE_DA_GHIM")])
+        self.addCleanup(lambda: [os.environ.pop(k, None) for k in ("ONEBEE_BI_MAT", "ONEBEE_DA_GHIM", "ONEBEE_MAY_TRAM_TOI_THIEU")])
 
     def ghi(self, ten, noi_dung):
         with open(os.path.join(self.tt_dir, f"{ten}.json"), "w") as f:
@@ -197,7 +197,7 @@ class DocFile(unittest.TestCase):
         self._bm = tempfile.TemporaryDirectory()
         self.addCleanup(self._bm.cleanup)
         os.environ["ONEBEE_BI_MAT"], os.environ["ONEBEE_DA_GHIM"] = self._bm.name, "a,c,cu,moi"   # đã ghim: báo cáo cũ không ký được dùng IP
-        self.addCleanup(lambda: [os.environ.pop(k, None) for k in ("ONEBEE_BI_MAT", "ONEBEE_DA_GHIM")])
+        self.addCleanup(lambda: [os.environ.pop(k, None) for k in ("ONEBEE_BI_MAT", "ONEBEE_DA_GHIM", "ONEBEE_MAY_TRAM_TOI_THIEU")])
 
     def test_bo_qua_file_sai_ten_va_ten_khong_hop_le(self):
         with tempfile.TemporaryDirectory() as d:
@@ -245,6 +245,131 @@ class DocFile(unittest.TestCase):
         with redirect_stdout(buf):
             mt.main(["x", "payload", "/khong-co", "THU", "nd", "a=5"])
         self.assertEqual(json.loads(buf.getvalue())["may_tram"], [])
+
+
+class PhienBanToiThieu(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.d = self._tmp.name
+        self.bi_mat = os.path.join(self.d, "bi-mat")
+        self.tt_dir = os.path.join(self.d, "tt")
+        os.makedirs(self.bi_mat)
+        os.makedirs(self.tt_dir)
+        with open(os.path.join(self.bi_mat, "may-ketoan-01-repo"), "w", encoding="utf-8") as f:
+            f.write("mat-khau-kho-ketoan-01\n")
+        self.now = time.time()
+        self.tot = {"ten": "ketoan-01", "nhan_luc": self.now - 600, "o_trong_phan_tram": 60,
+                    "cap_nhat_cho": 0, "bao_mat_cho": 0, "can_khoi_dong_lai": False}
+        self.addCleanup(self._tmp.cleanup)
+        self.addCleanup(lambda: [os.environ.pop(k, None) for k in ("ONEBEE_BI_MAT", "ONEBEE_DA_GHIM", "ONEBEE_MAY_TRAM_TOI_THIEU")])
+
+    def ghi(self, ten, noi_dung):
+        with open(os.path.join(self.tt_dir, f"{ten}.json"), "w", encoding="utf-8") as f:
+            json.dump(noi_dung, f)
+
+    def test_so_sanh_theo_so_hau_to_va_chi_chu_so_ascii(self):
+        p = mt.phan_tich_phien_ban
+        self.assertGreater(p("2.10.0"), p("2.9.0"))
+        self.assertLess(p("2.2.0-rc.1"), p("2.2.0"))
+        self.assertLess(p("2.2.0-dev"), p("2.2.0-rc.1"))
+        self.assertLess(p("2.2.0-rc.2"), p("2.2.0-rc.10"))
+        for sai in (None, "", 220, True, "v2.2.0", "2.2", "2.2.0.1", "12345.0.0", "2.2.0-beta.1",
+                    "2.2.0-rc.1234", "2.2.0\n", "٢.٢.٠", "２.２.０", "2.1.1\x1b[31m"):
+            self.assertIsNone(p(sai), sai)
+
+    def test_bang_va_cao_hon_khong_canh_bao_thap_hon_va_thieu_co_canh_bao(self):
+        # Bằng bản tối thiểu → không cảnh báo, tóm tắt có phiên bản
+        cb, tom = mt.danh_gia("ketoan-01", 5, dict(self.tot, phien_ban="2.2.0"), self.now, "2.2.0")
+        self.assertEqual(cb, [])
+        self.assertIn("bản 2.2.0", tom)
+        # Cao hơn theo số (2.10.0 > 2.9.0) → không cảnh báo
+        cb, tom = mt.danh_gia("ketoan-01", 5, dict(self.tot, phien_ban="2.10.0"), self.now, "2.9.0")
+        self.assertEqual(cb, [])
+        self.assertIn("bản 2.10.0", tom)
+        # Thấp hơn (2.1.1 < 2.2.0 và 2.2.0-rc.1 < 2.2.0) → cảnh báo đúng câu, không chứa dòng lệnh
+        cb, tom = mt.danh_gia("ketoan-01", 5, dict(self.tot, phien_ban="2.1.1"), self.now, "2.2.0")
+        self.assertEqual(cb, ["bản OneBee OS 2.1.1 cũ hơn bản tối thiểu 2.2.0 — kỹ thuật chạy lại bộ cài OneBee OS trên máy này"])
+        self.assertIn("bản 2.1.1", tom)
+        cb_rc, _ = mt.danh_gia("ketoan-01", 5, dict(self.tot, phien_ban="2.2.0-rc.1"), self.now, "2.2.0")
+        self.assertEqual(cb_rc, ["bản OneBee OS 2.2.0-rc.1 cũ hơn bản tối thiểu 2.2.0 — kỹ thuật chạy lại bộ cài OneBee OS trên máy này"])
+        # Thiếu phiên bản → cảnh báo không rõ bản
+        cb_thieu, tom_thieu = mt.danh_gia("ketoan-01", 5, dict(self.tot), self.now, "2.2.0")
+        self.assertEqual(cb_thieu, ["không rõ bản OneBee OS (cần từ 2.2.0) — kỹ thuật kiểm tra máy này"])
+        self.assertNotIn("bản ", tom_thieu)
+        for c in cb + cb_rc + cb_thieu:
+            self.assertNotIn("sudo", c)
+            self.assertNotIn("onebee-box", c)
+
+    def test_chuoi_chua_ansi_markdown_khong_bi_in_o_moi_dau_ra(self):
+        os.environ["ONEBEE_BI_MAT"] = self.bi_mat
+        os.environ["ONEBEE_MAY_TRAM_TOI_THIEU"] = "2.2.0"
+        doc_hai = "2.1.1\x1b[31mGIA\x1b[0m [nhap](https://evil.example) | cot"
+        self.ghi("ketoan-01", bao_cao_ky(self.bi_mat, "ketoan-01", {"o_trong_phan_tram": 60, "cap_nhat_cho": 0, "phien_ban": doc_hai}))
+        for lenh in (("bang", "ketoan-01=2"), ("json", "ketoan-01=2"), ("payload", "DAT", "ok", "ketoan-01=2")):
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(mt.main(["x", lenh[0], self.tt_dir, *lenh[1:]]), 0)
+            ra = buf.getvalue()
+            for cam in ("\x1b", "GIA", "evil.example", "]("):
+                self.assertNotIn(cam, ra, lenh[0])
+            self.assertIn("không rõ bản OneBee OS (cần từ 2.2.0) — kỹ thuật kiểm tra máy này", ra)
+            if lenh[0] == "json":
+                self.assertIsNone(json.loads(ra)[0]["phien_ban"])
+            elif lenh[0] == "payload":
+                self.assertIsNone(json.loads(ra)["may_tram"][0]["phien_ban"])
+
+    def test_chua_ky_lech_gio_va_sai_chu_ky_khong_tin_phien_ban(self):
+        os.environ["ONEBEE_BI_MAT"] = self.bi_mat
+        os.environ["ONEBEE_MAY_TRAM_TOI_THIEU"] = "2.2.0"
+        # 1) Báo cáo chưa ký tự khai 2.3.4 (giấu máy cũ) hoặc 1.9.0 (bơm số bản giả): phien_ban = None, không vào tóm tắt, không in 1.9.0
+        for khai in ("2.3.4", "1.9.0"):
+            self.ghi("ketoan-01", {"ten": "ketoan-01", "nhan_luc": self.now, "o_trong_phan_tram": 60,
+                                   "cap_nhat_cho": 0, "phien_ban": khai})
+            r = mt.tong_hop(self.tt_dir, ["ketoan-01=2"])[0]
+            self.assertIsNone(r["phien_ban"])
+            self.assertNotIn(khai, r["tom_tat"])
+            self.assertNotIn(khai, " | ".join(r["canh_bao"]))
+            self.assertTrue(any("chưa có chữ ký" in c for c in r["canh_bao"]))
+            self.assertIn("không rõ bản OneBee OS (cần từ 2.2.0) — kỹ thuật kiểm tra máy này", r["canh_bao"])
+        # 2) Báo cáo lệch giờ: phien_ban = None
+        self.ghi("ketoan-01", bao_cao_ky(self.bi_mat, "ketoan-01", {"o_trong_phan_tram": 60, "cap_nhat_cho": 0, "phien_ban": "2.3.4"},
+                                         gui_luc=self.now - 3600, nhan_luc=self.now))
+        r = mt.tong_hop(self.tt_dir, ["ketoan-01=2"])[0]
+        self.assertIsNone(r["phien_ban"])
+        self.assertNotIn("2.3.4", r["tom_tat"])
+        # 3) Báo cáo sai chữ ký: vẫn thoát sớm như cũ (chỉ cảnh báo sai chữ ký), phien_ban = None
+        self.ghi("ketoan-01", bao_cao_ky(self.bi_mat, "ketoan-01", {"phien_ban": "2.1.1"}, mat_khau="doan-mo"))
+        r = mt.tong_hop(self.tt_dir, ["ketoan-01=2"])[0]
+        self.assertIsNone(r["phien_ban"])
+        self.assertEqual(len(r["canh_bao"]), 1)
+        self.assertIn("sai chữ ký", r["canh_bao"][0])
+
+    def test_tat_khi_rong_env_sai_dang_va_dem_khong_doi(self):
+        os.environ["ONEBEE_BI_MAT"] = self.bi_mat
+        self.ghi("ketoan-01", bao_cao_ky(self.bi_mat, "ketoan-01", {"o_trong_phan_tram": 60, "cap_nhat_cho": 0, "phien_ban": "2.1.1"}))
+        # Rỗng = tắt cảnh báo phiên bản, nhưng bản hợp lệ đã ký vẫn xuất ở phien_ban và tom_tat
+        os.environ["ONEBEE_MAY_TRAM_TOI_THIEU"] = ""
+        r = mt.tong_hop(self.tt_dir, ["ketoan-01=2"])[0]
+        self.assertEqual(r["canh_bao"], [])
+        self.assertEqual(r["phien_ban"], "2.1.1")
+        self.assertIn("bản 2.1.1", r["tom_tat"])
+        # Biến môi trường sai dạng → cảnh báo stderr và bỏ qua việc kiểm
+        os.environ["ONEBEE_MAY_TRAM_TOI_THIEU"] = "v2.2\x1b[31m"
+        err = io.StringIO()
+        with redirect_stderr(err):
+            r = mt.tong_hop(self.tt_dir, ["ketoan-01=2"])[0]
+        self.assertEqual(r["canh_bao"], [])
+        self.assertIn("ONEBEE_MAY_TRAM_TOI_THIEU", err.getvalue())
+        self.assertNotIn("\x1b", err.getvalue())
+        # Lệnh dem không đổi đầu ra (chỉ cảnh báo phiên bản, không chặn/trừ máy đã sao lưu trong hạn)
+        os.environ["ONEBEE_MAY_TRAM_TOI_THIEU"] = "2.2.0"
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(mt.main(["x", "dem", self.tt_dir, "ketoan-01=5"]), 0)
+        kq = json.loads(out.getvalue())
+        self.assertEqual(set(kq), {"tong", "sao_luu_trong_han", "luc"})
+        self.assertEqual((kq["tong"], kq["sao_luu_trong_han"]), (1, 1))
+        self.assertNotIn("2.1.1", out.getvalue())
 
 
 if __name__ == "__main__":

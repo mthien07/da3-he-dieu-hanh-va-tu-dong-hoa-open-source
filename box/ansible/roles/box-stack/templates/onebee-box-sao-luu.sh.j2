@@ -143,7 +143,7 @@ print(int((datetime.datetime.now(datetime.timezone.utc) - t).total_seconds() // 
 }
 
 # ONEBEE_BI_MAT: onebee-may-tram.py kiểm chữ ký báo cáo bằng mật khẩu kho sao lưu của từng máy (động cơ quy trình không giữ khóa)
-may_tram_py() { ONEBEE_BI_MAT="${SECRETS}" python3 /usr/local/lib/onebee-box/onebee-may-tram.py "$1" "${DATA}/tinh-trang-may" "${@:2}"; }
+may_tram_py() { ONEBEE_BI_MAT="${SECRETS}" ONEBEE_MAY_TRAM_TOI_THIEU="${MAY_TRAM_TOI_THIEU}" python3 /usr/local/lib/onebee-box/onebee-may-tram.py "$1" "${DATA}/tinh-trang-may" "${@:2}"; }
 
 # Gửi kết quả sao lưu + tình trạng từng máy trạm (sao lưu, cập nhật, ổ đĩa...) sang động cơ quy trình → email cho quản trị
 bao_cao_quy_trinh() {

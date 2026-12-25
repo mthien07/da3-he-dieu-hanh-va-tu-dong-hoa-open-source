@@ -494,6 +494,23 @@ class KenhQuanTriRoot(unittest.TestCase):
         self.assertEqual([(m["ten"], m["phong"]) for m in d], [("kho-02", ""), ("kt-01", "ke-toan")])
         self.assertIn("chưa từng sao lưu lên Box", d[0]["canh_bao"])
         self.assertNotIn("ip", d[0])
+        # Máy báo phiên bản thấp hơn mức tối thiểu 2.2.0 (có chữ ký hợp lệ) → ds-may trả kèm phiên bản và cảnh báo cần nâng
+        import hashlib
+        import hmac
+        mk = open(f"{self.t}/secrets/may-kt-01-repo", encoding="utf-8").read().strip()
+        now = time.time()
+        dl = json.dumps({"ten": "kt-01", "gui_luc": now, "phien_ban": "2.1.1", "o_trong_phan_tram": 70, "cap_nhat_cho": 0})
+        khoa = hmac.new(mk.encode(), b"onebee-tinh-trang-v1", hashlib.sha256).digest()
+        os.makedirs(f"{self.t}/data/tinh-trang-may", exist_ok=True)
+        self.addCleanup(shutil.rmtree, f"{self.t}/data/tinh-trang-may", True)
+        json.dump({"ten": "kt-01", "dinh_dang": 2, "du_lieu": dl, "ky": hmac.new(khoa, dl.encode(), hashlib.sha256).hexdigest(),
+                   "nhan_luc": now}, open(f"{self.t}/data/tinh-trang-may/kt-01.json", "w", encoding="utf-8"))
+        id2 = self.yeu_cau("ds-may")
+        self.chay()
+        kt = [m for m in self.ket_qua(id2)["du_lieu"] if m["ten"] == "kt-01"][0]
+        self.assertEqual(kt["phien_ban"], "2.1.1")
+        self.assertIn("bản 2.1.1", kt["tom_tat"])
+        self.assertIn("bản OneBee OS 2.1.1 cũ hơn bản tối thiểu 2.2.0 — kỹ thuật chạy lại bộ cài OneBee OS trên máy này", kt["canh_bao"])
 
     def test_trang_thai_sao_luu(self):
         open(f"{self.t}/varlib/sao-luu-lan-cuoi", "w").write("DAT 1764400000\n")
@@ -689,6 +706,34 @@ class BoCai(unittest.TestCase):
         self.assertIn('{path: "{{ onebee_box_data }}/quan-tri-yeu-cau", owner: "1000", group: "1000", mode: "0700"}', qt)
         self.assertIn('{path: "{{ onebee_box_data }}/quan-tri-trang-thai", owner: root, group: "1000", mode: "0750"}', qt)
 
+    def test_assert_phien_ban_may_tram_toi_thieu_an_toan_khi_rong(self):
+        bien = yaml.safe_load(open(f"{ROOT}/box/ansible/group_vars/all.yml", encoding="utf-8"))
+        self.assertEqual(bien["onebee_box_may_tram_toi_thieu"], "2.2.0")
+        tasks = yaml.safe_load(open(f"{ROOT}/box/ansible/roles/box-base/tasks/main.yml", encoding="utf-8"))   # role đầu tiên
+        dau = tasks[0]["ansible.builtin.assert"]
+        self.assertTrue(dau["quiet"])
+        env = jinja2.Environment()
+        env.tests["match"] = lambda v, p: isinstance(v, str) and re.match(p, v) is not None
+
+        def kiem_ban(v, moc, toan_tu):
+            # Giống bộ kiểm version() của Ansible: chuỗi rỗng hoặc không phải số phiên bản sẽ ném lỗi nếu bị gọi
+            if not isinstance(v, str) or not re.fullmatch(r"\d+\.\d+\.\d+", v):
+                raise ValueError(f"version() không nhận {v!r}")
+            assert toan_tu == "<="
+            return tuple(int(x) for x in v.split(".")) <= tuple(int(x) for x in moc.split("."))
+
+        env.tests["version"] = kiem_ban
+        dk = [env.compile_expression(x) for x in dau["that"]]
+        dat = lambda gt, box="2.3.4": all(bool(f(onebee_box_may_tram_toi_thieu=gt, onebee_box_version=box)) for f in dk)
+        self.assertTrue(dat(""))                       # rỗng = tắt, không gọi version('')
+        self.assertTrue(dat("2.2.0", "2.3.4"))
+        self.assertTrue(dat("2.3.4", "2.3.4"))
+        self.assertTrue(dat("2.9.0", "2.10.0"))        # so theo số, không so theo chuỗi
+        self.assertFalse(dat("2.10.0", "2.9.0"))
+        self.assertFalse(dat("2.4.0", "2.3.4"))
+        for sai in ("abc", "2.2", "v2.2.0", "2.2.0-rc.1", None, 220):
+            self.assertFalse(dat(sai), sai)
+
 
 class TrangTinh(unittest.TestCase):
     def setUp(self):
@@ -774,8 +819,11 @@ const traViec = b => ({
   'xoa-nguoi': { ok: true, thong_bao: 'Đã xóa' },
   'chuyen-phong': { ok: true, thong_bao: 'Đã bắt đầu.', du_lieu: { viec_nen: 'a'.repeat(32) } },
   'luu-phong': { ok: true, thong_bao: 'Đã bắt đầu.', du_lieu: { viec_nen: 'b'.repeat(32) } },
-  'ds-may': { ok: true, du_lieu: [{ ten: 'kt-01', phong: 'ke-toan', canh_bao: [], tom_tat: 'sao lưu 2 giờ trước' },
-                                  { ten: 'kho-02', phong: '', canh_bao: ['quá 3 ngày chưa sao lưu'], tom_tat: '' }] },
+  'ds-may': { ok: true, du_lieu: [
+    { ten: 'kt-01', phong: 'ke-toan', phien_ban: '2.3.4', canh_bao: [], tom_tat: 'sao lưu 2 giờ trước · bản 2.3.4' },
+    { ten: 'kho-02', phong: '', phien_ban: null, canh_bao: ['quá 3 ngày chưa sao lưu'], tom_tat: '' },
+    { ten: 'cu-03', phong: 'kho', phien_ban: '2.1.1', tom_tat: 'sao lưu 1 giờ trước · bản 2.1.1',
+      canh_bao: ['bản OneBee OS 2.1.1 cũ hơn bản tối thiểu 2.2.0 — kỹ thuật chạy lại bộ cài OneBee OS trên máy này'] }] },
   'thu-hoi-may': { ok: true, thong_bao: 'Đã bắt đầu.', du_lieu: { viec_nen: 'c'.repeat(32) } },
   'cap-nhat-may': { ok: true, thong_bao: 'Đã bắt đầu.', du_lieu: { viec_nen: 'd'.repeat(32) } },
   'trang-thai-sao-luu': { ok: true, du_lieu: { lan_cuoi_ket_qua: 'LOI', lan_cuoi_luc: 1764400000, o_ngoai: true, o_da_gan: false } },
@@ -954,7 +1002,12 @@ const kq = {};
         self.assertEqual(kq["theNhatKy"], ["khu hien", "khu", "true"])
         self.assertEqual(kq["nhatKy"], [["binh", "Xem danh sách người dùng", "ten: an", "Xong — Đã tải"]])
         self.assertEqual(kq["theLa"], "nguoi")
-        self.assertEqual(kq["may"], [["kt-01", "ke-toan", "Ổn|sao lưu 2 giờ trước"], ["kho-02", "—", "Cần xử lý|→ quá 3 ngày chưa sao lưu"]])
+        self.assertEqual(kq["may"], [
+            ["kt-01", "ke-toan", "Ổn|sao lưu 2 giờ trước · bản 2.3.4"],
+            ["kho-02", "—", "Cần xử lý|→ quá 3 ngày chưa sao lưu"],
+            ["cu-03", "kho", "Cần xử lý|sao lưu 1 giờ trước · bản 2.1.1|"
+             "→ bản OneBee OS 2.1.1 cũ hơn bản tối thiểu 2.2.0 — kỹ thuật chạy lại bộ cài OneBee OS trên máy này"]])
+        self.assertEqual(kq["may"][0][2].count("2.3.4"), 1)   # tom_tat đã có phiên bản: trang không hiện lặp lại
         self.assertEqual(kq["thuHoiChuaGui"], 0)
         self.assertEqual(kq["thuHoi"], {"viec": "thu-hoi-may", "tham_so": {"may": "kho-02", "xac_nhan": "kho-02"}})
         self.assertEqual(kq["capNhatTatCa"], {"viec": "cap-nhat-may", "tham_so": {"may": "", "tat_ca": True}})

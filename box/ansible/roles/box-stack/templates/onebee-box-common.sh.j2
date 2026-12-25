@@ -16,6 +16,7 @@ SHARE="${DATA}/{{ onebee_box_samba_share }}"
 REST_PORT="{{ onebee_box_ports.rest_server }}"
 BOX_ADDRESS="{{ onebee_box_ip }}"   # tính MỘT lần trong Ansible (tasks/ca.yml) — shell và compose dùng cùng giá trị
 BOX_MA_DON_VI="{{ onebee_box_ma_don_vi }}"
+MAY_TRAM_TOI_THIEU="{{ onebee_box_may_tram_toi_thieu }}"
 TINH_TRANG_KHOA_CHUNG="{{ onebee_box_khoa_tinh_trang_chung | bool | lower }}"   # true = còn đòi/đẩy khóa gửi tình trạng dùng chung (chuyển tiếp)
 HOI_KHOA_MAY="{{ onebee_box_hoi_khoa_may | bool | lower }}"   # true = còn cấp khóa Trợ lý AI theo máy (giai đoạn chuyển tiếp)
 CA_DIR="${SECRETS}/ca"
