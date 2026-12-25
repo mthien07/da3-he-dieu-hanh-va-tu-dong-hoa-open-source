@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Bảo mật
+- Cầu nối dữ liệu, Trợ lý AI và kho tệp của Box: đóng kết nối khi trả lời mà chưa đọc hết thân yêu cầu. Nên chạy lại bộ cài Box để nhận bản vá.
+
+### Sửa
+- Kho tệp Box: tệp vượt giới hạn quét của ClamAV (quá nhiều mục hoặc quá nhiều lớp nén) trước đây được ghi là sạch dù chưa quét hết;
+  nay bị từ chối (`422`) và không lưu. Tệp quét quá 20 giây trả `503` để gửi lại. Bộ cài cần chạy lại trên Box để nhận bản sửa.
+- Kho tệp Box: tệp gửi cùng lúc được gom vào chung một lượt quét thay vì mỗi tệp một lượt (#84). Vẫn chỉ một `clamscan` chạy tại một thời điểm;
+  chỉ đúng tệp nhiễm trong lượt bị chặn. Tệp chờ quét nằm trên ổ, không nằm trong RAM.
+- Kho tệp Box: tệp rỗng trả `400`; một người gửi quá 5 tệp cùng lúc trả `429`; cả Box quá 40 tệp trả `503`. Tệp dở dang của lượt bị ngắt được
+  dọn khi dịch vụ khởi động. `/suc-khoe` báo lỗi khi bộ kiểm dịch bị kẹt.
+- Kho tệp Box: tệp đặt mật khẩu (PDF, Word, Excel, LibreOffice) vẫn gửi được nhưng ghi `ENCRYPTED` (chưa kiểm được bên trong) thay vì ghi là sạch.
+  Tệp có gói RAR bên trong bị từ chối (`422`). Vùng cách ly giữ tối đa 1 GB. Lược đồ mới: `010-tep-dat-mat-khau.sql`.
+- Bảng điều hành báo "đang tải lên và kiểm dịch" khi gửi đơn có tệp đính kèm.
+
 ## [2.3.4] — 05/12/2026 — Tài liệu khớp mã, việc còn mở trên Issues
 
 Chỉ đổi tài liệu, kiểm thử và CI; không đổi bộ cài, không cần nâng cấp.

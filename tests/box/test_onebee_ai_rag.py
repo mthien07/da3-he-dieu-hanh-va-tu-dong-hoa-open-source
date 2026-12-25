@@ -7,6 +7,8 @@ sinh câu lệnh nạp tri thức không trùng, kho khóa API, và máy chủ H
 Chạy: python3 -m unittest tests/box/test_onebee_ai_rag.py"""
 import http.client
 import importlib.util
+import socket
+import re
 import io
 import json
 import os
@@ -257,6 +259,25 @@ class TestKhoaHoi(unittest.TestCase):
         self.assertIsNone(rag.tra_khoa(self.tep, "obk-" + "0" * 48))
 
 
+def so_tra_loi(cong, *yeu_cau):
+    """Gửi liền các yêu cầu trên MỘT kết nối, trả danh sách mã nhận được tới khi máy chủ đóng hoặc im 1 giây."""
+    with socket.create_connection(("127.0.0.1", cong), 5) as s:
+        s.sendall(b"".join(yeu_cau))
+        s.settimeout(1)
+        nhan = b""
+        try:
+            while manh := s.recv(65536):
+                nhan += manh
+        except (TimeoutError, ConnectionResetError):
+            pass
+    return [int(x) for x in re.findall(rb"HTTP/1\.1 (\d{3})", nhan)]
+
+
+def yeu_cau_tho(dong_dau, nguoi, than=b"", tieu_de=""):
+    dau = f"{dong_dau} HTTP/1.1\r\nHost: x\r\nRemote-User: {nguoi}\r\nRemote-Groups: nhan_vien\r\n{tieu_de}"
+    return (dau + ("" if "Transfer-Encoding" in tieu_de else f"Content-Length: {len(than)}\r\n") + "\r\n").encode() + than
+
+
 class TestMayChu(unittest.TestCase):
     def setUp(self):
         self.t = tempfile.mkdtemp()
@@ -279,6 +300,16 @@ class TestMayChu(unittest.TestCase):
 
     def phien(self, nguoi="an", nhom="nhan_vien"):
         return {"Remote-User": nguoi, "Remote-Groups": nhom}
+
+    def test_than_chua_doc_khong_thanh_yeu_cau_moi(self):
+        cong = self.may.server_address[1]
+        trong = yeu_cau_tho("GET /suc-khoe", "binh")
+        for dau, ma in (("GET /suc-khoe", 200), ("PUT /ai/hoi", 404), ("DELETE /ai/hoi", 404)):
+            with self.subTest(dau):
+                self.assertEqual(so_tra_loi(cong, yeu_cau_tho(dau, "an", trong), trong), [ma])
+        khuc = b"%x\r\n%s\r\n0\r\n\r\n" % (len(trong), trong)
+        self.assertEqual(so_tra_loi(cong, yeu_cau_tho("POST /ai/hoi", "an", khuc, "Transfer-Encoding: chunked\r\n"), trong), [400])
+        self.assertEqual(so_tra_loi(cong, yeu_cau_tho("POST /ai/hoi", "an", b"{}"), trong), [400, 200])   # đã đọc hết: dùng lại được
 
     def test_thieu_remote_user_bi_tu_choi_va_khong_goi_ai(self):
         for td in ({}, {"Remote-User": "an"}, {"Remote-Groups": "nhan_vien"}, {"Remote-User": "An Hoa", "Remote-Groups": "nhan_vien"},

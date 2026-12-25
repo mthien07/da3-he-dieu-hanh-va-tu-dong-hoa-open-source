@@ -172,7 +172,8 @@ class LuocDo(unittest.TestCase):
                          ["001-khoi-tao.sql", "002-phan-quyen.sql", "003-khung-nhin-tong-hop.sql",
                           "004-kho-tep.sql", "005-tri-thuc-va-lich-su-hoi-ai.sql",
                           "006-kho-va-ke-toan.sql", "007-phan-quyen-kho-ke-toan.sql",
-                          "008-nhap-kho-tham-so-mac-dinh.sql", "009-toan-ven-so-lieu.sql"])
+                          "008-nhap-kho-tham-so-mac-dinh.sql", "009-toan-ven-so-lieu.sql",
+                          "010-tep-dat-mat-khau.sql"])
         for f in LUOC_DO:
             noi_dung = bo_chu_thich(open(f, encoding="utf-8").read())
             self.assertNotRegex(noi_dung, r"(?im)^\s*(BEGIN|COMMIT|ROLLBACK)\s*;", f)   # công cụ áp dụng bọc mỗi tệp một giao dịch

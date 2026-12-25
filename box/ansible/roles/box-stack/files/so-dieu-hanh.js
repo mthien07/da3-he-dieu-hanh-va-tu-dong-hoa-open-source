@@ -350,7 +350,8 @@ function taiBangDieuHanh() {
         dem("/api/tinh_trang_may?select=ten"),
         dem("/api/tep_dinh_kem?select=id"),
         dem("/api/tep_dinh_kem?select=id&trang_thai_quet=eq.CLEAN"),
-        dem("/api/tep_dinh_kem?select=id&trang_thai_quet=eq.INFECTED")
+        dem("/api/tep_dinh_kem?select=id&trang_thai_quet=eq.INFECTED"),
+        dem("/api/tep_dinh_kem?select=id&trang_thai_quet=eq.ENCRYPTED")
       ];
       return Promise.all(viec).then(function (n) { return { n: n, ks: Array.isArray(ks) ? ks : [] }; });
     })
@@ -368,7 +369,8 @@ function taiBangDieuHanh() {
       hienSo("d-may-tong", n[6]);
       hienSo("d-tep-tong", n[7]);
       document.getElementById("d-tep-chi-tiet").textContent =
-        (n[8] === null ? "—" : n[8]) + " sạch · " + (n[9] === null ? "—" : n[9]) + " cách ly";
+        (n[8] === null ? "—" : n[8]) + " sạch · " + (n[9] === null ? "—" : n[9]) + " cách ly" +
+        (n[10] ? " · " + n[10] + " có mật khẩu, chưa kiểm được bên trong" : "");
       while (than.firstChild) than.removeChild(than.firstChild);
       SO_LIEU.khao_sat = [];
       if (!ks.length) {
@@ -434,7 +436,7 @@ function guiTep(tep, don) {
       var d = docJson(t);
       if (!r.ok) throw thanhLoi(r.status, d);
       var meta = d && d.tep ? d.tep : (Array.isArray(d) ? d[0] : d);
-      if (!meta || meta.trang_thai_quet !== "CLEAN") {
+      if (!meta || (meta.trang_thai_quet !== "CLEAN" && meta.trang_thai_quet !== "ENCRYPTED")) {
         throw new Error("Tệp bị chặn do phát hiện mã độc hoặc chưa qua kiểm dịch — đơn hàng chưa được gửi.");
       }
       return meta;
@@ -470,9 +472,10 @@ function taiDon(ev) {
   nut.disabled = true;
   var tep = document.getElementById("don-tep").files[0] || null;
   var than = kq.than, metaTep = null;
+  if (tep) hienThongBao("kq-don", "Đang tải lên và kiểm dịch tệp đính kèm, có thể mất khoảng nửa phút…", false);
   (tep ? guiTep(tep).then(function (m) {
     metaTep = m;
-    var nhan = "[Tệp: " + chu(m.ten_tep) + "]";
+    var nhan = "[Tệp" + (m.trang_thai_quet === "ENCRYPTED" ? " có mật khẩu, chưa kiểm được" : "") + ": " + chu(m.ten_tep) + "]";
     than.ghi_chu = (than.ghi_chu ? than.ghi_chu + " " : "") + nhan;
     if (than.ghi_chu.length > 500) than.ghi_chu = than.ghi_chu.slice(0, 500);
   }) : Promise.resolve())
@@ -484,7 +487,9 @@ function taiDon(ev) {
       var id = don && don.id ? don.id : null;
       return ganTepVaoDon(metaTep && metaTep.id, id).then(function () {
         hienThongBao("kq-don", "Đã gửi đơn" + (id ? " số " + id : "") + " ở trạng thái chờ duyệt" +
-          (metaTep ? "; tệp đính kèm đã qua kiểm dịch (CLEAN)" : "") + ".", false);
+          (!metaTep ? "" : metaTep.trang_thai_quet === "ENCRYPTED"
+            ? "; tệp đính kèm có mật khẩu nên CHƯA kiểm được mã độc bên trong, người nhận cần cẩn thận khi mở"
+            : "; tệp đính kèm đã qua kiểm dịch (CLEAN)") + ".", false);
         ev.target.reset();
         document.getElementById("don-thanh-tien").textContent = "0";
         taiViecCuaToi().catch(function () {});
