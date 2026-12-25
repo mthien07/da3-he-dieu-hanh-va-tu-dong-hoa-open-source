@@ -3,6 +3,10 @@
 # Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
 # Cấu hình chung OneBee Box — đổi tại đây, không sửa trong role
 onebee_box_version: "2.3.4"
+# Phiên bản OneBee OS tối thiểu của máy trạm: thấp hơn hoặc không rõ bản sẽ nêu cảnh báo ở onebee-box may-tram,
+# trang Quản trị đơn vị, email báo cáo đêm và nhật ký tuần (chỉ cảnh báo, không chặn máy sao lưu).
+# "2.2.0" = bản đầu dùng NetBird cho máy đi công tác; "" = tắt kiểm tra phiên bản máy trạm.
+onebee_box_may_tram_toi_thieu: "2.2.0"
 onebee_timezone: Asia/Ho_Chi_Minh
 
 # Thư mục

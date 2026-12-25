@@ -3,6 +3,20 @@
 # Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
 # Nền tảng máy chủ: gói cơ bản, múi giờ, cập nhật bảo mật tự động, thư mục bí mật
 
+# Kiểm ở bước đầu tiên: khai sai thì dừng khi chưa đổi gì trên Box
+- name: Kiểm tra phiên bản máy trạm tối thiểu hợp lệ
+  ansible.builtin.assert:
+    that:
+      - onebee_box_may_tram_toi_thieu is string
+      - >-
+        onebee_box_may_tram_toi_thieu == ''
+        or (onebee_box_may_tram_toi_thieu is match('^\d+\.\d+\.\d+$')
+            and onebee_box_may_tram_toi_thieu is version(onebee_box_version, '<='))
+    fail_msg: >-
+      onebee_box_may_tram_toi_thieu ("{{ onebee_box_may_tram_toi_thieu | default('') }}") không hợp lệ:
+      để "" (tắt kiểm tra), hoặc ghi dạng X.Y.Z không cao hơn phiên bản Box ({{ onebee_box_version }}).
+    quiet: true
+
 - name: Cập nhật danh mục gói (tối đa 1 lần/giờ)
   ansible.builtin.apt:
     update_cache: true

@@ -114,6 +114,17 @@ box '[ -f /srv/onebee/sao-luu/restic-box/config ] || { echo "FAIL  Bộ cài ch�
      grep -q "^restic-box=[A-Za-z0-9]\{32\}$" /root/khoa.txt || { echo "FAIL  in-khoa"; exit 1; }
      echo "PASS  in-khoa in đủ khóa để cất ngoài Box"'
 
+echo "===== NÂNG CẤP: SAO LƯU TRƯỚC + THẺ truoc-nang-cap ====="
+box 'dem() { RESTIC_REPOSITORY=/srv/onebee/sao-luu/restic-box RESTIC_PASSWORD_FILE=/etc/onebee-box/secrets/restic-box restic snapshots --json --tag onebee-box,truoc-nang-cap \
+               | python3 -c "import json,sys; print(len(json.load(sys.stdin) or []))"; }
+     [ "$(dem)" = 0 ] || { echo "FAIL  Cài lần đầu / chạy lại cùng bản mà đã có thẻ truoc-nang-cap"; exit 1; }
+     echo "# doi tep de bo cai coi la ban moi" >> /root/onebee-test/box/ansible/group_vars/all.yml
+     /root/onebee-test/box/onebee-box-install.sh > /root/cai-nang-cap.log 2>&1 || { tail -40 /root/cai-nang-cap.log; exit 1; }
+     n="$(dem)"; [ "${n}" -ge 2 ] || { echo "FAIL  Nâng cấp mà không có bản truoc-nang-cap (${n})"; head -30 /root/cai-nang-cap.log; exit 1; }
+     onebee-box sao-luu > /root/sl-sau-nang-cap.log 2>&1 || { tail -20 /root/sl-sau-nang-cap.log; exit 1; }
+     [ "$(dem)" = "${n}" ] || { echo "FAIL  Lần sao lưu sau dọn mất bản truoc-nang-cap"; exit 1; }
+     echo "PASS  Nâng cấp Box: tự sao lưu trước, ${n} bản mang thẻ truoc-nang-cap còn nguyên sau lần dọn kế tiếp"'
+
 echo "===== MÁY TRẠM SAO LƯU LÊN BOX ====="
 box 'onebee-box them-may ketoan-01 | grep -E "^[A-Z_]+=" > /tmp/ketoan-01.env
      [ "$(grep -c -E "^(MAY_TRAM|BOX_IP|RESTIC_REPOSITORY|RESTIC_PASSWORD|HOI_URL|HOI_API_KEY|TINH_TRANG_URL|TINH_TRANG_KEY|QUAN_TRI_SSH_KEY|BOX_CA|BOX_CA_VAN_TAY)=." /tmp/ketoan-01.env)" = 11 ] \

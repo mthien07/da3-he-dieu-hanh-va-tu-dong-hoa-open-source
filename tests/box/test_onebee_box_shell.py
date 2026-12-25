@@ -230,15 +230,18 @@ class OnebeeBoxShell(unittest.TestCase):
     def ansible_goi(self):
         return sorted(d for d in os.listdir(f"{self.t}/out") if d.startswith("ansible-"))
 
-    def bao_cao(self, ten, ip, ky=True, mat_khau=None, tuoi=0):
+    def bao_cao(self, ten, ip, ky=True, mat_khau=None, tuoi=0, phien_ban="2.3.4"):
         """Ghi file tình trạng như động cơ quy trình ghi: có chữ ký (đúng mật khẩu kho của máy) hoặc dạng cũ."""
         now = time.time() - tuoi
         mk = mat_khau or open(f"{self.t}/secrets/may-{ten}-repo").read().strip()
+        goc = {"ten": ten, "ip": ip}
+        if phien_ban is not None:
+            goc["phien_ban"] = phien_ban
         if ky:
-            dl = json.dumps({"ten": ten, "ip": ip, "gui_luc": now})
+            dl = json.dumps(dict(goc, gui_luc=now))
             nd = {"ten": ten, "dinh_dang": 2, "du_lieu": dl, "ky": self.mt.ky_bao_cao(mk, dl), "nhan_luc": now}
         else:
-            nd = {"ten": ten, "ip": ip, "nhan_luc": now}
+            nd = dict(goc, nhan_luc=now)
         json.dump(nd, open(f"{self.t}/data/tinh-trang-may/{ten}.json", "w"))
 
     def mat_khau(self, ten):
@@ -1467,6 +1470,30 @@ elif a[0] == "restore":
         r = self.chay("khoi-phuc-phong", "kho", kiem=False)                                     # chưa có bản nào của phòng
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("Chưa có bản sao lưu nào của phòng kho", r.stderr)
+
+    def test_may_tram_neu_may_ban_cu_va_tat_khi_rong(self):
+        open(f"{self.t}/bin/restic", "w").write(
+            '#!/usr/bin/env python3\nimport datetime, json\n'
+            'print(json.dumps([{"time": datetime.datetime.now(datetime.timezone.utc).isoformat()}]))\n')
+        os.chmod(f"{self.t}/bin/restic", 0o755)
+        for ten, ip, pb in (("moi-01", "10.1.1.11", "2.3.4"), ("cu-02", "10.1.1.12", "2.1.1"), ("ro-03", "10.1.1.13", None)):
+            self.chay("them-may", ten)
+            os.makedirs(f"{self.t}/data/restic/{ten}")
+            open(f"{self.t}/data/restic/{ten}/config", "w").write("kho")
+            self.bao_cao(ten, ip, phien_ban=pb)
+        bang = self.chay("may-tram").stdout
+        self.assertRegex(bang, r"(?m)^moi-01\s+ỔN\s+.*bản 2\.3\.4$")
+        self.assertIn("→ bản OneBee OS 2.1.1 cũ hơn bản tối thiểu 2.2.0 — kỹ thuật chạy lại bộ cài OneBee OS trên máy này", bang)
+        self.assertIn("→ không rõ bản OneBee OS (cần từ 2.2.0) — kỹ thuật kiểm tra máy này", bang)
+        self.assertIn("3 máy trạm, 2 máy cần xử lý.", bang)
+        # Đặt rỗng trong common.sh → tắt cảnh báo phiên bản tối thiểu
+        p = f"{self.t}/lib/common.sh"
+        s = open(p, encoding="utf-8").read()
+        self.assertIn('MAY_TRAM_TOI_THIEU="2.2.0"', s)
+        open(p, "w", encoding="utf-8").write(s.replace('MAY_TRAM_TOI_THIEU="2.2.0"', 'MAY_TRAM_TOI_THIEU=""'))
+        bang_tat = self.chay("may-tram").stdout
+        self.assertIn("3 máy trạm, 0 máy cần xử lý.", bang_tat)
+        self.assertNotIn("cũ hơn bản tối thiểu", bang_tat)
 
 
 if __name__ == "__main__":

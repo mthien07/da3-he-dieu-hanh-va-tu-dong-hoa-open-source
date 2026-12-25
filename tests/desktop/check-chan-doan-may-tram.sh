@@ -103,7 +103,9 @@ moi_thu_khoe; rm -f "${ONEBEE_CONF}" "${ONEBEE_HOI_CONF}"
 kich_ban "Máy chưa nối Box (không có cấu hình) → LỖI kèm cách nối" 2 "LỖI:OneBee Box; LỖI:Dịch vụ trên Box"
 if grep -q 'onebee-box them-may' <<<"${OUT}"; then pass "Gợi ý quản trị chạy them-may"; else fail "Thiếu gợi ý them-may"; fi
 
-moi_thu_khoe; PATH="${T}/bin:/usr/bin:/bin"
+# Máy chạy kiểm thử có thể đã cài restic → PATH gồm mọi lệnh hệ thống trừ restic
+mkdir "${T}/bin-khong-restic"; ln -sf /bin/* /usr/bin/* "${T}/bin-khong-restic/"; rm -f "${T}/bin-khong-restic/restic"
+moi_thu_khoe; PATH="${T}/bin:${T}/bin-khong-restic"
 kich_ban "Chưa cài restic → LỖI" 2 "LỖI:Phần mềm sao lưu (restic)"
 moi_thu_khoe; : >"${SIM}/dung-onebee-sao-luu.timer"
 kich_ban "Lịch sao lưu tắt → LỖI" 2 "LỖI:Lịch sao lưu hằng ngày"

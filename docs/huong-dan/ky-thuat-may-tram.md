@@ -21,7 +21,11 @@ Giám sát dịch vụ của chính Box (Uptime Kuma, `http://<ip-box>:3001`):
 ![Giám sát dịch vụ trên Box](anh/04-giam-sat-uptime-kuma.png)
 
 Box cảnh báo máy trạm khi: quá 3 ngày chưa sao lưu · quá 2 ngày không liên lạc · ổ hệ thống còn dưới 10% · có bản vá bảo mật chưa cài
-(hoặc từ 30 gói chờ cập nhật) · cần khởi động lại. Bảng này đi kèm **email báo cáo sao lưu 23:00 hằng ngày**.
+(hoặc từ 30 gói chờ cập nhật) · cần khởi động lại · bản OneBee OS cũ hơn bản tối thiểu. Bảng này đi kèm **email báo cáo sao lưu 23:00 hằng ngày**.
+
+**Bản OneBee OS tối thiểu.** Đặt ở `onebee_box_may_tram_toi_thieu` trong `box/ansible/group_vars/all.yml` rồi chạy lại bộ cài Box; để `""` là tắt.
+Không đặt cao hơn bản của Box. Box chỉ cảnh báo, máy cũ vẫn sao lưu và dùng bình thường. Nút Cập nhật phần mềm và lệnh `cap-nhat-may` chỉ nâng
+gói hệ điều hành; muốn lên bản OneBee OS mới thì chạy lại bộ cài OneBee OS Desktop của bản đó trên máy trạm.
 
 Máy trạm gửi mỗi giờ: tên, IP, phiên bản, số gói chờ cập nhật, cần khởi động lại không, ổ còn trống, đã bật bao lâu,
 lần sao lưu cuối, số tài khoản có quyền sudo. **Không gửi** tên file, nội dung, lịch sử dùng máy. Gửi ngay trên máy trạm: `sudo onebee-bao-tinh-trang`.

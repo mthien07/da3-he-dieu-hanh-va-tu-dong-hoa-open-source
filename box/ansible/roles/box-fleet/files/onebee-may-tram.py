@@ -14,6 +14,9 @@
 Biến môi trường (do lệnh onebee-box đặt):
   ONEBEE_BI_MAT  thư mục bí mật của Box (có may-<ten>-repo): bật kiểm chữ ký báo cáo. Không đặt → không kiểm (bang/payload khi thử); kho từ chối.
   ONEBEE_DA_GHIM danh sách máy đã ghim khóa SSH (ngăn cách bằng dấu phẩy, có thể rỗng): quy tắc tin IP của lệnh kho (bắt buộc đặt cho kho).
+  ONEBEE_MAY_TRAM_TOI_THIEU  phiên bản OneBee OS tối thiểu của máy trạm (vd 2.2.0); rỗng hoặc không đặt = tắt kiểm. Máy báo bản thấp hơn hoặc
+                             không rõ bản được thêm cảnh báo (chỉ cảnh báo, không chặn sao lưu). Chuỗi phien_ban chỉ được tin và xuất ra khi khớp
+                             mẫu phiên bản và báo cáo không bị gắn nhãn chua-ky/lech-gio/sai.
 
 Chữ ký báo cáo (rà soát bảo mật 10/10, F2): máy trạm gửi {"ten", "du_lieu": "<JSON dạng chuỗi>", "ky": HMAC-SHA256}. Khóa ký suy từ
 mật khẩu kho sao lưu của máy (RESTIC_PASSWORD — chưa từng đi qua mạng), động cơ quy trình KHÔNG giữ khóa nên không giả được báo cáo; Box tự kiểm ở đây.
@@ -46,6 +49,28 @@ NGUONG_IP_DA_GHIM_NGAY = 30  # máy ĐÃ ghim khóa SSH: IP cũ tới 30 ngày v
 SAI_LECH_DONG_HO_GIAY = 600  # giờ máy trạm ký (gui_luc) lệch giờ Box nhận quá 10 phút → coi là phát lại / đồng hồ sai
 MUC_DICH_KY = b"onebee-tinh-trang-v1"
 TEN_HOP_LE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+PHIEN_BAN_HOP_LE = re.compile(r"^\d{1,4}\.\d{1,4}\.\d{1,4}(-(?:rc\.\d{1,3}|dev))?$", re.ASCII)
+
+
+def phan_tich_phien_ban(chuoi):
+    """Đổi chuỗi phiên bản hợp lệ sang bộ số để so sánh (-dev < -rc.N < chính thức cùng số); sai dạng → None."""
+    if not isinstance(chuoi, str) or not PHIEN_BAN_HOP_LE.fullmatch(chuoi):
+        return None
+    chinh, _, hau_to = chuoi.partition("-")
+    a, b, c = (int(x) for x in chinh.split("."))
+    if not hau_to:
+        return (a, b, c, 2, 0)
+    if hau_to == "dev":
+        return (a, b, c, 0, 0)
+    return (a, b, c, 1, int(hau_to[3:]))
+
+
+def phien_ban_tin_duoc(tt):
+    """Chuỗi phiên bản chỉ khi khớp mẫu và báo cáo không bị nhãn chua-ky/lech-gio/sai; còn lại → None."""
+    if not isinstance(tt, dict) or tt.get("_ky") in ("chua-ky", "lech-gio", "sai"):
+        return None
+    pb = tt.get("phien_ban")
+    return pb if phan_tich_phien_ban(pb) is not None else None
 
 
 def ky_bao_cao(mat_khau, du_lieu):
@@ -111,7 +136,7 @@ def gio_truoc(gio):
     return f"{int(gio)} giờ trước" if gio < 48 else f"{int(gio // 24)} ngày trước"
 
 
-def danh_gia(ten, gio_sao_luu, tt, bay_gio):
+def danh_gia(ten, gio_sao_luu, tt, bay_gio, toi_thieu=None):
     """Trả về (danh sách cảnh báo, tóm tắt 1 dòng) cho 1 máy trạm."""
     canh_bao, tom_tat = [], []
     if gio_sao_luu == "loi":
@@ -157,12 +182,33 @@ def danh_gia(ten, gio_sao_luu, tt, bay_gio):
     sudo_so = so(tt, "sudo_so")
     if sudo_so is not None and sudo_so > NGUONG_TAI_KHOAN_SUDO:
         canh_bao.append(f"{int(sudo_so)} tài khoản có quyền sudo (chỉ quản trị máy nên có — nhân viên dùng tài khoản thường)")
+    pb = phien_ban_tin_duoc(tt)
+    if pb is not None:
+        tom_tat.append(f"bản {pb}")
+    muc_toi_thieu = phan_tich_phien_ban(toi_thieu) if toi_thieu else None
+    if muc_toi_thieu is not None:
+        if pb is None:
+            canh_bao.append(f"không rõ bản OneBee OS (cần từ {toi_thieu}) — kỹ thuật kiểm tra máy này")
+        elif phan_tich_phien_ban(pb) < muc_toi_thieu:
+            canh_bao.append(f"bản OneBee OS {pb} cũ hơn bản tối thiểu {toi_thieu} — kỹ thuật chạy lại bộ cài OneBee OS trên máy này")
     return canh_bao, " · ".join(tom_tat)
+
+
+def doc_toi_thieu_env():
+    v = os.environ.get("ONEBEE_MAY_TRAM_TOI_THIEU", "")
+    if not v:
+        return None
+    if phan_tich_phien_ban(v) is None:
+        print("CẢNH BÁO: ONEBEE_MAY_TRAM_TOI_THIEU không đúng dạng phiên bản — bỏ qua kiểm tra phiên bản máy trạm",
+              file=sys.stderr)
+        return None
+    return v
 
 
 def tong_hop(thu_muc, cap):
     bay_gio = time.time()
     bi_mat = os.environ.get("ONEBEE_BI_MAT") or None
+    toi_thieu = doc_toi_thieu_env()
     rows = []
     for muc in cap:
         ten, _, gio = muc.partition("=")
@@ -170,9 +216,9 @@ def tong_hop(thu_muc, cap):
             continue
         gio_sao_luu = None if gio in ("", "null") else int(gio) if re.fullmatch(r"-?\d+", gio) else "loi"
         tt = doc_tinh_trang(thu_muc, ten, bi_mat)
-        canh_bao, tom_tat = danh_gia(ten, gio_sao_luu, tt, bay_gio)
+        canh_bao, tom_tat = danh_gia(ten, gio_sao_luu, tt, bay_gio, toi_thieu)
         rows.append({"ten": ten, "gio_tu_lan_cuoi": gio_sao_luu if gio_sao_luu != "loi" else None, "canh_bao": canh_bao, "tom_tat": tom_tat,
-                     "ip": (tt or {}).get("ip"), "phien_ban": (tt or {}).get("phien_ban")})
+                     "ip": (tt or {}).get("ip"), "phien_ban": phien_ban_tin_duoc(tt)})
     return rows
 
 

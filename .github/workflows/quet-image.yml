@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Dương Minh Thiện, HTX OneBee
+# Cách đọc kết quả:
+# - Đỏ = image đang ghim có lỗ hổng mức cao (HIGH/CRITICAL, mã 1) hoặc không quét được (mã 2).
+# - Không gắn vào pull_request để CVE mới trên image cũ không chặn các PR khác.
+# - Kiểm image mới trước khi nâng: đẩy nhánh nâng image lên GitHub rồi chạy tay (Run workflow) trên nhánh đó.
+name: Quét lỗ hổng image
+
+on:
+  schedule:
+    - cron: "23 1 * * 1"  # 08:23 thứ Hai (giờ VN), đặt phút lẻ tránh nghẽn đầu giờ
+  workflow_dispatch:
+    inputs:
+      khoa:
+        description: "Khóa image trong onebee_box_images (cách nhau bởi dấu cách)"
+        required: false
+        default: "rest_server"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  quet-image:
+    name: Quét lỗ hổng HIGH/CRITICAL (Trivy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Quét image đã ghim trong group_vars
+        env:
+          KHOA_QUET: ${{ inputs.khoa }}
+        run: |
+          read -r -a ds <<< "${KHOA_QUET:-rest_server}"
+          if (( ${#ds[@]} == 0 )); then ds=(rest_server); fi
+          python3 scripts/quet-image.py "${ds[@]}"

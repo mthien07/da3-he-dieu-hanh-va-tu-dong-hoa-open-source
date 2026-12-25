@@ -14,6 +14,12 @@
       "dependencyDashboardApproval": true
     },
     {
+      "description": "Image Trivy dùng quét lỗ hổng: không tự gộp, duyệt trên Dependency Dashboard trước khi nâng.",
+      "matchFileNames": ["scripts/quet-image.py"],
+      "automerge": false,
+      "dependencyDashboardApproval": true
+    },
+    {
       "description": "Node-RED: kiểm tra bản vá bảo mật mỗi 1–2 tuần",
       "matchPackageNames": ["nodered/node-red"],
       "schedule": ["before 9am every 2 weeks on monday"]
@@ -26,6 +32,15 @@
       "managerFilePatterns": ["/^box/ansible/group_vars/all\\.yml$/"],
       "matchStrings": [
         "^\\s+[a-z_]+:\\s+(?<depName>[a-z0-9./_-]+):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[a-f0-9]{64})\\s*$"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Hằng TRIVY ghim tag + digest trong scripts/quet-image.py",
+      "managerFilePatterns": ["/^scripts/quet-image\\.py$/"],
+      "matchStrings": [
+        "TRIVY = \"(?<depName>[a-z0-9./_-]+):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[a-f0-9]{64})\""
       ],
       "datasourceTemplate": "docker"
     }
