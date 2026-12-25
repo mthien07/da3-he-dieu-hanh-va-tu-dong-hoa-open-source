@@ -104,7 +104,8 @@ cmd_sao_luu() {
       warn "Phòng ${ma} chưa có thư mục ${PHONG_DIR}/${ma} — bỏ qua; dựng lại: sudo onebee-box dong-bo-phong"
     fi
   done
-  restic forget --retry-lock 5m --tag onebee-box --prune "${KEEP_BOX[@]}"
+  # Bản chụp trước nâng cấp (bộ cài gắn thẻ, tự gỡ thẻ khỏi các lần cũ) không bị dọn theo lịch
+  restic forget --retry-lock 5m --tag onebee-box --keep-tag truoc-nang-cap --prune "${KEEP_BOX[@]}"
   prune_workstations || warn "Có kho máy trạm chưa dọn được (xem các dòng CẢNH BÁO ở trên)"
   echo "Sao lưu xong: $(date '+%d/%m/%Y %H:%M')"
 }

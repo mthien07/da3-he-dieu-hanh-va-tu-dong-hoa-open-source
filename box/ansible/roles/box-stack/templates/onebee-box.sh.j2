@@ -441,10 +441,18 @@ xoay_khoa_may() {
   echo "Đã tạo mật khẩu mới cho máy ${ten}"
 }
 
+# Ghi TRƯỚC khi đổi gì mà sau đó phải chạy bộ cài mới xong: bộ cài thấy dấu này thì không đòi sao lưu trước nâng cấp
+# (lệnh đang giữ khóa sao lưu, dịch vụ có thể đang hỏng). Bộ cài chạy xong tự xóa dấu.
+danh_dau_ap_dung() {
+  install -d -m 0755 /var/lib/onebee-box
+  printf '%s\n' "$1" >/var/lib/onebee-box/ap-dung-do-dang || die "Không ghi được /var/lib/onebee-box — chưa đổi gì"
+}
+
 # Phía Box: mật khẩu giám sát + vai trò CSDL (đổi trong dịch vụ trước), mật khẩu soạn luồng, khóa webhook động cơ quy trình,
 # khóa phiên đăng nhập một lần. Phần Ansible áp dụng (.env, cấu hình Node-RED) cần chạy lại bộ cài ngay sau đó
 xoay_khoa_box() {
   local moi lan rc=0
+  danh_dau_ap_dung xoay-khoa
   if [[ -e "${SECRETS}/uptime-kuma-da-co-quan-tri" ]]; then
     moi="$(ngau_nhien 24)"
     # Uptime Kuma mở cổng web trước khi đọc xong CSDL (vừa khởi động lại) → mã 1 là chưa sẵn sàng, thử lại giống bộ cài (mã 3 = sai mật khẩu, dừng ngay)
@@ -784,6 +792,7 @@ chay_bo_cai_ap_dung() {
 
 cmd_tat_sso_tam() {
   https_bat || die "HTTPS chưa bật — Box chưa dùng đăng nhập một lần, không có gì để tắt"
+  danh_dau_ap_dung tat-sso-tam
   (umask 077; date '+%F %T' >"${SSO_TAM_TAT}")
   warn "TẠM TẮT đăng nhập một lần. Trong lúc này /api/, /files/, /ai/ trả 503 (không ai vào được dữ liệu),"
   warn "trang giám sát đòi mật khẩu riêng của Uptime Kuma (tài khoản quantri, mật khẩu: sudo onebee-box in-khoa)."
@@ -794,6 +803,7 @@ cmd_tat_sso_tam() {
 
 cmd_bat_sso_lai() {
   [[ -e "${SSO_TAM_TAT}" ]] || { echo "Đăng nhập một lần đang bật — không có gì để làm."; return 0; }
+  danh_dau_ap_dung bat-sso-lai
   rm -f "${SSO_TAM_TAT}"
   chay_bo_cai_ap_dung
   echo "Đã bật lại đăng nhập một lần: /api/, /files/, /ai/ và trang giám sát lại đòi đăng nhập qua https://box.${BOX_MA_DON_VI}.onebee.internal/dangnhap/"

@@ -35,15 +35,18 @@ fi
 
 mkdir -p "${LOG_DIR}"
 log "Bắt đầu cài đặt (lần đầu tải khoảng vài GB image) — nhật ký: ${LOG_FILE}"
+# Nâng cấp hỏng thì cần bản ngay trước đó: sao lưu và gắn thẻ truoc-nang-cap; không sao lưu được thì dừng ở đây, chưa đổi gì
+bash "${SCRIPT_DIR}/onebee-sao-luu-truoc-nang-cap.sh" 2>&1 | tee "${LOG_FILE}" || die "Dừng trước khi nâng cấp (xem lý do ở trên; nhật ký: ${LOG_FILE})"
 cd "${PLAYBOOK_DIR}"
 # Ansible chỉ chạy khi bảng mã của locale là UTF-8. Mint cài bằng tiếng Việt ghi LANG=vi_VN (Python hiểu là bảng mã TCVN),
 # người khác có thể đặt locale chưa được tạo trên máy → chạy Ansible bằng C.UTF-8 (có sẵn trong glibc, không cần locale-gen).
 set +e
-LC_ALL=C.UTF-8 ANSIBLE_CONFIG="${PLAYBOOK_DIR}/ansible.cfg" ansible-playbook site.yml 2>&1 | tee "${LOG_FILE}"
+LC_ALL=C.UTF-8 ANSIBLE_CONFIG="${PLAYBOOK_DIR}/ansible.cfg" ansible-playbook site.yml 2>&1 | tee -a "${LOG_FILE}"
 status=${PIPESTATUS[0]}
 set -e
 
 if [[ ${status} -eq 0 ]]; then
+  rm -f /var/lib/onebee-box/ap-dung-do-dang   # việc áp dụng dở của onebee-box (xoay khóa, tắt/bật đăng nhập một lần) đã xong
   log "Hoàn tất. Mở trình duyệt vào http://$(hostname -I | awk '{print $1}')/ để xem các dịch vụ."
   log "Việc tiếp theo: in khóa sao lưu ra giấy 'sudo onebee-box in-khoa', thử khôi phục 'sudo onebee-box khoi-phuc-thu'; cấp sao lưu cho máy trạm: 'sudo onebee-box them-may <tên>'."
 else
