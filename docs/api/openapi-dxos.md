@@ -57,7 +57,7 @@ Caddy bỏ tiền tố `/files` trước khi chuyển tới dịch vụ. Mọi t
 |---|---|
 | `GET /files/danh-sach` | Danh sách tệp người dùng được thấy (nhân viên: tệp của mình; quản lý/kỹ thuật: theo quyền) |
 | `GET /files/<ma_tep>` | Tải tệp đã `CLEAN`; tệp `INFECTED` không tải được |
-| `PUT /files/<ten_tep>` hoặc `POST /files/<ten_tep>` | Tải lên thân nhị phân. Quá 10 MB trả `413`; đuôi tệp ngoài danh mục cho phép trả `415`; nhiễm mã độc trả `422` và tệp bị cách ly |
+| `PUT /files/<ten_tep>` hoặc `POST /files/<ten_tep>` | Tải lên thân nhị phân. Quá 10 MB trả `413`; đuôi tệp ngoài danh mục cho phép trả `415`; tệp rỗng trả `400`; nhiễm mã độc trả `422` và tệp bị cách ly; nén quá nhiều lớp/mục nên không quét hết được trả `422`, không lưu; một người gửi quá 5 tệp cùng lúc trả `429`; chưa quét được hoặc Box quá tải trả `503` (kèm `Retry-After`, gửi lại được). Mỗi tệp chờ kiểm dịch khoảng 10–30 giây |
 | `GET /files/suc-khoe` | Tình trạng dịch vụ và SeaweedFS (chỉ gọi nội bộ) |
 
 Tệp sạch: quét `clamscan` xong mới đẩy vào SeaweedFS, metadata ghi bằng chính JWT của người tải lên. Chữ ký ClamAV cập nhật ngoại tuyến bằng `onebee-box cap-nhat-chu-ky-clamav`.

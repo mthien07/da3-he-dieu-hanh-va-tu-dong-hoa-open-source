@@ -470,6 +470,7 @@ function taiDon(ev) {
   nut.disabled = true;
   var tep = document.getElementById("don-tep").files[0] || null;
   var than = kq.than, metaTep = null;
+  if (tep) hienThongBao("kq-don", "Đang tải lên và kiểm dịch tệp đính kèm, có thể mất khoảng nửa phút…", false);
   (tep ? guiTep(tep).then(function (m) {
     metaTep = m;
     var nhan = "[Tệp: " + chu(m.ten_tep) + "]";

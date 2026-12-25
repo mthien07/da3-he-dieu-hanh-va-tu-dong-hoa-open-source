@@ -4,7 +4,8 @@
 # Kiểm tra kho tệp của OneBee Box (chạy TRONG Box, khi HTTPS + đăng nhập một lần đang bật; check-https.sh gọi sau
 # check-du-lieu-qua-cong.sh): không phiên → 401; PDF sạch → 201, metadata tep_dinh_kem CLEAN do chính người tải ghi
 # (JWT + RLS), tải lại đúng SHA-256; EICAR → 422, metadata INFECTED, không tải xuống được; đuôi ngoài danh mục → 415;
-# tệp 11 MB → 413; nhân viên khác không đọc được metadata lẫn tệp của người tải (dịch vụ 404, RLS qua cổng API trả rỗng).
+# tệp 11 MB → 413; gói nén quá nhiều mục (không quét hết được) → 422, không ghi CLEAN; 5 tệp cùng lúc
+# (1 tệp EICAR) → chỉ đúng tệp nhiễm bị chặn; nhân viên khác không đọc được metadata lẫn tệp của người tải (dịch vụ 404, RLS qua cổng API trả rỗng).
 # Cần: curl, python3, onebee-box (dựng tài khoản tạm a1/b1), chữ ký ClamAV (tải sẵn hoặc tự tải khi Box có Internet).
 set -euo pipefail
 GV=/root/onebee-test/box/ansible/group_vars/all.yml
@@ -118,6 +119,33 @@ head -c 11534336 /dev/zero >"${D}/qua-lon.txt"   # 11 MiB
 [ "$(psql_box "SELECT count(*) FROM onebee.tep_dinh_kem WHERE ten_tep = 'qua-lon.txt'")" = 0 ] \
   || fail "Tệp quá lớn vẫn ghi metadata"
 pass "Tệp 11 MB: 413, không ghi metadata"
+
+# Mã độc giấu sau 10.050 mục: clamscan dừng giữa chừng, không được coi là sạch
+python3 - "${D}/nhieu-muc.docx" "${D}/eicar.txt" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    for i in range(10050):
+        z.writestr(f"{i}.txt", b"a")
+    z.write(sys.argv[2], "eicar.txt")
+PY
+ma_muc="$(c -b "${D}/jar-a1" -o "${D}/muc.json" -w '%{http_code}' -X PUT --data-binary @"${D}/nhieu-muc.docx" \
+  "https://${TEN}/files/nhieu-muc.docx")"
+[ "${ma_muc}" = 422 ] || fail "Gói 10.050 mục giấu EICAR không bị từ chối (mã ${ma_muc}): $(head -c 300 "${D}/muc.json")"
+[ "$(psql_box "SELECT count(*) FROM onebee.tep_dinh_kem WHERE ten_tep = 'nhieu-muc.docx' AND trang_thai_quet = 'CLEAN'")" = 0 ] \
+  || fail "Tệp không quét hết được vẫn ghi CLEAN"
+pass "Gói nén vượt giới hạn quét: 422, không ghi CLEAN"
+
+# Năm tệp cùng lúc: gom lượt, chỉ đúng tệp nhiễm bị chặn
+truoc="$(date +%s)"
+for i in 1 2 3 4 5; do
+  if [ "${i}" = 3 ]; then cp "${D}/eicar.txt" "${D}/cung-${i}.txt"; else echo "noi dung ${i}" >"${D}/cung-${i}.txt"; fi
+  c -m 180 -b "${D}/jar-a1" -o /dev/null -w '%{http_code}' -X PUT --data-binary @"${D}/cung-${i}.txt" \
+    "https://${TEN}/files/cung-${i}.txt" >"${D}/ma-${i}" &
+done
+wait
+cac_ma="$(for i in 1 2 3 4 5; do cat "${D}/ma-${i}"; echo; done | xargs)"
+[ "${cac_ma}" = "201 201 422 201 201" ] || fail "Năm tệp cùng lúc: mong 201 201 422 201 201, thấy ${cac_ma}"
+pass "Năm tệp cùng lúc (một tệp EICAR): chỉ tệp nhiễm bị chặn, xong sau $(($(date +%s) - truoc)) giây"
 
 # Nhân viên b1 không đọc được metadata lẫn tệp của a1: dịch vụ trả 404, RLS qua cổng API trả danh sách rỗng
 ds_b="$(c -b "${D}/jar-b1" "https://${TEN}/files/")"

@@ -5,12 +5,17 @@ metadata ghi/đọc qua cầu nối danh tính bằng JWT của người dùng (
 Chạy: python3 -m unittest"""
 import hashlib
 import importlib.util
+import io
 import json
 import os
+import shutil
 import tempfile
 import threading
+import time
 import unittest
 import urllib.parse
+import zipfile
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import jinja2
@@ -35,6 +40,41 @@ def nap_module():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def than(noi_dung: bytes):
+    """Thân yêu cầu giả cho luu_va_quet: ghi vào f như KhoTepHandler._doc_than."""
+    def doc(f):
+        if len(noi_dung) > 10 * 1024 * 1024:
+            return None
+        if f:
+            f.write(noi_dung)
+        return len(noi_dung), hashlib.sha256(noi_dung).hexdigest()
+    return doc
+
+
+# clamscan giả: quét MỌI tệp trên dòng lệnh, in như clamscan thật. Nội dung tệp chọn cách phản ứng.
+CLAMSCAN_GIA = r"""#!/bin/bash
+echo "bat-dau $*" >>"$0.nhat-ky"
+ma=0
+for a in "$@"; do case "$a" in --tempdir=*) touch "${a#*=}/dang-giai-nen" ;; esac; done
+sleep "$(cat "$0.cham" 2>/dev/null || echo 0)"
+for a in "$@"; do
+  case "$a" in -*) continue ;; esac
+  n="$(cat "$a")"
+  case "$n" in
+    *EICAR-STANDARD-ANTIVIRUS-TEST-FILE*) echo "$a: Eicar-Test-Signature FOUND"; ma=1 ;;
+    CHAM*) echo "$a: Heuristics.Limits.Exceeded.MaxScanTime FOUND"; ma=1 ;;
+    VUOT*) echo "$a: Heuristics.Limits.Exceeded.MaxFiles FOUND"; ma=1 ;;
+    TREO*) exec sleep 60 ;;
+    MAT-DONG*) echo "WARNING: $a: Can't access file" >&2 ;;
+    HONG-LUOT*) echo "$a: OK"; echo "LibClamAV Error: $a" >&2; exit 2 ;;
+    *) echo "$a: OK" ;;
+  esac
+done
+echo xong >>"$0.nhat-ky"
+exit $ma
+"""
 
 
 def ve(ten_mau: str, **bien) -> str:
@@ -253,9 +293,7 @@ class KhoTepStoreTest(unittest.TestCase):
         self.cau_noi = CauNoiGia()
         self.clamscan = os.path.join(self.tmp.name, "clamscan-gia")
         with open(self.clamscan, "w", encoding="utf-8") as f:
-            f.write('#!/bin/sh\ntep="${3:-}"\n'
-                    'grep -q "EICAR-STANDARD-ANTIVIRUS-TEST-FILE" "$tep" && { echo "$tep: Eicar-Test-Signature FOUND"; exit 1; }\n'
-                    'echo "$tep: OK"\nexit 0\n')
+            f.write(CLAMSCAN_GIA)
         os.chmod(self.clamscan, 0o755)
         self.store = self.mod.KhoTepStore(
             goc_dir=os.path.join(self.tmp.name, "kho-tep"),
@@ -271,13 +309,204 @@ class KhoTepStoreTest(unittest.TestCase):
             sv.server_close()
         self.tmp.cleanup()
 
+    # ---- Gom lượt quét ----
+    def dat_cham(self, giay):
+        with open(self.clamscan + ".cham", "w", encoding="utf-8") as f:
+            f.write(str(giay))
+
+    def luot_quet(self):
+        """Số tệp của từng lượt clamscan đã chạy; kiểm luôn không có hai lượt chồng nhau."""
+        ds, dang = [], False
+        with open(self.clamscan + ".nhat-ky", encoding="utf-8") as f:
+            for dong in f:
+                if dong.startswith("bat-dau"):
+                    self.assertFalse(dang, "hai lượt clamscan chạy cùng lúc")
+                    ds.append(sum("/cho-quet/" in x for x in dong.split()))
+                dang = dong.startswith("bat-dau")
+        return ds
+
+    def gui_cung_luc(self, ds, cho_dau=0.3):
+        """Gửi [(người, nội dung)] song song; tệp đầu gửi trước một nhịp để các tệp sau tới trong lúc đang quét."""
+        kq = [None] * len(ds)
+
+        def gui(i, nguoi, noi_dung):
+            kq[i] = self.store.luu_va_quet(nguoi, ["nhan_vien"], f"tep-{i}.txt", than(noi_dung))
+        luong = [threading.Thread(target=gui, args=(i, *x)) for i, x in enumerate(ds)]
+        for i, t in enumerate(luong):
+            t.start()
+            if i == 0:
+                time.sleep(cho_dau)
+        for t in luong:
+            t.join(30)
+        self.assertNotIn(None, kq)
+        self.assertEqual(os.listdir(self.store.cho_quet_dir), [])
+        self.assertEqual(os.listdir(os.path.join(self.store.goc_dir, "tam-quet")), [])
+        return kq
+
+    def test_tep_toi_trong_luc_dang_quet_duoc_gom_vao_mot_luot(self):
+        self.dat_cham(1)
+        ds = [(f"nv{i}", b"noi dung %d" % i) for i in range(9)]
+        ds[4] = ("nv4", EICAR)
+        kq = self.gui_cung_luc(ds)
+        self.assertEqual([ma for ma, _ in kq], [201] * 4 + [422] + [201] * 4)   # chỉ đúng tệp nhiễm bị chặn
+        self.assertEqual(self.luot_quet(), [1, 8])                              # không phải chín lượt
+        self.assertEqual(len(self.filer.tep), 8)
+        self.assertNotIn(EICAR, self.filer.tep.values())
+        nhiem = [d for d in self.cau_noi.dong if d["trang_thai_quet"] == "INFECTED"]
+        self.assertEqual([(d["nguoi_tao"], d["ten_tep"], d["ket_qua_quet"]) for d in nhiem],
+                         [("nv4", "tep-4.txt", "Eicar-Test-Signature")])
+
+    def test_tep_thieu_ket_qua_quet_lai_mot_minh_va_khong_coi_la_sach(self):
+        self.dat_cham(0.5)
+        nhat_ky = []
+        self.mod.ghi_log = nhat_ky.append
+        kq = self.gui_cung_luc([("an", b"mot"), ("binh", b"MAT-DONG"), ("chi", b"hai"), ("dung", EICAR)])
+        self.assertEqual([ma for ma, _ in kq], [201, 503, 201, 422])
+        self.assertEqual(self.luot_quet(), [1, 3, 1])
+        self.assertNotIn("cho-quet", json.dumps(kq))        # đường dẫn tệp của người khác chỉ vào nhật ký
+        self.assertTrue(any("thiếu 1 kết quả" in x for x in nhat_ky), nhat_ky)
+
+    def test_ma_thoat_loi_thi_khong_tin_dong_ok_nao(self):
+        self.mod.ghi_log = lambda d: None
+        self.assertEqual(self.gui_cung_luc([("an", b"HONG-LUOT")])[0][0], 503)
+        self.assertEqual(self.filer.tep, {})
+
+    def test_mot_tep_treo_khong_lam_hong_tep_cua_nguoi_khac(self):
+        self.mod.ghi_log = lambda d: None
+        self.mod.KHOI_DONG_QUET = 1.5   # trần thật: 120 giây nạp chữ ký + 20 giây mỗi tệp
+        self.mod.QUET_TOI_DA_MS = 1
+        self.dat_cham(0.3)
+        kq = self.gui_cung_luc([("an", b"mot"), ("binh", b"hai"), ("xau", b"TREO"), ("chi", b"ba")], cho_dau=0.1)
+        self.assertEqual([ma for ma, _ in kq], [201, 201, 503, 201])
+
+    def test_vuot_gioi_han_quet_bi_tu_choi_khong_ghi_sach(self):
+        self.mod.ghi_log = lambda d: None
+        ma, kq = self.store.luu_va_quet("an", ["nhan_vien"], "a.docx", than(b"VUOT"))
+        self.assertEqual(ma, 422)
+        self.assertIn("Không kiểm dịch hết", kq["loi"])
+        self.assertEqual(self.store.luu_va_quet("an", ["nhan_vien"], "a.docx", than(b"CHAM"))[0], 503)   # gửi lại được
+        self.assertEqual((self.filer.tep, self.cau_noi.dong, os.listdir(self.store.cho_quet_dir)), ({}, [], []))
+        with open(self.clamscan + ".nhat-ky", encoding="utf-8") as f:
+            self.assertIn("--alert-exceeds-max=yes", f.read())
+
+    def test_nhiem_thang_vuot_gioi_han_va_dong_ok(self):
+        dau_ra = "/a: OK\n/a: X FOUND\n/a: Heuristics.Limits.Exceeded.MaxFiles FOUND\n/b: Empty file\n/c: OK\n"
+        self.assertEqual(self.mod.doc_ket_qua(dau_ra, True), {"/a": ("INFECTED", "X"), "/c": ("CLEAN", "OK")})
+        self.assertEqual(self.mod.doc_ket_qua(dau_ra, False), {"/a": ("INFECTED", "X")})
+
+    def test_mot_nguoi_gui_nhieu_khong_chan_nguoi_khac(self):
+        hang = self.mod.HangQuet("x", "x", self.tmp.name)
+        hang._cho = [self.mod.TepCho(f"/an-{i}", "an", lambda: True) for i in range(30)]
+        ngat = self.mod.TepCho("/da-ngat", "chi", lambda: False)
+        hang._cho += [self.mod.TepCho("/binh", "binh", lambda: True), ngat]
+        luot = [t.duong_dan for t in hang._chon_luot()]
+        self.assertEqual(len(luot), self.mod.TEP_MOI_LUOT)
+        self.assertIn("/binh", luot)
+        self.assertNotIn("/da-ngat", luot)
+        self.assertIsInstance(ngat.ket_qua, self.mod.KhachNgat)
+
+    def test_qua_nhieu_tep_cung_luc_429_va_503_roi_tra_lai_cho(self):
+        def gui(ai):
+            return self.store.luu_va_quet(ai, ["nhan_vien"], "a.txt", than(b"x"))[0]
+        self.mod.CHO_TOI_DA_NGUOI = 1
+        with self.store.giu_cho("an"):
+            self.assertEqual((gui("an"), gui("binh")), (429, 201))
+            self.mod.CHO_TOI_DA = 1
+            self.assertEqual(gui("binh"), 503)
+        self.assertEqual(gui("an"), 201)
+        self.assertEqual(self.store._dang_gui, {})
+
+    def test_luong_quet_gap_loi_la_thi_ca_luot_503_va_lan_sau_van_chay(self):
+        self.mod.ghi_log = lambda d: None
+        that = self.mod.HangQuet._mot_luot
+        self.mod.HangQuet._mot_luot = lambda *a: 1 / 0
+        self.assertEqual([ma for ma, _ in self.gui_cung_luc([("an", b"a"), ("binh", b"b")])], [503, 503])
+        self.mod.HangQuet._mot_luot = that
+        self.assertEqual(self.gui_cung_luc([("an", b"a")])[0][0], 201)
+        self.assertTrue(self.store.hang.khoe())
+        self.store.hang._han_luot = time.monotonic() - 61
+        self.assertFalse(self.store.hang.khoe())            # lượt chạy quá trần → /suc-khoe báo 503
+
+    def test_het_han_cho_thi_503_va_rut_khoi_hang(self):
+        self.mod.HAN_CHO = 0.3
+        self.dat_cham(1)
+        kq = []
+        t = threading.Thread(target=lambda: kq.append(self.store.luu_va_quet("an", [], "a.txt", than(b"a"))))
+        t.start()
+        time.sleep(0.1)
+        self.assertEqual(self.store.luu_va_quet("binh", [], "b.txt", than(b"b"))[0], 503)
+        t.join()
+        self.assertEqual((kq[0][0], self.store.hang._cho, self.filer.tep), (503, [], {}))
+
+    def test_tep_rong_400_va_khach_bo_di_thi_khong_luu(self):
+        self.assertEqual(self.store.luu_va_quet("an", [], "a.txt", than(b""))[0], 400)
+        con = iter([True, False])
+        with self.assertRaises(self.mod.KhachNgat):
+            self.store.luu_va_quet("an", [], "a.txt", than(b"x"), con_noi=lambda: next(con))
+        self.assertEqual((self.filer.tep, self.cau_noi.dong, os.listdir(self.store.cho_quet_dir)), ({}, [], []))
+
+    def test_khoi_dong_don_tep_cua_luot_bi_ngat(self):
+        thu_muc = ("cho-quet", "tam-quet", "cach-ly")
+        for d in thu_muc:
+            open(os.path.join(self.store.goc_dir, d, "cu"), "w").close()
+        self.mod.KhoTepStore(self.store.goc_dir, "http://x", "http://x")
+        con = [os.listdir(os.path.join(self.store.goc_dir, d)) for d in thu_muc]
+        self.assertEqual(con, [[], [], ["cu"]])             # bằng chứng trong vùng cách ly giữ nguyên
+
+    def test_than_bi_cat_giua_chung_va_chunked(self):
+        def doc(raw, **tieu_de):
+            h = self.mod.KhoTepHandler.__new__(self.mod.KhoTepHandler)
+            h.headers, h.rfile, f = tieu_de, io.BytesIO(raw), io.BytesIO()
+            h.connection = mock.Mock()
+            return h._doc_than(f), f.getvalue()
+        khuc = {"Transfer-Encoding": "chunked"}
+        for raw, tieu_de in ((b"abc", {"Content-Length": "10"}), (b"5\r\nab", khuc), (b"2\r\nab\r\n", khuc)):
+            with self.assertRaises(self.mod.KhachNgat):
+                doc(raw, **tieu_de)
+        kq, ghi = doc(b"2\r\nab\r\n1\r\nc\r\n0\r\n\r\n", **khuc)
+        self.assertEqual((kq, ghi), ((3, hashlib.sha256(b"abc").hexdigest()), b"abc"))
+        self.assertIsNone(doc(b"a00001\r\n", **khuc)[0])   # 10 MB + 1 byte
+        self.mod.HAN_NHAN = -1                             # gửi quá chậm: không giữ mãi một chỗ trong hàng
+        with self.assertRaises(self.mod.KhachNgat):
+            doc(b"abc", **{"Content-Length": "3"})
+
+    @unittest.skipUnless(shutil.which("clamscan"), "cần clamscan thật")
+    def test_clamscan_that_tep_vuot_gioi_han_khong_lot(self):
+        """Chữ ký tự viết (không cần Internet), chỉ khớp ở đầu tệp như EICAR nên phải giải nén mới thấy. Mã độc giấu sau 10.050 mục hoặc 20 lớp nén: clamscan mặc định báo OK."""
+        self.mod.ghi_log = lambda d: None
+        ky = os.path.join(self.tmp.name, "chu-ky")
+        os.makedirs(ky)
+        with open(os.path.join(ky, "thu.ndb"), "w", encoding="utf-8") as f:
+            f.write("Thu.MaDoc:0:0:" + b"ONEBEE-MA-DOC-THU".hex() + "\n")
+
+        def goi(so_muc=0, so_lop=1):
+            d, ten = b"ONEBEE-MA-DOC-THU", "e.txt"
+            for _ in range(so_lop):
+                b = io.BytesIO()
+                with zipfile.ZipFile(b, "w") as z:
+                    for i in range(so_muc):
+                        z.writestr(f"{i}.txt", b"a")
+                    z.writestr(ten, d)
+                d, ten = b.getvalue(), "l.zip"
+            return d
+        store = self.mod.KhoTepStore(os.path.join(self.tmp.name, "that"), self.store.filer_url, self.store.cau_noi_url,
+                                     clamav_dir=ky)
+        for ten, noi_dung, ma, loi in (("sach", b"xin chao", 201, ""), ("nong", goi(), 422, "mã độc"),
+                                       ("nhieu-muc", goi(so_muc=10050), 422, "Không kiểm dịch hết"),
+                                       ("nhieu-lop", goi(so_lop=20), 422, "Không kiểm dịch hết")):
+            with self.subTest(ten):
+                kq = store.luu_va_quet("an", [], ten + ".docx", than(noi_dung))
+                self.assertEqual(kq[0], ma, kq)
+                self.assertIn(loi, kq[1].get("loi", ""))
+        self.assertEqual(len(self.filer.tep), 1)
+
     def test_gioi_han_va_danh_muc_dung_dac_ta(self):
         self.assertEqual(self.mod.MAX_UPLOAD_BYTES, 10 * 1024 * 1024)
         self.assertEqual(self.mod.DUOI_CHO_PHEP, (".pdf", ".png", ".jpg", ".txt", ".docx", ".xlsx", ".odt", ".ods"))
 
     def test_tep_sach_201_ghi_metadata_qua_cau_noi_va_tai_lai_dung_sha(self):
         noi_dung = "Hợp đồng mua bán mật ong hoa nhãn số 01/2026.".encode("utf-8")
-        ma, kq = self.store.luu_va_quet("an", ["nhan_vien"], "hop-dong.txt", noi_dung)
+        ma, kq = self.store.luu_va_quet("an", ["nhan_vien"], "hop-dong.txt", than(noi_dung))
         self.assertEqual(ma, 201, kq)
         tep = kq["tep"]
         self.assertEqual(tep["trang_thai_quet"], "CLEAN")
@@ -292,7 +521,7 @@ class KhoTepStoreTest(unittest.TestCase):
         self.assertEqual((ma_tai, du_lieu, loai), (200, noi_dung, "application/octet-stream"))
 
     def test_eicar_bi_cach_ly_khong_vao_kho_va_khong_tai_duoc(self):
-        ma, kq = self.store.luu_va_quet("an", ["nhan_vien"], "eicar.txt", EICAR)
+        ma, kq = self.store.luu_va_quet("an", ["nhan_vien"], "eicar.txt", than(EICAR))
         self.assertEqual(ma, 422, kq)
         tep = kq["tep"]
         self.assertEqual(tep["trang_thai_quet"], "INFECTED")
@@ -302,9 +531,9 @@ class KhoTepStoreTest(unittest.TestCase):
         self.assertEqual(self.store.doc_tep("an", ["nhan_vien"], tep["id"])[0], 422)
 
     def test_duoi_ngoai_danh_muc_415_va_qua_lon_413_khong_ghi_metadata(self):
-        self.assertEqual(self.store.luu_va_quet("an", ["nhan_vien"], "ma-doc.exe", b"MZ\x90\x00")[0], 415)
+        self.assertEqual(self.store.luu_va_quet("an", ["nhan_vien"], "ma-doc.exe", than(b"MZ\x90\x00"))[0], 415)
         lon = b"x" * (self.mod.MAX_UPLOAD_BYTES + 1)
-        self.assertEqual(self.store.luu_va_quet("an", ["nhan_vien"], "qua-lon.txt", lon)[0], 413)
+        self.assertEqual(self.store.luu_va_quet("an", ["nhan_vien"], "qua-lon.txt", than(lon))[0], 413)
         self.assertEqual(self.cau_noi.yeu_cau, [])
         self.assertEqual(self.filer.tep, {})
 
@@ -315,12 +544,12 @@ class KhoTepStoreTest(unittest.TestCase):
             cau_noi_url="http://127.0.0.1:%d" % self.cau_noi.sv.server_port,
             clamscan_cmd=os.path.join(self.tmp.name, "khong-co-clamscan"),
         )
-        ma, kq = store.luu_va_quet("an", ["nhan_vien"], "hop-dong.txt", b"noi dung")
+        ma, kq = store.luu_va_quet("an", ["nhan_vien"], "hop-dong.txt", than(b"noi dung"))
         self.assertEqual(ma, 503, kq)
         self.assertEqual(self.filer.tep, {})                   # chưa quét được thì không vào kho
 
     def test_nhan_vien_khac_khong_doc_duoc_metadata_lan_tep(self):
-        ma, kq = self.store.luu_va_quet("an", ["nhan_vien"], "hop-dong.txt", b"noi dung cua an")
+        ma, kq = self.store.luu_va_quet("an", ["nhan_vien"], "hop-dong.txt", than(b"noi dung cua an"))
         self.assertEqual(ma, 201)
         id_an = kq["tep"]["id"]
         self.assertEqual(self.store.doc_tep("chi", ["nhan_vien"], id_an)[0], 404)
@@ -331,9 +560,7 @@ class KhoTepStoreTest(unittest.TestCase):
         """Mỗi lượt tải lên ghi một dòng thời gian từng chặng (đọc thân, quét, lưu, metadata) để biết chặng nào chậm.
         Máy khách bỏ đi trước khi có trả lời (hết thời gian chờ) thì ghi một dòng, không đổ traceback BrokenPipeError."""
         import socket
-        import time
-        with open(self.clamscan, "w", encoding="utf-8") as f:
-            f.write('#!/bin/sh\nsleep 1\necho "${3:-}: OK"\nexit 0\n')
+        self.dat_cham(1)
         nhat_ky = []
         self.mod.ghi_log = nhat_ky.append
         loi_xu_ly = []
