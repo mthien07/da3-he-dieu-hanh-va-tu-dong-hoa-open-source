@@ -23,7 +23,7 @@ export RESTIC_REPOSITORY={t}/sao-luu/restic-box RESTIC_PASSWORD=mk-kho
 date +%s%N > {t}/du-lieu/csdl/tep; date +%s%N > {t}/du-lieu/chung/tep
 restic backup -q --tag onebee-box --tag csdl {t}/du-lieu/csdl
 [[ -e {t}/thieu-chung ]] || restic backup -q --tag onebee-box --tag chung {t}/du-lieu/chung
-restic backup -q --tag onebee-box --tag phong-ke-toan {t}/du-lieu/phong
+[[ -e {t}/thieu-phong ]] || restic backup -q --tag onebee-box --tag phong-ke-toan {t}/du-lieu/phong
 restic forget -q --tag onebee-box --keep-tag truoc-nang-cap --prune --keep-daily 7
 """
 
@@ -58,7 +58,9 @@ class SaoLuuTruocNangCap(unittest.TestCase):
         for d in ("csdl", "chung", "phong"):
             ghi(f"{t}/du-lieu/{d}/tep", d)
         self.kho = f"{t}/sao-luu/restic-box"
-        ghi(f"{t}/lib/common.sh", f'die() {{ exit 9; }}\nBACKUP_O_NGOAI="false"\nBACKUP_REPO="{self.kho}"\nSECRETS="{t}/bi-mat"\n')
+        ghi(f"{t}/lib/common.sh", f'die() {{ exit 9; }}\nBACKUP_O_NGOAI="false"\nBACKUP_REPO="{self.kho}"\nSECRETS="{t}/bi-mat"\n'
+            f'PHONG_DIR="{t}/phong-ban"\nds_ma_phong() {{ echo ke-toan; echo chua-co-thu-muc; }}\n')
+        os.makedirs(f"{t}/phong-ban/ke-toan")
         ghi(f"{t}/lib/sao-luu.sh", "# ban 2.3.4\n")
         ghi(f"{t}/systemd/onebee-box-sao-luu.timer", "")
         ghi(f"{t}/bi-mat/restic-box", "mk-kho")
@@ -189,7 +191,8 @@ class SaoLuuTruocNangCap(unittest.TestCase):
         self.assertIn(cu[0], self.lan_nang_cap())
 
     def test_sao_luu_loi_hoac_thieu_ban_thi_dung_va_khong_ghi_dau(self):
-        for co, chu in (("loi", "không thành công"), ("khong-chup", "không có đủ bản mới"), ("thieu-chung", "không có đủ bản mới")):
+        for co, chu in (("loi", "không thành công"), ("khong-chup", "không có đủ bản mới"), ("thieu-chung", "không có đủ bản mới"),
+                        ("thieu-phong", "Phòng ke-toan không có")):
             with self.subTest(co):
                 ghi(f"{self.t}/{co}", "")
                 ra = self.chay(1)
@@ -216,6 +219,29 @@ class SaoLuuTruocNangCap(unittest.TestCase):
         self.assertEqual(self.lan_sao_luu(), 0)
         self.cai_xong()
         self.assertIn("không đổi", self.chay())
+
+    def test_cai_lan_dau_hong_o_buoc_cuoi_ma_box_van_dung_thi_van_sao_luu(self):
+        os.remove(f"{self.t}/systemd/onebee-box-sao-luu.timer")
+        self.chay()
+        ghi(f"{self.t}/systemd/onebee-box-sao-luu.timer", "")
+        self.chup_dem(30)                                                              # Box chạy thật, lịch sao lưu đêm vẫn đều
+        self.lui_dau(60 * 86400)
+        self.phien_ban("2.4.0")
+        self.chay()
+        self.assertEqual((self.lan_sao_luu(), len(self.goc())), (1, 3))
+
+    def test_khoa_restic_mo_coi_khong_chan_nang_cap(self):
+        bk = subprocess.Popen(["restic", "backup", "--stdin", "--tag", "x"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              env=dict(self.env, RESTIC_REPOSITORY=self.kho, RESTIC_PASSWORD="mk-kho"))
+        for _ in range(100):
+            if os.listdir(f"{self.kho}/locks"):
+                break
+            time.sleep(0.1)
+        bk.kill()
+        bk.communicate()
+        self.assertTrue(os.listdir(f"{self.kho}/locks"))
+        self.chay()
+        self.assertEqual(len(self.goc()), 3)
 
     def test_chua_co_kho_thi_canh_bao_va_chay_lai_khong_bi_chan(self):
         shutil.rmtree(self.kho)
@@ -267,6 +293,16 @@ class SaoLuuTruocNangCap(unittest.TestCase):
         self.assertEqual(self.goc(), dem)
         self.assertIn("còn nguyên", self.chay())
         self.assertEqual(self.lan_sao_luu(), 1)
+
+    def test_kho_tam_vang_thi_khong_quen_ban_truoc_nang_cap(self):
+        self.chup_dem(30)
+        self.chay()
+        dau, tot = self.dau(), self.goc()
+        os.rename(self.kho, f"{self.kho}.vang")
+        self.assertIn("KHÔNG chắc", self.chay())
+        os.rename(f"{self.kho}.vang", self.kho)
+        self.assertIn("còn nguyên", self.chay())
+        self.assertEqual((self.dau()["lan"], self.goc()), (dau["lan"], tot))
 
     def test_bo_qua_roi_cai_hong_thi_khong_gan_the_cho_trang_thai_do(self):
         cu = self.chup_dem(30)

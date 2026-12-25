@@ -244,7 +244,7 @@ hoặc không quét được, bảng chi tiết ở trang lượt chạy. Kiểm
 `truoc-nang-cap` cho các bản vừa chụp: dữ liệu kèm khóa bí mật, thư mục chung, từng phòng ban. Trong lúc đó vài dịch vụ tạm dừng ít phút và
 quản trị nhận một email báo cáo sao lưu như mọi đêm. Lịch dọn không xóa các bản có thẻ; bộ cài giữ thẻ của mọi lần trong 30 ngày
 và luôn giữ 3 lần gần nhất.
-- Không sao lưu được (ổ dùng trên 90%, ổ ngoài chưa gắn, dịch vụ hỏng…): bộ cài **dừng, chưa đổi gì** và nêu lý do. Sửa xong chạy lại.
+- Không sao lưu được (ổ dùng trên 90%, ổ ngoài chưa gắn, dịch vụ hỏng, thiếu bản của một phòng ban…): bộ cài **dừng, chưa đổi gì** và nêu lý do. Sửa xong chạy lại.
 - Bộ cài hỏng giữa chừng, sửa rồi chạy lại trong vòng một ngày: không chụp trạng thái đang dở. Bộ cài kiểm bản chụp trước nâng cấp còn trong kho;
   không còn thì gắn thẻ cho bản sao lưu đêm gần nhất trước lúc hỏng và in giờ chụp của bản đó. Để quá một ngày thì chụp lại.
 - Đổi bản bộ cài rồi chạy `xoay-khoa`, `tat-sso-tam` hoặc `bat-sso-lai` trước khi chạy bộ cài: các lệnh này không chụp mới được, chỉ gắn thẻ cho bản

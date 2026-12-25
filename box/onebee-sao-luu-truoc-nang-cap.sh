@@ -111,29 +111,41 @@ mo_kho() {
   if [[ "${BIEN[2]}" == true ]] && ! mountpoint -q "$(dirname "${RESTIC_REPOSITORY}")"; then
     LY_DO="Chưa gắn ổ sao lưu vào $(dirname "${RESTIC_REPOSITORY}") — không sao lưu được trước nâng cấp"; return 1
   fi
+  # Mất điện giữa lúc sao lưu để lại khóa restic mồ côi, gắn thẻ sẽ lỗi mãi. Lệnh này chỉ gỡ khóa của tiến trình đã chết hoặc quá cũ
+  [[ ! -f "${RESTIC_REPOSITORY}/config" ]] || restic unlock >/dev/null || true
+}
+
+# Mã các phòng ban đang có thư mục (bản đang cài chưa có phòng ban thì rỗng)
+ds_phong() {
+  bash -c 'set -eu; . "$1"; declare -F ds_ma_phong >/dev/null || exit 0
+    ds_ma_phong | while read -r ma; do [[ ! -d "${PHONG_DIR}/${ma}" ]] || printf "%s\n" "${ma}"; done' _ "${LIB}/common.sh"
 }
 
 # Box đang dở (hoặc khóa sao lưu đang bị giữ) nên không chụp mới được: bảo đảm có bản tốt mang thẻ, chụp trước thời điểm $2.
 # Còn bản của lần đang dở ($1) thì giữ nguyên; mất rồi (lịch dọn của bản 2.3.4 trở xuống chưa biết thẻ) hoặc chưa từng có thì gắn thẻ cho
-# bản sao lưu gần nhất. Không bao giờ chặn: dừng ở đây là chặn luôn đường sửa Box. Đặt LAN = lần có bản mang thẻ, rỗng nếu không có
+# bản sao lưu gần nhất. Không bao giờ chặn: dừng ở đây là chặn luôn đường sửa Box. Đặt LAN = lần có bản mang thẻ, rỗng nếu chưa có;
+# chưa kiểm được kho thì giữ nguyên $1, để lần chạy sau không trỏ nhầm sang bản cũ hơn
 giu_ban_tot() {
-  local bo
-  LAN=""
-  if ! mo_kho; then canh_bao "${LY_DO}. Cài tiếp mà KHÔNG chắc có bản ${THE}"; return 0; fi
-  if [[ ! -f "${RESTIC_REPOSITORY}/config" ]]; then canh_bao "Box chưa có kho sao lưu — cài tiếp, KHÔNG có bản để quay lại"; return 0; fi
-  if [[ -n "$1" ]] && bo="$(ban_chup "onebee-box,${THE},$1")" && du_bo "${bo}"; then
-    LAN="$1"
-    log "Không chụp trạng thái đang dở; bản sao lưu trước nâng cấp (${LAN}) còn nguyên trong kho"
-    return 0
+  local bo lan_moi
+  LAN="$1"
+  if ! mo_kho; then canh_bao "${LY_DO}. Cài tiếp mà KHÔNG kiểm được bản ${THE}${1:+ (${1})}"; return 0; fi
+  if [[ ! -f "${RESTIC_REPOSITORY}/config" ]]; then canh_bao "Không thấy kho sao lưu ${RESTIC_REPOSITORY} — cài tiếp mà KHÔNG chắc có bản để quay lại"; return 0; fi
+  if [[ -n "$1" ]]; then
+    bo="$(ban_chup "onebee-box,${THE},$1")" || { canh_bao "Không đọc được kho sao lưu — cài tiếp mà KHÔNG kiểm được bản ${THE} ($1)"; return 0; }
+    if du_bo "${bo}"; then
+      log "Không chụp trạng thái đang dở; bản sao lưu trước nâng cấp ($1) còn nguyên trong kho"
+      return 0
+    fi
   fi
-  bo="$(ban_chup onebee-box "$2")" || bo=""
-  LAN="nang-cap-$(date +%Y%m%d-%H%M%S)"
-  if [[ -n "${bo}" ]] && gan_the "${LAN}" "${bo}"; then
+  bo="$(ban_chup onebee-box "$2")" || { canh_bao "Không đọc được kho sao lưu — cài tiếp mà KHÔNG chắc có bản để quay lại"; return 0; }
+  if [[ -z "${bo}" ]]; then canh_bao "KHÔNG có bản sao lưu nào chụp trước lần cài này để quay lại"; return 0; fi
+  lan_moi="nang-cap-$(date +%Y%m%d-%H%M%S)"
+  if gan_the "${lan_moi}" "${bo}"; then
+    LAN="${lan_moi}"
     canh_bao "Không chụp được bản mới lúc này: đã gắn thẻ ${THE} (${LAN}) cho bản sao lưu gần nhất trước đó. Dữ liệu sau bản đó không có trong bản này"
     restic snapshots --compact --tag "onebee-box,${THE},${LAN}" || true
   else
-    LAN=""
-    canh_bao "KHÔNG có bản sao lưu nào chụp trước lần cài này để quay lại"
+    canh_bao "Có bản sao lưu trước lần cài này nhưng CHƯA gắn được thẻ ${THE}, lịch dọn có thể xóa: $(cut -c1-8 <<<"${bo}" | tr '\n' ' ')"
   fi
 }
 
@@ -163,9 +175,14 @@ case "${ONEBEE_BO_QUA_SAO_LUU:-}" in
   *) die "ONEBEE_BO_QUA_SAO_LUU chỉ nhận giá trị 1" ;;
 esac
 
-# Chưa cài Box bao giờ, hoặc lần cài đầu còn dở: chưa có gì để sao lưu
-if [[ "${viec}" == cai-lan-dau || ! -x "${LENH}" || ! -f "${LIB}/common.sh" || ! -f /etc/systemd/system/onebee-box-sao-luu.timer ]]; then
-  ghi_do_dang cai-lan-dau "${NAY}"
+# Chưa cài Box bao giờ, hoặc lần cài đầu còn dở và kho chưa có bản sao lưu đầy đủ nào: chưa có gì để giữ. Lần cài đầu hỏng ở bước cuối mà
+# Box vẫn được dùng (đã có bản sao lưu đêm) thì xử lý như mọi lần cài dở khác
+co_box() { [[ -x "${LENH}" && -f "${LIB}/common.sh" && -f /etc/systemd/system/onebee-box-sao-luu.timer ]]; }
+co_ban_sao_luu() { mo_kho && [[ -f "${RESTIC_REPOSITORY}/config" ]] && du_bo "$(ban_chup onebee-box)"; }
+if ! co_box || { [[ "${viec}" == cai-lan-dau ]] && ! co_ban_sao_luu; }; then
+  [[ "${viec}" == cai-lan-dau ]] || bat_dau="${NAY}"
+  log "Box chưa cài xong lần đầu, chưa có dữ liệu để sao lưu trước"
+  ghi_do_dang cai-lan-dau "${bat_dau}"
   exit 0
 fi
 
@@ -202,6 +219,11 @@ sau="$(ban_chup onebee-box)" || die "Không đọc được kho sao lưu Box sau
 # Bản mới = có sau mà không có trước. Bắt buộc có cả bản CSDL (kèm khóa bí mật) lẫn bản thư mục chung; phòng ban nào có thì gắn luôn
 moi="$(while read -r id con_lai; do [[ "${truoc}" == *"${id}"* ]] || printf '%s %s\n' "${id}" "${con_lai}"; done <<<"${sau}")"
 du_bo "${moi}" || die "Sao lưu báo xong nhưng kho không có đủ bản mới (dữ liệu, thư mục chung)"
+# Lệnh sao-luu có thể báo xong dù một phòng ban chụp lỗi → tự đối chiếu
+phong="$(ds_phong)" || die "Không đọc được danh sách phòng ban"
+for ma in ${phong}; do
+  grep -Eq "[ ,]phong-${ma}(,|\$)" <<<"${moi}" || die "Phòng ${ma} không có trong bản sao lưu vừa chụp"
+done
 LAN="nang-cap-$(date +%Y%m%d-%H%M%S)"
 gan_the "${LAN}" "${moi}" || die "Không gắn được thẻ ${THE} vào bản sao lưu"
 
