@@ -68,6 +68,20 @@ def tao_xu_ly(khoa, phia_sau):
             duong_dan = urllib.parse.urlsplit(self.path).path
             print(f"{time.strftime('%Y-%m-%dT%H:%M:%S%z')} {nguoi or '-'} {self.command} {duong_dan} {ma}", file=sys.stderr, flush=True)
 
+        def parse_request(self):
+            self._con_than = False
+            if not super().parse_request():
+                return False
+            self._con_than = "Transfer-Encoding" in self.headers or (self.headers.get("Content-Length") or "0").strip() != "0"
+            return True
+
+        def end_headers(self):
+            # Trả lời khi chưa đọc hết thân yêu cầu thì đóng kết nối: Caddy dùng lại kết nối cho yêu cầu sau, phần thân còn sót
+            # sẽ bị hiểu thành một yêu cầu mới
+            if self._con_than and not self.close_connection:
+                self.send_header("Connection", "close")
+            super().end_headers()
+
         def tra(self, ma, du_lieu, nguoi=None, dong=False):
             than = json.dumps(du_lieu, ensure_ascii=False).encode()
             self.send_response_only(ma)
@@ -143,6 +157,7 @@ def tao_xu_ly(khoa, phia_sau):
                 return self.tra(200, {"ten": nguoi, "vai_tro": vai_tro}, nguoi)
             try:
                 than = self.doc_than()
+                self._con_than = False
             except (QuaLon, ValueError):
                 return self.tra(413, {"loi": "Dữ liệu gửi lên quá 1 MB"}, nguoi, dong=True)
             tieu_de = {k: v for k, v in self.headers.items()

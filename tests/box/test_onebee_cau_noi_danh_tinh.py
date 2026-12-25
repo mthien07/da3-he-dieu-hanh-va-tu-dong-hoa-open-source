@@ -71,6 +71,25 @@ class PhiaSau(ThreadingHTTPServer):
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
 
+def so_tra_loi(cong, *yeu_cau):
+    """Gửi liền các yêu cầu trên MỘT kết nối, trả danh sách mã nhận được tới khi máy chủ đóng hoặc im 1 giây."""
+    with socket.create_connection(("127.0.0.1", cong), 5) as s:
+        s.sendall(b"".join(yeu_cau))
+        s.settimeout(1)
+        nhan = b""
+        try:
+            while manh := s.recv(65536):
+                nhan += manh
+        except (TimeoutError, ConnectionResetError):
+            pass
+    return [int(x) for x in re.findall(rb"HTTP/1\.1 (\d{3})", nhan)]
+
+
+def yeu_cau_tho(dong_dau, nguoi, than=b"", tieu_de=""):
+    dau = f"{dong_dau} HTTP/1.1\r\nHost: x\r\nRemote-User: {nguoi}\r\nRemote-Groups: nhan_vien\r\n{tieu_de}"
+    return (dau + ("" if "Transfer-Encoding" in tieu_de else f"Content-Length: {len(than)}\r\n") + "\r\n").encode() + than
+
+
 class CauNoi(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -104,6 +123,14 @@ class CauNoi(unittest.TestCase):
 
     def setUp(self):
         self.ps.nhan.clear()
+
+    def test_than_chua_doc_khong_thanh_yeu_cau_moi(self):
+        trong = yeu_cau_tho("GET /api/ghi_chu", "binh")
+        self.assertEqual(so_tra_loi(self.cong, yeu_cau_tho("GET /api/toi", "an", trong), trong), [200])
+        self.assertEqual(self.ps.nhan, [])
+        # Đọc hết thân thì kết nối vẫn dùng lại được
+        self.assertEqual(so_tra_loi(self.cong, yeu_cau_tho("POST /api/ghi_chu", "an", b"{}"), yeu_cau_tho("GET /api/toi", "an")),
+                         [200, 200])
 
     def goi(self, method="GET", path="/api/ghi_chu", headers=None, body=None, nguoi=("an", "nhan_vien")):
         h = dict(headers or {})
