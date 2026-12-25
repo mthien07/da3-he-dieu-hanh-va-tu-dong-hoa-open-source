@@ -35,7 +35,7 @@ Mỗi dòng đọc từ tệp giấy phép trong kho mã chính thức **đúng 
 | Kestra (ứng viên, bị loại ở QĐ6) | 2.0.10 (+ plugin-email 1.6.8) | Apache-2.0 | https://raw.githubusercontent.com/kestra-io/kestra/v2.0.10/LICENSE | Có |
 | Keycloak (phương án lùi của Authelia, không dựng thử) | 26.8.2 | Apache-2.0 | https://raw.githubusercontent.com/keycloak/keycloak/26.8.2/LICENSE.txt | Có |
 | Python (image chính chủ, chạy cầu nối danh tính và dịch vụ tệp) | 3.14.10 (`python:3.14.10-slim-trixie`) | Python-2.0 (gồm PSF-2.0); gói Debian trong image giữ giấy phép riêng | https://raw.githubusercontent.com/python/cpython/v3.14.10/LICENSE | Có |
-| Ollama (đang dùng) | 0.34.4 | MIT | https://raw.githubusercontent.com/ollama/ollama/v0.34.4/LICENSE | Có |
+| Ollama (đang dùng) | 0.40.24 | MIT | https://raw.githubusercontent.com/ollama/ollama/v0.40.24/LICENSE | Có |
 | Uptime Kuma (đang dùng) | 2.5.5 | MIT | https://raw.githubusercontent.com/louislam/uptime-kuma/2.5.5/LICENSE | Có |
 | restic rest-server (đang dùng) | 0.14.0 | BSD-2-Clause | https://raw.githubusercontent.com/restic/rest-server/v0.14.0/LICENSE | Có |
 | Mô hình Gemma 4 (`gemma4:e2b-it-qat`) | Gemma 4 | Apache-2.0 | https://ai.google.dev/gemma/apache_2 (trang https://ai.google.dev/gemma/terms ghi Gemma 4 dùng giấy phép này; Gemma Terms of Use chỉ áp cho các dòng ở Phụ lục) | Có |
@@ -537,7 +537,7 @@ Digest là của bản đa kiến trúc (index), lấy bằng `docker buildx ima
 | Kho tệp phi cấu trúc | `docker.io/chrislusf/seaweedfs:4.53@sha256:ccad23e18639c8b98cee17e7100b95830a06077b56d8e5b006d6dcf8ec5e94a0` |
 | Kiểm dịch | Dựng từ `docker.io/clamav/clamav:1.5.4-debian13-slim@sha256:76a9c3b63764b78178dc68fa7efcceca0cde2c8c9d4f925a8e697cb4511f8fdc`, bỏ `libclamunrar` và dồn về một lớp (QĐ5); nơi dựng chờ anh Thiện quyết |
 | Động cơ quy trình | `docker.io/nodered/node-red:5.0.9@sha256:2ccd38b4066648bd5e17430c50a2f8102c566a82fd4f2fc5c342e61664d6896f` (+ gói `node-red-node-email` 5.2.5) |
-| Mô hình AI | Ollama `0.34.4` + `gemma4:e2b-it-qat` (giữ nguyên) |
+| Mô hình AI | Ollama `0.34.4` (nâng lên `0.40.24` tháng 12/2026) + `gemma4:e2b-it-qat` (giữ nguyên) |
 
 Đã thử nhưng không chọn: `docker.io/flowable/flowable-rest:8.0.0@sha256:708dfa32f27b93180bb6e7a30684d881d995fe257f5b8413e14b20a55c25672d`,
 `docker.io/kestra/kestra:v2.0.10-slim@sha256:eb1ff43db0a1008cdc7d8a8967928f1a2bdf8ae07942f2ba1679dc27e208f793`.

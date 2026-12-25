@@ -20,7 +20,7 @@ onebee_box_ssh_dir: /etc/onebee-box/secrets/ssh  # khóa SSH quản trị máy t
 # Động cơ quy trình Node-RED (Apache-2.0) thay công cụ fair-code cũ (ADR 0006 QĐ6, ADR 0007).
 onebee_box_images:
   caddy: docker.io/library/caddy:2.11.4@sha256:0c994536bddb66445885237f1a5dcc1916bccea922661c76b4e9fc24061f9b52
-  ollama: docker.io/ollama/ollama:0.34.4@sha256:8262851b2846b87c649eddf3e76beb270c52f4d1bc94559f47efde16b0841551
+  ollama: docker.io/ollama/ollama:0.40.24@sha256:f9a92abdf334d4b28a0f4549ba42b155382ed8cfb154e9a88411daa61fad8c60
   # Node-RED 5.0.9 (Apache-2.0): digest bản đa kiến trúc lấy ngày 16/11/2026
   node_red: docker.io/nodered/node-red:5.0.9@sha256:2ccd38b4066648bd5e17430c50a2f8102c566a82fd4f2fc5c342e61664d6896f
   uptime_kuma: docker.io/louislam/uptime-kuma:2.5.5@sha256:c74379ac4509ce2d2c2633f509e67003ee2e45b6e995c5e43fc101f45a0e1fbe

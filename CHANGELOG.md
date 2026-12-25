@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Đổi
+- Ollama 0.34.4 → 0.40.24. Model đã tải giữ nguyên, không tải lại.
+- Trợ lý AI gọi model với `temperature` 0.3, đúng cấu hình mà bộ chấm dùng (trước đây bộ chấm đặt 0.3 còn Box chạy theo mặc định của model).
+- Nhật ký dịch vụ Trợ lý AI ghi lý do khi model không trả lời (thiếu RAM, chưa tải model, hết giờ…), không ghi câu hỏi.
+
 ## [2.3.4] — 05/12/2026 — Tài liệu khớp mã, việc còn mở trên Issues
 
 Chỉ đổi tài liệu, kiểm thử và CI; không đổi bộ cài, không cần nâng cấp.
