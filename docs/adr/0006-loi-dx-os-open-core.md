@@ -576,7 +576,8 @@ Lý do: theo số đo, ngân sách 1,5 GB phải đúng cả lúc đỉnh. `clam
 tới lần quét kế tiếp (~10 giây mỗi lượt), không chặn ngay ở lúc tải lên.
 Cập nhật 12/2026: các tệp tới trong lúc đang quét được gom vào lượt kế tiếp, tối đa 10 tệp một lượt, xoay vòng giữa người gửi.
 Mỗi người gửi tối đa 5 tệp cùng lúc, cả Box 40 tệp. Tệp vượt giới hạn quét của ClamAV (quá nhiều mục, quá nhiều lớp nén, quét quá 20 giây)
-bị từ chối, không ghi `CLEAN`.
+bị từ chối, không ghi `CLEAN`. Tệp đặt mật khẩu vẫn được nhận nhưng ghi `ENCRYPTED` (chưa kiểm được bên trong), trang web nói rõ điều này.
+Tệp có gói RAR bên trong bị từ chối vì image đã bỏ `libclamunrar`. Vùng cách ly giữ tối đa 1 GB; đầy thì tệp nhiễm mới bị xóa ngay, chỉ còn metadata.
 Đo 25/12/2026 (Docker, 4 CPU, tệp 10 MB, chữ ký thật; đỉnh RAM của container gồm cả dịch vụ Python). Box thật chưa đo:
 
 | Số người gửi cùng lúc | Người cuối chờ, mỗi tệp một lượt | Người cuối chờ, gom lượt | Đỉnh RAM trước → sau |

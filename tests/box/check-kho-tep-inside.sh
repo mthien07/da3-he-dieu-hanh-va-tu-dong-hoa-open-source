@@ -128,12 +128,30 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
         z.writestr(f"{i}.txt", b"a")
     z.write(sys.argv[2], "eicar.txt")
 PY
-ma_muc="$(c -b "${D}/jar-a1" -o "${D}/muc.json" -w '%{http_code}' -X PUT --data-binary @"${D}/nhieu-muc.docx" \
-  "https://${TEN}/files/nhieu-muc.docx")"
+ma_muc="$(c -m 180 -b "${D}/jar-a1" -o "${D}/muc.json" -w '%{http_code}' -X PUT --data-binary @"${D}/nhieu-muc.docx" \
+  "https://${TEN}/files/nhieu-muc.docx")" || true
 [ "${ma_muc}" = 422 ] || fail "Gói 10.050 mục giấu EICAR không bị từ chối (mã ${ma_muc}): $(head -c 300 "${D}/muc.json")"
 [ "$(psql_box "SELECT count(*) FROM onebee.tep_dinh_kem WHERE ten_tep = 'nhieu-muc.docx' AND trang_thai_quet = 'CLEAN'")" = 0 ] \
   || fail "Tệp không quét hết được vẫn ghi CLEAN"
 pass "Gói nén vượt giới hạn quét: 422, không ghi CLEAN"
+
+# Tệp đặt mật khẩu: vẫn nhận, nhưng ghi ENCRYPTED chứ không ghi sạch
+python3 - "${D}/mat-khau.docx" <<'PY'
+import io, sys, zipfile
+b = io.BytesIO()
+with zipfile.ZipFile(b, "w") as z:
+    z.writestr("a.txt", b"noi dung")
+d = bytearray(b.getvalue())
+for dau, lech in ((b"PK\x03\x04", 6), (b"PK\x01\x02", 8)):   # bật cờ mã hóa
+    d[d.index(dau) + lech] |= 1
+open(sys.argv[1], "wb").write(d)
+PY
+ma_mk="$(c -m 180 -b "${D}/jar-a1" -o "${D}/mk.json" -w '%{http_code}' -X PUT --data-binary @"${D}/mat-khau.docx" \
+  "https://${TEN}/files/mat-khau.docx")" || true
+[ "${ma_mk}" = 201 ] || fail "Tệp đặt mật khẩu không được nhận (mã ${ma_mk}): $(head -c 300 "${D}/mk.json")"
+[ "$(psql_box "SELECT trang_thai_quet FROM onebee.tep_dinh_kem WHERE ten_tep = 'mat-khau.docx'")" = ENCRYPTED ] \
+  || fail "Tệp đặt mật khẩu không được ghi ENCRYPTED"
+pass "Tệp đặt mật khẩu: nhận, ghi ENCRYPTED"
 
 # Năm tệp cùng lúc: gom lượt, chỉ đúng tệp nhiễm bị chặn
 truoc="$(date +%s)"

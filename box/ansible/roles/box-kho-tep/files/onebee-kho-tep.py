@@ -6,7 +6,7 @@
   chép từ Authelia. Caddy xóa bản do máy khách gửi trước khi xác thực. Thiếu danh tính → 401.
 - Tệp tải lên đi qua vùng chờ quét. `clamscan` chạy từng lượt (một tác vụ tại một thời điểm, không có clamd thường trú — QĐ5);
   các tệp tới trong lúc đang quét được gom vào lượt kế tiếp, vì gần hết thời gian một lượt là nạp chữ ký.
-  Sạch (`CLEAN`) mới được đẩy vào SeaweedFS; nhiễm (`INFECTED`) bị giữ trong vùng cách ly và không tải xuống được.
+  Sạch (`CLEAN`) mới được đẩy vào SeaweedFS; tệp đặt mật khẩu cũng được nhận nhưng ghi `ENCRYPTED` (chưa kiểm được bên trong); nhiễm (`INFECTED`) bị giữ trong vùng cách ly và không tải xuống được.
   Tệp vượt giới hạn quét (nén quá nhiều lớp, quá nhiều mục, quét quá lâu) KHÔNG được coi là sạch.
 - Metadata tệp ghi/đọc bảng onebee.tep_dinh_kem qua cầu nối danh tính (JWT 60 giây của chính người dùng, RLS trong CSDL);
   dịch vụ không có quyền chủ CSDL và không tự viết thẳng vào PostgreSQL.
@@ -17,6 +17,7 @@ Lệnh phụ: `onebee-kho-tep.py cap-nhat-chu-ky <thư-mục-nguồn> <thư-mụ
 """
 import hashlib
 import json
+import mmap
 import os
 import re
 import shutil
@@ -31,6 +32,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import zipfile
+import zlib
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -46,7 +49,10 @@ KHOI_DONG_QUET = 120   # giây dành cho nạp chữ ký (Box yếu, ổ chậm)
 CHO_TOI_DA_NGUOI = 5   # số tệp một người được gửi cùng lúc
 CHO_TOI_DA = 40        # số tệp cả Box nhận cùng lúc (tối đa 400 MB trên ổ ở vùng chờ)
 HAN_NHAN = 600         # giây nhận xong thân một tệp; máy gửi im 30 giây cũng coi như đã bỏ đi
+HAN_BO = 15            # giây đọc bỏ thân của tệp bị từ chối trước khi trả lời và đóng kết nối
 HAN_CHO = 240          # giây chờ kết quả quét tối đa của một tệp
+CACH_LY_TOI_DA = 1024 ** 3   # vùng cách ly đầy thì tệp nhiễm mới bị xóa ngay, chỉ còn metadata; tệp đang giữ không bị đụng
+CO_MAT_KHAU = "Heuristics.Encrypted"   # tiền tố clamscan in khi có --alert-encrypted; mã độc và vượt giới hạn được báo trước loại này
 VUOT_GIOI_HAN = "Heuristics.Limits.Exceeded"   # tiền tố clamscan in khi có --alert-exceeds-max
 
 
@@ -82,12 +88,31 @@ class TepCho:
         self.nguoi = nguoi
         self.con_noi = con_noi
         self.rieng = False   # đã quét chung một lần mà chưa có kết quả → lần sau quét một mình
+        self.bo_di = False   # người gửi đã thôi chờ: không quét lại
         self.ket_qua = None
         self.xong = threading.Event()
 
     def tra(self, ket_qua) -> None:
         self.ket_qua = ket_qua
         self.xong.set()
+
+
+NANG_NHE = ("CLEAN", "ENCRYPTED", "VUOT_GIOI_HAN", "INFECTED")
+
+
+def odf_co_mat_khau(duong_dan: str) -> bool:
+    """ODT/ODS đặt mật khẩu: clamscan báo OK vì gói zip không gắn cờ mã hóa, việc mã hóa chỉ khai trong manifest."""
+    try:
+        with zipfile.ZipFile(duong_dan) as z, z.open("META-INF/manifest.xml") as f:
+            return b"encryption-data" in f.read(MAX_UPLOAD_BYTES)
+    except (OSError, KeyError, ValueError, RuntimeError, NotImplementedError, EOFError, zipfile.BadZipFile, zlib.error):
+        return False
+
+
+def co_goi_rar(duong_dan: str) -> bool:
+    """Image kiểm dịch đã bỏ libclamunrar nên clamscan báo OK cho gói RAR (kể cả đổi đuôi hoặc nhúng trong tệp khác) mà chưa mở ra."""
+    with open(duong_dan, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+        return m.find(b"Rar!\x1a\x07") >= 0
 
 
 def doc_ket_qua(dau_ra: str, tin_dong_ok: bool) -> dict[str, tuple[str, str]]:
@@ -97,10 +122,10 @@ def doc_ket_qua(dau_ra: str, tin_dong_ok: bool) -> dict[str, tuple[str, str]]:
         duong_dan, _, noi_dung = dong.partition(": ")
         if noi_dung.endswith(" FOUND"):
             ten = noi_dung[:-len(" FOUND")]
-            if not ten.startswith(VUOT_GIOI_HAN):
-                kq[duong_dan] = ("INFECTED", ten)
-            elif kq.get(duong_dan, ("",))[0] != "INFECTED":
-                kq[duong_dan] = ("VUOT_GIOI_HAN", ten)
+            loai = "VUOT_GIOI_HAN" if ten.startswith(VUOT_GIOI_HAN) else "ENCRYPTED" if ten.startswith(CO_MAT_KHAU) else "INFECTED"
+            # Một tệp nhiều dòng thì giữ kết luận nặng nhất
+            if NANG_NHE.index(loai) > NANG_NHE.index(kq.get(duong_dan, ("CLEAN",))[0]):
+                kq[duong_dan] = (loai, ten)
         elif noi_dung == "OK" and tin_dong_ok:
             kq.setdefault(duong_dan, ("CLEAN", "OK"))
     return kq
@@ -130,6 +155,7 @@ class HangQuet:
             self._dk.notify()
         if not tep.xong.wait(HAN_CHO):
             with self._dk:
+                tep.bo_di = True
                 if tep in self._cho:
                     self._cho.remove(tep)
             raise RuntimeError("chờ kiểm dịch quá lâu, hãy gửi lại sau")
@@ -184,7 +210,7 @@ class HangQuet:
             finally:
                 with self._dk:
                     self._han_luot = 0.0
-                    self._cho.extend(lam_lai)
+                    self._cho.extend(t for t in lam_lai if not t.bo_di)
                 for tep in luot:
                     if tep not in lam_lai and not tep.xong.is_set():
                         tep.tra(RuntimeError("bộ kiểm dịch gặp lỗi, hãy gửi lại sau"))
@@ -197,9 +223,22 @@ class HangQuet:
         qua_han = False
         # Thư mục tạm riêng từng lượt: clamscan bị dừng giữa chừng thì không tự dọn phần đã giải nén
         with tempfile.TemporaryDirectory(dir=self.tam_dir, ignore_cleanup_errors=True) as tam:
+            # Quét qua liên kết cứng: người gửi hết hạn chờ và xóa tệp của mình giữa lượt thì các tệp khác vẫn có kết quả
+            vao = os.path.join(tam, "vao")
+            os.mkdir(vao, 0o700)
+            can_quet: dict[str, TepCho] = {}
+            for tep in luot:
+                lien_ket = os.path.join(vao, os.path.basename(tep.duong_dan))
+                try:
+                    os.link(tep.duong_dan, lien_ket)
+                except FileNotFoundError:
+                    continue   # người gửi vừa bỏ đi
+                can_quet[lien_ket] = tep
+            if not can_quet:
+                return []
             with subprocess.Popen(
-                [self.clamscan_cmd, "--no-summary", f"--database={self.clamav_dir}", "--alert-exceeds-max=yes",
-                 f"--max-scantime={QUET_TOI_DA_MS}", f"--tempdir={tam}", *(t.duong_dan for t in luot)],
+                [self.clamscan_cmd, "--no-summary", f"--database={self.clamav_dir}", "--alert-exceeds-max=yes", "--alert-encrypted=yes",
+                 f"--max-scantime={QUET_TOI_DA_MS}", f"--tempdir={tam}", *can_quet],
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace",
             ) as proc:
                 try:
@@ -214,15 +253,15 @@ class HangQuet:
         # Bị dừng vì quá hạn: dòng đã in là tệp đã quét xong. Mã lạ khác (thiếu RAM, chữ ký hỏng): không tin dòng OK nào
         kq = doc_ket_qua(dau_ra, tin_dong_ok=qua_han or proc.returncode in (0, 1))
         lam_lai = []
-        for tep in luot:
-            if tep.duong_dan in kq:
-                tep.tra(kq[tep.duong_dan])
-            elif len(luot) > 1:
+        for lien_ket, tep in can_quet.items():
+            if lien_ket in kq:
+                tep.tra(kq[lien_ket])
+            elif len(can_quet) > 1:
                 tep.rieng = True
                 lam_lai.append(tep)
-        if len(kq) < len(luot):
+        if len(kq) < len(can_quet):
             # Chi tiết chỉ vào nhật ký: đường dẫn trong đó là tệp của người khác, không trả cho người gửi
-            ghi_log(f"Lượt quét {len(luot)} tệp thiếu {len(luot) - len(kq)} kết quả (mã {proc.returncode}, "
+            ghi_log(f"Lượt quét {len(can_quet)} tệp thiếu {len(can_quet) - len(kq)} kết quả (mã {proc.returncode}, "
                     f"quá hạn: {qua_han}): {(loi or dau_ra).strip()[-300:]}")
         return lam_lai
 
@@ -439,6 +478,13 @@ class KhoTepStore:
             return 422, {"loi": "Không kiểm dịch hết được tệp (nén quá nhiều lớp, quá nhiều mục hoặc quá lớn khi giải nén) — "
                                 "tệp chưa được lưu. Hãy tách nhỏ hoặc lưu lại tệp rồi gửi lại"}
 
+        if trang_thai in ("CLEAN", "ENCRYPTED") and co_goi_rar(tam):
+            ghi_log(f"Từ chối {ma_tep} của {nguoi}: có gói RAR")
+            return 422, {"loi": "Trong tệp có gói RAR, Box không kiểm dịch được bên trong — tệp chưa được lưu. "
+                                "Hãy giải nén rồi gửi từng tệp"}
+        if trang_thai == "CLEAN" and odf_co_mat_khau(tam):
+            trang_thai, chi_tiet = "ENCRYPTED", "ODF.Encrypted"
+
         ban_ghi = {
             "ten_tep": ten_sach,
             "kich_thuoc": kich_thuoc,
@@ -447,8 +493,11 @@ class KhoTepStore:
             "ket_qua_quet": chi_tiet,
         }
 
-        if trang_thai != "CLEAN":
-            os.replace(tam, os.path.join(self.cach_ly_dir, f"{ma_tep}_{ten_sach}"))
+        if trang_thai not in ("CLEAN", "ENCRYPTED"):
+            if sum(d.stat().st_size for d in os.scandir(self.cach_ly_dir)) + kich_thuoc <= CACH_LY_TOI_DA:
+                os.replace(tam, os.path.join(self.cach_ly_dir, f"{ma_tep}_{ten_sach}"))
+            else:
+                ghi_log(f"CẢNH BÁO: vùng cách ly đã đầy, xóa luôn tệp nhiễm {ma_tep} của {nguoi} (metadata vẫn ghi)")
             ma, kq = self._ghi_metadata(ban_ghi, nguoi, nhom)
             bam("metadata")
             if ma not in (200, 201):
@@ -551,7 +600,9 @@ class KhoTepHandler(BaseHTTPRequestHandler):
     def _con_noi(self) -> bool:
         """Máy khách (Caddy) còn giữ kết nối không. Gọi sau khi đã đọc hết thân."""
         try:
-            if not select.select([self.connection], [], [], 0)[0]:
+            cho = select.poll()   # không dùng select.select: hỏng khi số hiệu kết nối từ 1024 trở lên
+            cho.register(self.connection, select.POLLIN)
+            if not cho.poll(0):
                 return True
             return self.connection.recv(1, socket.MSG_PEEK) != b""
         except (OSError, ValueError):
@@ -568,13 +619,16 @@ class KhoTepHandler(BaseHTTPRequestHandler):
     def _doc_than(self, f) -> tuple[int, str] | None:
         """Ghi thân yêu cầu vào f (None = đọc bỏ), trả (số byte, SHA-256); quá MAX_UPLOAD_BYTES trả None.
         Máy gửi đứt mạng hoặc quá chậm thì ném KhachNgat, để không giữ mãi một chỗ trong hàng."""
-        self._han_nhan = time.monotonic() + HAN_NHAN
-        self.connection.settimeout(30)
+        han = HAN_NHAN if f else HAN_BO   # tệp bị từ chối không được giữ kết nối lâu: chúng không tính vào số chỗ của người gửi
+        self._han_nhan = time.monotonic() + han
+        self.connection.settimeout(min(30, han))
         try:
             kq = self._doc_than_tho(f)
             self._con_than = kq is None
             return kq
-        except (ConnectionError, TimeoutError) as e:
+        except (KhachNgat, ConnectionError, TimeoutError) as e:
+            if f is None:
+                return None   # vẫn trả lời từ chối; thân chưa đọc hết nên kết nối đóng sau đó
             raise KhachNgat from e
         finally:
             self.connection.settimeout(None)

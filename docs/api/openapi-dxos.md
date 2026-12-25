@@ -42,7 +42,7 @@ Cầu nối ký JWT **HS256** sống 60 giây (`sub` = tên đăng nhập, `role
 | `/api/khao_sat` | Khảo sát ẩn danh sau triển khai |
 | `/api/khao_sat_tong_hop` | Khung nhìn tổng hợp phục vụ bảng điều hành |
 | `/api/tinh_trang_may` | Tình trạng máy trạm do `onebee-bao-tinh-trang` gửi kèm chữ ký HMAC |
-| `/api/tep_dinh_kem` | Siêu dữ liệu tệp: `DANG_QUET`, `CLEAN`, `INFECTED` |
+| `/api/tep_dinh_kem` | Siêu dữ liệu tệp: `PENDING_SCAN`, `CLEAN`, `ENCRYPTED` (có mật khẩu, chưa kiểm được bên trong), `INFECTED` |
 | `/api/tai_lieu_tri_thuc`, `/api/lich_su_hoi_ai` | Tri thức nạp cho Trợ lý AI và lịch sử hỏi đáp |
 
 Áp dụng `GET`, `POST`, `PATCH`, `DELETE` theo quyền của bảng; PostgREST trả mã lỗi chuẩn của nó.
@@ -56,7 +56,7 @@ Caddy bỏ tiền tố `/files` trước khi chuyển tới dịch vụ. Mọi t
 | Đường dẫn | Việc |
 |---|---|
 | `GET /files/danh-sach` | Danh sách tệp người dùng được thấy (nhân viên: tệp của mình; quản lý/kỹ thuật: theo quyền) |
-| `GET /files/<ma_tep>` | Tải tệp đã `CLEAN`; tệp `INFECTED` không tải được |
+| `GET /files/<ma_tep>` | Tải tệp `CLEAN` hoặc `ENCRYPTED`; tệp `INFECTED` không tải được |
 | `PUT /files/<ten_tep>` hoặc `POST /files/<ten_tep>` | Tải lên thân nhị phân. Quá 10 MB trả `413`; đuôi tệp ngoài danh mục cho phép trả `415`; tệp rỗng trả `400`; nhiễm mã độc trả `422` và tệp bị cách ly; nén quá nhiều lớp/mục nên không quét hết được trả `422`, không lưu; một người gửi quá 5 tệp cùng lúc trả `429`; chưa quét được hoặc Box quá tải trả `503` (kèm `Retry-After`, gửi lại được). Mỗi tệp chờ kiểm dịch khoảng 10–30 giây |
 | `GET /files/suc-khoe` | Tình trạng dịch vụ và SeaweedFS (chỉ gọi nội bộ) |
 
