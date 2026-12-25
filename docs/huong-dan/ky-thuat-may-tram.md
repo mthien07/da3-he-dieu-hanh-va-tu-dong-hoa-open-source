@@ -66,6 +66,7 @@ tài khoản khác bị từ chối). Kỹ thuật cần vào máy trạm bằng
 ```bash
 sudo onebee-box dong-bo-may ketoan-01      # đẩy lại /etc/onebee/may-tram.env từ Box xuống máy (cũng chỉ tới máy đã chứng minh được)
 sudo onebee-box xoay-khoa --may ketoan-01  # đổi mật khẩu kho HTTP + khóa hoi của máy rồi đẩy xuống máy (--tat-ca: mọi máy; --box: khóa phía Box)
+sudo onebee-box doi-khoa-quan-tri          # đổi khóa SSH mà Box dùng để vào mọi máy trạm (nghi lộ khóa, đổi người kỹ thuật, hoặc định kỳ)
 sudo onebee-box thu-hoi-may ketoan-01      # mất máy, nhân viên nghỉ, nghi bị giả mạo (hỏi xác nhận; --dong-y để bỏ hỏi)
 ```
 `xoay-khoa` dùng khi nghi lộ khóa, sau khi bật HTTPS (mật khẩu đã đi qua mạng dạng rõ vẫn còn hiệu lực), hoặc định kỳ. `--may/--tat-ca` đổi mật khẩu kho HTTP
@@ -75,6 +76,17 @@ riêng cho từng máy chưa nhận ("Máy trạm <tên> hiện đang tắt … 
 để áp dụng — ghi lại mật khẩu mới bằng `sudo onebee-box in-khoa`. Khi khóa gửi tình trạng dùng chung còn bật, `--box` đổi cả khóa này và **tự đẩy xuống mọi máy**
 (như `dong-bo-may --tat-ca`) ngay sau bộ cài. `xoay-khoa` không chạy chồng với sao lưu (đang sao lưu thì báo "thử lại sau"). **Không xoay** `RESTIC_PASSWORD` (chưa từng đi qua mạng; đổi là mất bản sao lưu cũ). Khóa gửi tình trạng dùng chung chỉ còn là bộ lọc rác: khi mọi máy đã chạy bản desktop mới, đặt `onebee_box_khoa_tinh_trang_chung: false`
 (động cơ quy trình thôi đòi khóa, Box thôi đẩy `TINH_TRANG_KEY`).
+
+`doi-khoa-quan-tri` sao lưu Box trước (phải có cả khóa mới lẫn khóa cũ), rồi với từng máy: thêm khóa mới, vào thử bằng khóa mới, sửa `may-tram.env`,
+gỡ khóa cũ và thử lại để chắc khóa cũ bị từ chối. Máy đang tắt, đang đi công tác hoặc lỗi giữa chừng được in tên "CHƯA đổi" và giữ khóa cũ; Box giữ cả
+hai khóa (`quan-tri` và `quan-tri.cu` trong `/etc/onebee-box/secrets/ssh`), mọi lệnh khác vẫn vào được máy đó. **Bật máy lên rồi chạy lại đúng lệnh này** để
+làm tiếp; khóa cũ chỉ bị bỏ khi mọi máy đã đổi xong. Máy không bao giờ quay lại thì `thu-hoi-may`. Sau khi xong, tệp `may-tram.env` cất từ trước không dùng
+lại được: cài lại máy thì in cấu hình mới bằng `them-may`. Nghi khóa đã lộ thì máy trong danh sách "CHƯA đổi" vẫn còn nhận khóa cũ, cần làm sớm.
+Đang chạy bộ cài trên máy trạm thì máy đó được tính là "CHƯA đổi"; chờ bộ cài xong rồi chạy lại lệnh.
+
+Đổi xong, khóa cũ cất ở `/etc/onebee-box/secrets/ssh/quan-tri.da-bo` (chỉ root đọc, không lệnh nào tự dùng). Máy bị khôi phục về bản chụp trước
+lúc đổi (Timeshift) thì chỉ nhận khóa cũ: chạy `sudo mv /etc/onebee-box/secrets/ssh/quan-tri.da-bo /etc/onebee-box/secrets/ssh/quan-tri.cu` rồi chạy lại
+`sudo onebee-box doi-khoa-quan-tri`. Chỉ làm khi lần đổi trước đã xong (không còn tệp `quan-tri.cu`). Chắc chắn không cần nữa thì xóa `quan-tri.da-bo`.
 
 `dong-bo-may` dùng khi đổi khóa/URL: cấu hình dựng từ đúng nguồn của `them-may`, thiếu khóa nào của máy thì bỏ qua máy đó (không đẩy file
 thiếu). File cũ trên máy giữ lại bản `.~`. Sau khi ghi file cấu hình, lệnh chạy lại trên máy đúng các task của bộ cài desktop (`ket-noi-box`: CA + trình duyệt;

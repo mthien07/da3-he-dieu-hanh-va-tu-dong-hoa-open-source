@@ -131,6 +131,12 @@
         group: onebee-quantri
         mode: "0700"
 
+    # Cấu hình đã đọc từ đầu bộ cài: Box có thể vừa đổi khóa SSH (doi-khoa-quan-tri) trong lúc các role trước chạy
+    - name: Đọc lại cấu hình ngay trước khi ghi khóa của Box
+      ansible.builtin.include_role:
+        name: backup-client
+        tasks_from: doc-cau-hinh
+
     - name: Chỉ nhận khóa của Box, và chỉ khi kết nối từ IP của Box
       ansible.builtin.copy:
         dest: /var/lib/onebee-quantri/.ssh/authorized_keys

@@ -293,10 +293,10 @@ class LenhNguoiDung(unittest.TestCase):
 
         def sua(txt):
             return (txt.replace("/usr/local/lib/onebee-box", lib).replace("/var/log/onebee-box", f"{t}/log")
-                    .replace("/run/onebee-box.lock", f"{t}/onebee-box.lock")
+                    .replace("/run/onebee-box.lock", f"{t}/onebee-box.lock").replace("/run/onebee-box-ssh.lock", f"{t}/ssh-lock")
                     .replace("[[ ${EUID} -eq 0 ]] ||", "[[ 1 -eq 1 ]] ||"))
         for dst, src in (("lib/common.sh", "onebee-box-common.sh.j2"), ("lib/sao-luu.sh", "onebee-box-sao-luu.sh.j2"),
-                         ("lib/chan-doan.sh", "onebee-box-chan-doan.sh.j2"), ("bin/onebee-box", "onebee-box.sh.j2")):
+                         ("lib/chan-doan.sh", "onebee-box-chan-doan.sh.j2"), ("lib/doi-khoa.sh", "onebee-box-doi-khoa.sh.j2"), ("bin/onebee-box", "onebee-box.sh.j2")):
             nd = env.from_string(open(os.path.join(TEMPLATES, src), encoding="utf-8").read()).render(**v)
             open(f"{t}/{dst}", "w", encoding="utf-8").write(sua(nd))
         shutil.copy(os.path.join(DINH_DANH, "files/onebee-nguoi-dung.py"), f"{lib}/onebee-nguoi-dung.py")

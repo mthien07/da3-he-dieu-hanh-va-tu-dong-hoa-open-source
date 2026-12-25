@@ -91,6 +91,7 @@
     - {src: onebee-box-tu-xa.sh.j2, dest: /usr/local/lib/onebee-box/tu-xa.sh, mode: "0640"}
     - {src: onebee-box-phong-ban.sh.j2, dest: /usr/local/lib/onebee-box/phong-ban.sh, mode: "0640"}
     - {src: onebee-box-quan-tri.sh.j2, dest: /usr/local/lib/onebee-box/quan-tri.sh, mode: "0640"}
+    - {src: onebee-box-doi-khoa.sh.j2, dest: /usr/local/lib/onebee-box/doi-khoa.sh, mode: "0640"}
     - {src: onebee-box-chan-doan.sh.j2, dest: /usr/local/lib/onebee-box/chan-doan.sh, mode: "0640"}
     - {src: onebee-canh-bao.sh.j2, dest: /usr/local/bin/onebee-canh-bao, mode: "0755"}
     - {src: onebee-box.sh.j2, dest: /usr/local/sbin/onebee-box, mode: "0750"}

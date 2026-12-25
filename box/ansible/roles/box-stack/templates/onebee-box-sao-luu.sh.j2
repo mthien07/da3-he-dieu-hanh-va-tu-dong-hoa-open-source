@@ -241,6 +241,19 @@ khoi_phuc_csdl() {
   echo "Đã khôi phục CSDL từ bản kết xuất $(date -r "${f}" '+%d/%m/%Y %H:%M')"
 }
 
+# Lần khôi phục trước bị dừng giữa chừng có thể để lại quan-tri thiếu hoặc dở: lấy lại từ chỗ cất gần nhất còn khóa đọc được
+tra_khoa_ssh_da_cat() {
+  local d
+  khoa_b64 "${SSH_DIR}/quan-tri" >/dev/null 2>&1 && return 0
+  while read -r d; do
+    khoa_b64 "${d}quan-tri" >/dev/null 2>&1 || continue
+    cp -p "${d}"quan-tri* "${SSH_DIR}/" && sync
+    warn "Đã lấy lại khóa SSH quản trị từ ${d}"
+    return 0
+  done < <(printf '%s\n' "${SSH_DIR}"/truoc-khoi-phuc-*/ | sort -r)
+  return 1
+}
+
 # Khôi phục toàn bộ Box: chạy trên Box ĐÃ CÀI LẠI (bộ cài OneBee Box), còn kho sao lưu cũ (ổ ngoài đã gắn lại, hoặc
 # thư mục sao-luu trong ổ dữ liệu còn nguyên khi chỉ cài lại hệ điều hành).
 # $1 = file khóa in từ 'onebee-box in-khoa' (dùng dòng restic-box=…); không đưa file thì hỏi khóa.
@@ -265,7 +278,28 @@ cmd_khoi_phuc_toan_bo() {
   rm -rf "${DATA}/ai-rag" "${DATA}/knowledge" "${DATA}/node-red" "${DATA}/uptime-kuma" "${DATA}/ho-tro" "${DATA}/authelia" "${DATA}/seaweedfs" "${KET_XUAT_DIR}" "${PHONG_SO}"
   # CA riêng do lần cài lại vừa sinh phải nhường chỗ cho CA cũ (máy trạm đã tin CA cũ): xóa CA mới rồi khôi phục CA cũ từ bản sao lưu
   rm -rf "${CA_DIR}" "${HTTPS_DAU}" "${DATA}/caddy/data/caddy/certificates"   # chứng chỉ lá Caddy đã cấp bằng CA của bản cài lại cũng bỏ   # dấu HTTPS do bản cài lại ghi cũng nhường chỗ cho dấu trong bản sao lưu (nếu có)
-  restic restore latest --tag onebee-box,csdl --target / || die "Khôi phục dữ liệu Box lỗi — chưa chạy lại dịch vụ"
+  # Khóa SSH quản trị đang có trên Box có thể là khóa duy nhất máy trạm còn nhận: chép sang bên, và để nguyên tại chỗ tới khi khôi phục xong
+  # (mất điện giữa chừng mà thiếu quan-tri thì bộ cài sẽ sinh khóa mới không máy trạm nào nhận)
+  local cat_khoa ds_ssh
+  tra_khoa_ssh_da_cat || true
+  cat_khoa="${SSH_DIR}/truoc-khoi-phuc-$(date +%Y%m%d-%H%M%S)"
+  (umask 077; mkdir -p "${cat_khoa}")
+  for f in "${SSH_DIR}"/quan-tri*; do [[ ! -f "${f}" ]] || cp -p "${f}" "${cat_khoa}/"; done
+  sync
+  if ! restic restore latest --tag onebee-box,csdl --target /; then
+    tra_khoa_ssh_da_cat || warn "KHÔNG còn khóa SSH quản trị đọc được trong ${SSH_DIR} — chưa chạy bộ cài Box, chạy lại lệnh này trước"
+    die "Khôi phục dữ liệu Box lỗi — chưa chạy lại dịch vụ. Khóa SSH trước lúc khôi phục cất ở ${cat_khoa}"
+  fi
+  # Để lẫn quan-tri.cu của hai thời điểm thì doi-khoa-quan-tri hiểu sai khóa nào là khóa cũ: bỏ tệp không có trong bản sao lưu
+  ds_ssh="$(restic ls latest --tag onebee-box,csdl "${SSH_DIR}" 2>/dev/null)" || ds_ssh=""
+  if grep -qxF "${SSH_DIR}/quan-tri" <<<"${ds_ssh}"; then
+    for f in "${SSH_DIR}"/quan-tri*; do
+      [[ ! -f "${f}" ]] || grep -qxF "${f}" <<<"${ds_ssh}" || rm -f "${f}"
+    done
+  else
+    warn "Không đọc được danh sách khóa SSH trong bản sao lưu — so ${SSH_DIR} với ${cat_khoa} trước khi chạy doi-khoa-quan-tri"
+  fi
+  rm -rf "${SSH_DIR}/da-doi-khoa"   # dấu trong bản sao lưu cũ hơn hiện trạng máy trạm: lần đổi khóa sau kiểm lại từng máy
   restic restore latest --tag onebee-box,chung --target / || warn "Khôi phục thư mục chung lỗi — thử lại lệnh này"
   # Thư mục từng phòng có trong sổ vừa lấy lại (bản chụp riêng, thẻ phong-<mã>)
   local ma

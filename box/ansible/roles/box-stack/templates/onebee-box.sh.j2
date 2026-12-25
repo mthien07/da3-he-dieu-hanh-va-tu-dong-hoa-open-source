@@ -42,6 +42,7 @@
 #   onebee-box may-chua-nhan-ca    Máy đã cấp mà chưa nhận CA hiện tại (chặn bật HTTPS)
 #   onebee-box go-khoa-hoi-may     Xóa tài khoản/khóa Trợ lý AI theo MÁY (sau khi nhân viên đã dùng khóa riêng; xem onebee_box_hoi_khoa_may)
 #   onebee-box xoay-khoa [--may <tên>|--tat-ca] [--box]   Đổi mật khẩu/khóa (kho HTTP + khóa hoi theo máy; --box: mật khẩu soạn luồng, khóa webhook, giám sát, CSDL, phiên đăng nhập)
+#   onebee-box doi-khoa-quan-tri [--dong-y]   Đổi khóa SSH mà Box dùng để vào máy trạm (máy tắt giữ khóa cũ, chạy lại để làm tiếp)
 #   onebee-box gia-han-ca          Gia hạn CA trung gian ngay (còn < 60 ngày) — tự chạy mỗi đêm sao lưu
 #   onebee-box in-ca               In vân tay + thông tin CA riêng của Box (đối chiếu khi cài CA lên thiết bị khác)
 #   onebee-box in-khoa             In các khóa bí mật để cất ngoài Box (thiếu khóa thì bản sao lưu vô dụng)
@@ -69,6 +70,8 @@ LIB=/usr/local/lib/onebee-box
 # shellcheck source=/dev/null
 [[ ! -f "${LIB}/quan-tri.sh" ]] || . "${LIB}/quan-tri.sh"
 # shellcheck source=/dev/null
+. "${LIB}/doi-khoa.sh"
+# shellcheck source=/dev/null
 . "${LIB}/chan-doan.sh"
 
 [[ ${EUID} -eq 0 ]] || die "Hãy chạy bằng quyền quản trị: sudo onebee-box $*"
@@ -86,6 +89,7 @@ cmd_trang_thai() {
   elif mountpoint -q "${BACKUP_MOUNT}"; then df -h "${BACKUP_MOUNT}" | tail -1 | awk '{print "Ổ sao lưu: đã dùng " $3 "/" $2 " (" $5 ")"}'
   else echo "Ổ sao lưu: CHƯA GẮN (${BACKUP_MOUNT})"; fi
   echo "CA riêng của Box (mã ${BOX_MA_DON_VI}): gốc còn $(ca_con_ngay root) ngày, trung gian còn $(ca_con_ngay inter) ngày (tự gia hạn khi còn < 60 ngày, lúc sao lưu đêm)"
+  ! dang_doi_khoa || warn "Đang đổi dở khóa SSH quản trị máy trạm — bật các máy còn lại rồi chạy: sudo onebee-box doi-khoa-quan-tri"
 }
 
 # Vân tay + nội dung ràng buộc của CA gốc — quản trị đối chiếu với màn hình/giấy in khi cài CA lên máy quản lý, laptop kỹ thuật, điện thoại
@@ -191,6 +195,7 @@ cap_may() {
     [[ ! -d "${DATA}/restic/${ten}" ]] || mv "${DATA}/restic/${ten}" "${DATA}/restic/${ten}.cu-${thoi_diem}"
     rm -f "${SECRETS}/thu-hoi/${ten}"
   fi
+  quen_da_doi_khoa "${ten}"   # máy cấp lại có thể còn cấu hình cũ: phải kiểm lại khóa SSH trước khi bỏ khóa cũ
   http_pw="$(secret "may-${ten}-http")"
   repo_pw="$(secret "may-${ten}-repo")"
   [[ "${TINH_TRANG_KHOA_CHUNG}" != true ]] || secret tinh-trang-key >/dev/null
@@ -238,6 +243,7 @@ cmd_thu_hoi_may() {
   hoi_khoa go may "${ten}" >/dev/null 2>&1 || true
   rm -f "${SECRETS}/may-${ten}-http" "${SECRETS}/may-${ten}-khoa" "${SECRETS}/may-${ten}-hoi" "${SECRETS}/may-${ten}-webui" \
         "${DATA}/tinh-trang-may/${ten}.json" "${PHONG_SO}/may/${ten}"
+  quen_da_doi_khoa "${ten}"
   ssh-keygen -R "${ten}" -f "${SSH_DIR}/known_hosts" >/dev/null 2>&1 || true
   dong_bo_ten_may >/dev/null
   echo "Đã thu hồi máy ${ten}. Kho sao lưu của máy vẫn còn trên Box. Cấp lại (mật khẩu kho mới, kho cũ cất riêng): sudo onebee-box them-may ${ten}"
@@ -262,6 +268,7 @@ cmd_ghim_lai_may() {
   local ten="${1:-}"
   [[ "${ten}" =~ ^[a-z0-9][a-z0-9-]{0,31}$ ]] || die "Cách dùng: sudo onebee-box ghim-lai-may <tên-máy>"
   ssh-keygen -R "${ten}" -f "${SSH_DIR}/known_hosts" >/dev/null 2>&1 || true
+  quen_da_doi_khoa "${ten}"
   echo "Đã bỏ khóa SSH đã ghim của máy ${ten}. Máy báo tình trạng lại (có chữ ký) rồi chạy: sudo onebee-box cap-nhat-may ${ten}"
 }
 
@@ -312,26 +319,31 @@ chon_may() {
 # $1=tên $2=IP $3=file known_hosts $4=StrictHostKeyChecking (yes | accept-new). Lý do thất bại in ra stderr (không in mật khẩu).
 chung_minh_may() {
   local ten="$1" ip="$2" kh="$3" mode="$4" pw dong loi
+  local -a khoa=(-i "${SSH_DIR}/quan-tri")
+  ! dang_doi_khoa || khoa+=(-i "${KHOA_QT_CU}")   # đang đổi khóa: máy chưa đổi còn nhận khóa cũ
   pw="$(secret_co_san "may-${ten}-repo")"
   loi="$(mktemp)"
   # -n: ssh KHÔNG được đọc stdin — hàm này chạy trong vòng lặp "while read" đọc danh sách máy; thiếu -n thì ssh nuốt các dòng còn lại
-  if ! dong="$(ssh -n -i "${SSH_DIR}/quan-tri" -o BatchMode=yes -o IdentitiesOnly=yes -o UserKnownHostsFile="${kh}" \
+  if ! dong="$(ssh -n "${khoa[@]}" -o BatchMode=yes -o IdentitiesOnly=yes -o UserKnownHostsFile="${kh}" \
         -o StrictHostKeyChecking="${mode}" -o HostKeyAlias="${ten}" -o UpdateHostKeys=no -o ConnectTimeout=10 \
         "onebee-quantri@${ip}" 'sudo grep -m1 "^RESTIC_PASSWORD=" /etc/onebee/may-tram.env' 2>"${loi}")"; then
     warn "Không SSH vào ${ten} (${ip}) được: $(tail -n 1 "${loi}")"
+    # Không tới được máy (tắt, khác mạng) thì chưa biết gì về máy; lỗi khác là máy có trả lời mà không đúng
+    grep -qE 'timed out|No route to host|Connection refused|Network is unreachable|Host is down' "${loi}" || KHONG_CHUNG_MINH+=("${ten}")
     rm -f "${loi}"; return 1
   fi
   rm -f "${loi}"
   dong="${dong#RESTIC_PASSWORD=}"; dong="${dong//$'\r'/}"; dong="${dong#\"}"; dong="${dong%\"}"
-  [[ -n "${pw}" && "${dong}" == "${pw}" ]]
+  [[ -n "${pw}" && "${dong}" == "${pw}" ]] || { KHONG_CHUNG_MINH+=("${ten}"); return 1; }
 }
 
 # Ghi inventory $1 với các máy (tên ở các tham số còn lại) đủ điều kiện vào được → mảng VAO_DUOC
+# KHONG_CHUNG_MINH: máy có trả lời nhưng khóa SSH lệch, từ chối khóa của Box, hoặc không biết mật khẩu kho sao lưu
 chuan_bi_may() {
   local inv="$1"; shift
   local -a ghim=()
   local t ip trang tmp kh="${SSH_DIR}/known_hosts"
-  VAO_DUOC=()
+  VAO_DUOC=(); KHONG_CHUNG_MINH=()
   mkdir -p "${SSH_DIR}"; (umask 077; touch "${kh}")
   for t in "$@"; do
     if ssh-keygen -F "${t}" -f "${kh}" >/dev/null 2>&1; then ghim+=("${t}"); fi
@@ -362,7 +374,8 @@ chuan_bi_may() {
 # Chạy playbook $1 (trong ${LIB}) trên các máy đang chọn trong CHON_MAY; $2 = tên viết tắt cho file nhật ký; $3.. = tham số ansible thêm
 chay_playbook_chon() {
   local playbook="$1" ten_log="$2"; shift 2
-  local inv log st t
+  local inv log st t khoa_cu=""
+  ! dang_doi_khoa || khoa_cu=" -o IdentityFile=${KHOA_QT_CU}"
   inv="$(mktemp)"; TEN_BO_QUA="$(mktemp)"
   TAM_DON+=("${inv}" "${TEN_BO_QUA}")
   chuan_bi_may "${inv}" "${CHON_MAY[@]}"
@@ -377,9 +390,9 @@ chay_playbook_chon() {
   (umask 077; : >"${log}")
   set +e
   # LC_ALL: Ansible đòi locale UTF-8; quản trị SSH từ máy trạm Mint mang theo LANG=vi_VN (bảng mã TCVN với Python)
-  LC_ALL=C.UTF-8 ANSIBLE_SSH_ARGS="-o UserKnownHostsFile=${SSH_DIR}/known_hosts -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ConnectTimeout=10 -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ControlMaster=auto -o ControlPersist=60s" \
+  LC_ALL=C.UTF-8 ANSIBLE_SSH_ARGS="-o UserKnownHostsFile=${SSH_DIR}/known_hosts -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ConnectTimeout=10 -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ControlMaster=auto -o ControlPersist=60s -o IdentitiesOnly=yes${khoa_cu}" \
   ANSIBLE_ROLES_PATH="${LIB}/roles" ANSIBLE_PYTHON_INTERPRETER=/usr/bin/python3 ANSIBLE_RETRY_FILES_ENABLED=False ANSIBLE_NOCOLOR=1 ANSIBLE_LOCAL_TEMP=/root/.ansible/tmp \
-    ansible-playbook -i "${inv}" -u onebee-quantri --private-key "${SSH_DIR}/quan-tri" "$@" "${LIB}/${playbook}" 9>&- 2>&1 | tee -a "${log}"
+    ansible-playbook -i "${inv}" -u onebee-quantri --private-key "${SSH_DIR}/quan-tri" "$@" "${LIB}/${playbook}" 7>&- 9>&- 2>&1 | tee -a "${log}"
   st=${PIPESTATUS[0]}
   set -e
   [[ ${st} -eq 0 ]] || warn "Có máy chưa xong (máy tắt, mất mạng hoặc lỗi) — xem ${log}. Máy đã cài lại hệ điều hành (báo HOST IDENTIFICATION HAS CHANGED / khóa SSH không khớp): sudo onebee-box ghim-lai-may <tên-máy> rồi chạy lại"
@@ -403,6 +416,14 @@ cmd_dong_bo_may() {
 
 # Đẩy cấu hình xuống các máy đang nằm trong CHON_MAY (đã qua chon_may)
 cmd_dong_bo_may_da_chon() {
+  local rc
+  giu_khoa_ssh_chung || { warn "Đang đổi khóa SSH quản trị (doi-khoa-quan-tri) — chưa đẩy cấu hình, thử lại sau"; VAO_DUOC=(); return 1; }
+  dong_bo_may_da_giu_khoa; rc=$?   # không dùng "||": gọi trực tiếp thì lỗi bất ngờ (hết chỗ tạo tệp tạm…) vẫn phải dừng lệnh
+  tha_khoa_ssh
+  return "${rc}"
+}
+
+dong_bo_may_da_giu_khoa() {
   local thu_muc t
   local -a co=() extra=()
   thu_muc="$(mktemp -d)"   # 0700; nội dung cấu hình chứa mật khẩu → xóa khi thoát (kể cả thoát lỗi)
@@ -882,11 +903,12 @@ case "${1:-}" in
   cap-khoa-hoi) shift; cmd_cap_khoa_hoi "$@" ;;
   go-khoa-hoi) shift; cmd_go_khoa_hoi "$@" ;;
   khoi-tao) with_lock cmd_khoi_tao ;;
-  sao-luu) with_lock cmd_sao_luu_co_bao_cao ;;
+  sao-luu) if [[ "${2:-}" == --cho ]]; then with_lock_cho cmd_sao_luu_co_bao_cao; else with_lock cmd_sao_luu_co_bao_cao; fi ;;   # --cho: lịch đêm chờ lệnh đang giữ khóa thay vì bỏ lượt
   khoi-phuc-thu) with_lock cmd_khoi_phuc_thu ;;
   khoi-phuc-phong) shift; with_lock cmd_khoi_phuc_phong "$@" ;;
   khoi-phuc-toan-bo) shift; with_lock cmd_khoi_phuc_toan_bo "$@" ;;
   in-khoa) cmd_in_khoa ;;
+  doi-khoa-quan-tri) shift; cmd_doi_khoa_quan_tri "$@" ;;   # tự lấy khóa sau bước xác nhận
   xoay-khoa) shift; cmd_xoay_khoa "$@" ;;   # tự lấy khóa sau bước xác nhận
   in-ca) cmd_in_ca ;;
   gia-han-ca) gia_han_ca ;;

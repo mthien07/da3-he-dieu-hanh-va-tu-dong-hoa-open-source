@@ -148,14 +148,14 @@ class KenhQuanTriRoot(unittest.TestCase):
             return (s.replace("#!/usr/bin/env bash\n", f'#!/usr/bin/env bash\nexport PATH="{t}/bin:$PATH"\n', 1)
                      .replace("/usr/local/lib/onebee-box", f"{t}/lib")
                      .replace("/var/log/onebee-box", f"{t}/log")
-                     .replace("/run/onebee-box.lock", f"{t}/lock")
+                     .replace("/run/onebee-box.lock", f"{t}/lock").replace("/run/onebee-box-ssh.lock", f"{t}/ssh-lock")
                      .replace("/etc/onebee-box/", f"{t}/etc/")
                      .replace("/var/lib/onebee-box", f"{t}/varlib")
                      .replace("[[ ${EUID} -eq 0 ]] ||", "[[ 1 -eq 1 ]] ||"))
 
         tpl = f"{STACK}/templates"
         for src, dst in (("onebee-box-common.sh.j2", "lib/common.sh"), ("onebee-box-sao-luu.sh.j2", "lib/sao-luu.sh"),
-                         ("onebee-box-quan-tri.sh.j2", "lib/quan-tri.sh"), ("onebee-box-chan-doan.sh.j2", "lib/chan-doan.sh"),
+                         ("onebee-box-quan-tri.sh.j2", "lib/quan-tri.sh"), ("onebee-box-chan-doan.sh.j2", "lib/chan-doan.sh"), ("onebee-box-doi-khoa.sh.j2", "lib/doi-khoa.sh"),
                          ("onebee-box-phong-ban.sh.j2", "lib/phong-ban.sh"),
                          ("onebee-box.sh.j2", "bin/onebee-box")):
             out = sua(env.from_string(open(f"{tpl}/{src}", encoding="utf-8").read()).render(**v))

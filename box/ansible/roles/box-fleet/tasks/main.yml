@@ -16,6 +16,25 @@
     group: root
     mode: "0700"
 
+# Mất tệp quan-tri mà còn dấu vết đã dùng (đổi khóa hoặc khôi phục bị dừng giữa chừng): sinh khóa mới thì không máy trạm nào nhận
+- name: Tìm khóa SSH quản trị và dấu vết khóa đã dùng
+  ansible.builtin.find:
+    paths: "{{ onebee_box_ssh_dir }}"
+    patterns: [quan-tri, quan-tri.cu, quan-tri.da-bo, known_hosts, "truoc-khoi-phuc-*"]
+    file_type: any
+  register: onebee_box_khoa_ssh
+
+- name: Dừng nếu khóa SSH quản trị bị mất
+  ansible.builtin.assert:
+    that: >-
+      onebee_box_khoa_ssh.matched == 0
+      or (onebee_box_ssh_dir ~ '/quan-tri') in (onebee_box_khoa_ssh.files | map(attribute='path') | list)
+    fail_msg: >-
+      Mất khóa SSH quản trị {{ onebee_box_ssh_dir }}/quan-tri nhưng Box đã từng dùng khóa này để vào máy trạm.
+      Không sinh khóa mới, vì máy trạm sẽ không nhận. Đang khôi phục dở thì chạy lại: sudo onebee-box khoi-phuc-toan-bo.
+      Không thì chép lại quan-tri và quan-tri.pub từ thư mục truoc-khoi-phuc-* gần nhất, hoặc từ bản sao lưu Box.
+    quiet: true
+
 # Mỗi Box (mỗi đơn vị) có 1 khóa riêng — không dùng chung giữa các khách hàng
 - name: Sinh khóa SSH quản trị máy trạm (lần đầu)
   ansible.builtin.command: >-
