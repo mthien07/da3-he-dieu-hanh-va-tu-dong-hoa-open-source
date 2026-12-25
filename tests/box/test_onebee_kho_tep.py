@@ -3,6 +3,8 @@
 không công bố cổng), image ClamAV dựng cục bộ đã bỏ libclamunrar, kiểm dịch từng lượt (sạch mới vào kho, nhiễm bị chặn),
 metadata ghi/đọc qua cầu nối danh tính bằng JWT của người dùng (RLS), giới hạn 10 MB và danh mục đuôi cho phép.
 Chạy: python3 -m unittest"""
+import socket
+import re
 import hashlib
 import importlib.util
 import io
@@ -285,6 +287,25 @@ class CauNoiGia:
         threading.Thread(target=self.sv.serve_forever, daemon=True).start()
 
 
+def so_tra_loi(cong, *yeu_cau):
+    """Gửi liền các yêu cầu trên MỘT kết nối, trả danh sách mã nhận được tới khi máy chủ đóng hoặc im 1 giây."""
+    with socket.create_connection(("127.0.0.1", cong), 5) as s:
+        s.sendall(b"".join(yeu_cau))
+        s.settimeout(1)
+        nhan = b""
+        try:
+            while manh := s.recv(65536):
+                nhan += manh
+        except (TimeoutError, ConnectionResetError):
+            pass
+    return [int(x) for x in re.findall(rb"HTTP/1\.1 (\d{3})", nhan)]
+
+
+def yeu_cau_tho(dong_dau, nguoi, than=b"", tieu_de=""):
+    dau = f"{dong_dau} HTTP/1.1\r\nHost: x\r\nRemote-User: {nguoi}\r\nRemote-Groups: nhan_vien\r\n{tieu_de}"
+    return (dau + ("" if "Transfer-Encoding" in tieu_de else f"Content-Length: {len(than)}\r\n") + "\r\n").encode() + than
+
+
 class KhoTepStoreTest(unittest.TestCase):
     def setUp(self):
         self.mod = nap_module()
@@ -499,6 +520,21 @@ class KhoTepStoreTest(unittest.TestCase):
                 self.assertEqual(kq[0], ma, kq)
                 self.assertIn(loi, kq[1].get("loi", ""))
         self.assertEqual(len(self.filer.tep), 1)
+
+    def test_than_chua_doc_khong_thanh_yeu_cau_moi(self):
+        self.mod.ghi_log = lambda d: None
+        sv = ThreadingHTTPServer(("127.0.0.1", 0), type("H", (self.mod.KhoTepHandler,), {"store": self.store}))
+        threading.Thread(target=sv.serve_forever, daemon=True).start()
+        self.addCleanup(sv.server_close)
+        self.addCleanup(sv.shutdown)
+        trong = yeu_cau_tho("GET /danh-sach", "binh")
+        for dau, ma in (("GET /999", 404), ("GET /suc-khoe", 200), ("PUT /", 400)):
+            with self.subTest(dau):
+                self.cau_noi.yeu_cau.clear()
+                self.assertEqual(so_tra_loi(sv.server_port, yeu_cau_tho(dau, "an", trong), trong), [ma])
+                self.assertNotIn("binh", str(self.cau_noi.yeu_cau))
+        hai_ten = yeu_cau_tho("GET /danh-sach", "an", tieu_de="Remote-User: binh\r\n")
+        self.assertEqual(so_tra_loi(sv.server_port, yeu_cau_tho("PUT /a.txt", "an", b"noi dung"), hai_ten), [201, 401])
 
     def test_gioi_han_va_danh_muc_dung_dac_ta(self):
         self.assertEqual(self.mod.MAX_UPLOAD_BYTES, 10 * 1024 * 1024)

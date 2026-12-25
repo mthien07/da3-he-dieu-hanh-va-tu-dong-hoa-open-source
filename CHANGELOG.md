@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Bảo mật
+- Cầu nối dữ liệu, Trợ lý AI và kho tệp của Box: đóng kết nối khi trả lời mà chưa đọc hết thân yêu cầu. Nên chạy lại bộ cài Box để nhận bản vá.
+
 ### Sửa
 - Kho tệp Box: tệp vượt giới hạn quét của ClamAV (quá nhiều mục hoặc quá nhiều lớp nén) trước đây được ghi là sạch dù chưa quét hết;
   nay bị từ chối (`422`) và không lưu. Tệp quét quá 20 giây trả `503` để gửi lại. Bộ cài cần chạy lại trên Box để nhận bản sửa.

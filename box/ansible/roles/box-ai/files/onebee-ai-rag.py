@@ -358,6 +358,20 @@ def tao_may_chu(cau_hinh, dia_chi):
         def log_message(self, *a):
             pass
 
+        def parse_request(self):
+            self._con_than = False
+            if not super().parse_request():
+                return False
+            self._con_than = "Transfer-Encoding" in self.headers or (self.headers.get("Content-Length") or "0").strip() != "0"
+            return True
+
+        def end_headers(self):
+            # Trả lời khi chưa đọc hết thân yêu cầu thì đóng kết nối: Caddy dùng lại kết nối cho yêu cầu sau, phần thân còn sót
+            # sẽ bị hiểu thành một yêu cầu mới
+            if self._con_than and not self.close_connection:
+                self.send_header("Connection", "close")
+            super().end_headers()
+
         def _tra(self, ma, du_lieu, nguoi="-", dong=False):
             than = json.dumps(du_lieu, ensure_ascii=False).encode("utf-8")
             self.send_response(ma)
@@ -386,6 +400,7 @@ def tao_may_chu(cau_hinh, dia_chi):
                     pass
                 return False
             raw = self.rfile.read(n) if n else b""
+            self._con_than = "Transfer-Encoding" in self.headers   # không nhận thân chunked: còn nguyên trên kết nối
             try:
                 d = json.loads(raw) if raw else None
             except ValueError:

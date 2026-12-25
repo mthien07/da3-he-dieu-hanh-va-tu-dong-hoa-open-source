@@ -509,6 +509,20 @@ class KhoTepHandler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def parse_request(self):
+        self._con_than = False
+        if not super().parse_request():
+            return False
+        self._con_than = "Transfer-Encoding" in self.headers or (self.headers.get("Content-Length") or "0").strip() != "0"
+        return True
+
+    def end_headers(self):
+        # Trả lời khi chưa đọc hết thân yêu cầu thì đóng kết nối: Caddy dùng lại kết nối cho yêu cầu sau, phần thân còn sót
+        # sẽ bị hiểu thành một yêu cầu mới
+        if self._con_than and not self.close_connection:
+            self.send_header("Connection", "close")
+        super().end_headers()
+
     def _tra_json(self, ma: int, du_lieu: dict) -> None:
         raw = json.dumps(du_lieu, ensure_ascii=False).encode("utf-8")
         try:
@@ -527,7 +541,8 @@ class KhoTepHandler(BaseHTTPRequestHandler):
             ghi_log(f"{self.command} {self.path}: máy khách đã ngắt trước khi nhận trả lời (mã {ma})")
 
     def _nguoi_dung(self) -> tuple[str, list[str]]:
-        nguoi = (self.headers.get("Remote-User") or "").strip()
+        ds = self.headers.get_all("Remote-User") or []
+        nguoi = ds[0].strip() if len(ds) == 1 else ""
         if not TEN_NGUOI.fullmatch(nguoi):
             return "", []   # tên lạ (không thể xuất hiện từ Authelia) → coi như chưa đăng nhập
         nhom = [x.strip() for x in (self.headers.get("Remote-Groups") or "").split(",") if x.strip()]
@@ -556,7 +571,9 @@ class KhoTepHandler(BaseHTTPRequestHandler):
         self._han_nhan = time.monotonic() + HAN_NHAN
         self.connection.settimeout(30)
         try:
-            return self._doc_than_tho(f)
+            kq = self._doc_than_tho(f)
+            self._con_than = kq is None
+            return kq
         except (ConnectionError, TimeoutError) as e:
             raise KhachNgat from e
         finally:
