@@ -290,7 +290,10 @@ def quet_mot_image(image: str, timeout: int = TIMEOUT_GIAY) -> tuple[int, list[d
         )
     except subprocess.TimeoutExpired:
         # Hết giờ chỉ dừng lệnh docker, container vẫn chạy tiếp → dừng đúng container này
-        subprocess.run(["docker", "rm", "-f", ten], capture_output=True, timeout=60, check=False)
+        try:
+            subprocess.run(["docker", "rm", "-f", "-v", ten], capture_output=True, timeout=60, check=False)
+        except (subprocess.TimeoutExpired, OSError):
+            print(f"CẢNH BÁO: chưa dừng được container {ten}", file=sys.stderr)
         return 2, None, f"quá thời gian chờ ({timeout} giây) khi chạy docker/trivy"
     except OSError as exc:
         return 2, None, f"không chạy được docker: {exc}"

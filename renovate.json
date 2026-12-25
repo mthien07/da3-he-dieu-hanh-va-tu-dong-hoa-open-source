@@ -40,7 +40,7 @@
       "description": "Hằng TRIVY ghim tag + digest trong scripts/quet-image.py",
       "managerFilePatterns": ["/^scripts/quet-image\\.py$/"],
       "matchStrings": [
-        "^TRIVY\\s*=\\s*\"(?<depName>[a-z0-9./_-]+):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[a-f0-9]{64})\"\\s*$"
+        "TRIVY = \"(?<depName>[a-z0-9./_-]+):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[a-f0-9]{64})\""
       ],
       "datasourceTemplate": "docker"
     }

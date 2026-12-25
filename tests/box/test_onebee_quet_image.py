@@ -201,7 +201,18 @@ class QuetImageTest(unittest.TestCase):
         self.assertEqual(ma_timeout, 2)
         self.assertIn("quá thời gian", err_timeout)
         chay, don = self._doc_cac_lan_goi_docker()[-2:]
-        self.assertEqual(don, ["rm", "-f", chay[chay.index("--name") + 1]], "Hết giờ phải dừng đúng container đã mở")
+        self.assertEqual(don, ["rm", "-f", "-v", chay[chay.index("--name") + 1]], "Hết giờ phải dừng đúng container đã mở")
+
+        # Docker treo hẳn, lệnh dọn cũng không chạy được: vẫn là "không quét được", không phải "có lỗ hổng"
+        that = qi.subprocess.run
+        def treo(lenh, **kw):
+            raise qi.subprocess.TimeoutExpired(lenh, kw.get("timeout"))
+        qi.subprocess.run = treo
+        self.addCleanup(setattr, qi.subprocess, "run", that)
+        ma_treo, out_treo, _ = self._chay(["rest_server"], timeout=1)
+        qi.subprocess.run = that
+        self.assertEqual(ma_treo, 2)
+        self.assertIn("không quét được", out_treo)
 
         # 3) không có docker trong PATH
         thu_muc_rong = os.path.join(self.d, "empty-path")
@@ -418,7 +429,7 @@ class CauHinhRenovateVaWorkflowTest(unittest.TestCase):
         self.assertEqual(len(ds_mau), 1)
         # Chuyển cú pháp named group (?<ten>...) của Renovate/RE2 sang (?P<ten>...) của Python re
         mau_py = re.sub(r"\(\?<([A-Za-z_][A-Za-z0-9_]*)>", r"(?P<\1>", ds_mau[0])
-        khop = list(re.finditer(mau_py, noi_dung_script, flags=re.MULTILINE))
+        khop = list(re.finditer(mau_py, noi_dung_script))   # Renovate không bật cờ nhiều dòng: ^ và $ là đầu/cuối cả tệp
         self.assertEqual(len(khop), 1, "Regex trong renovate.json phải khớp đúng 1 lần trên scripts/quet-image.py")
 
         nhom = khop[0].groupdict()
