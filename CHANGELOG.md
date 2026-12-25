@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Bảo mật
+- Cầu nối dữ liệu, Trợ lý AI và kho tệp của Box: đóng kết nối khi trả lời mà chưa đọc hết thân yêu cầu. Nên chạy lại bộ cài Box để nhận bản vá.
+
 ## [2.3.4] — 05/12/2026 — Tài liệu khớp mã, việc còn mở trên Issues
 
 Chỉ đổi tài liệu, kiểm thử và CI; không đổi bộ cài, không cần nâng cấp.
