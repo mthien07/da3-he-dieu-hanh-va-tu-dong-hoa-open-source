@@ -27,12 +27,15 @@ Chi tiết quan trọng:
   - N2: gỡ CA cũ khỏi từng hồ sơ Firefox bằng `certutil` khi gỡ hoặc xoay CA, không dựa vào dấu lần cài trước (`desktop/ansible/roles/ket-noi-box/files/onebee-chinh-sach-trinh-duyet.py`).
   - N4: gia hạn CA chạy trước mọi kiểm tra ổ sao lưu, Box chưa gắn ổ vẫn gia hạn mỗi đêm; từ 2.1.0 Box sao lưu mặc định vào ổ của Box (`onebee-box-sao-luu`).
   - N6: không còn áp dụng — kỹ thuật vào Box qua NetBird (`wt0`, biến `onebee_box_vpn_ky_thuat`), bộ lọc `wt0` nằm ở bảng `mangle` nên vẫn đúng khi NetBird khởi động lại.
+- Sau bản 2.3.4 (kiểm bằng bài đơn vị và restic, Trivy thật; [Unverified] trên Box thật): sao lưu gắn thẻ `truoc-nang-cap` trước nâng cấp (#78),
+  quét image rest-server hằng tuần (#77), cảnh báo máy trạm dưới bản tối thiểu (#79). Lần quét 25/12/2026: rest-server 0.14.0 đang ghim có lỗ hổng
+  HIGH/CRITICAL đã có bản vá; chưa nâng, chờ thử bản mới trên Box thử.
 - F9 (tài khoản biểu mẫu theo phòng hoặc người): biểu mẫu nay nằm trong ứng dụng Sổ điều hành, mỗi người đăng nhập tài khoản riêng (Authelia), quyền tới từng dòng dữ liệu (RLS của PostgreSQL).
 
 ## 2. Chưa làm
 
 - `doi-khoa-quan-tri` (xoay khóa SSH quản trị). Cần giai đoạn chạy song song hai khóa trên mọi máy. ([#76](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/76))
-- Ký bản phát hành (hiện chỉ có `SHA256SUMS`), cờ phiên bản desktop tối thiểu, thẻ restic `truoc-nang-cap`, nâng Ollama 0.40 (đang ghim 0.34.4), quét image rest-server. ([#74](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/74), [#79](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/79), [#78](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/78), [#75](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/75), [#77](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/77))
+- Ký bản phát hành (hiện chỉ có `SHA256SUMS`), nâng Ollama 0.40 (đang ghim 0.34.4). ([#74](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/74), [#75](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/75))
 - N5, N7, N8, N9: lỗi mức thấp còn mở, mô tả trong phiếu kiểm nội bộ.
 
 ## 3. Chưa kiểm được

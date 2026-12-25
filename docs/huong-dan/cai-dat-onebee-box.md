@@ -233,9 +233,25 @@ Khi chỉ cài lại hệ điều hành mà ổ dữ liệu còn nguyên, kho `/
 
 ## Nâng cấp phiên bản dịch vụ
 Phiên bản các dịch vụ (Caddy, Ollama, dịch vụ Trợ lý AI dùng image Python, Node-RED, Uptime Kuma, rest-server, PostgreSQL, PostgREST) ghim cả **tag lẫn digest** trong
-`box/ansible/group_vars/all.yml` (`onebee_box_images`). Nâng cấp = sửa cả hai rồi chạy lại bộ cài. Node-RED giữ luồng trong
-`/srv/onebee/node-red`; nâng cấp không chạy migration CSDL, nhưng nên sao lưu thư mục này trước khi đổi image. Hoàn tác:
+`box/ansible/group_vars/all.yml` (`onebee_box_images`). Nâng cấp = sửa cả hai rồi chạy lại bộ cài. Hoàn tác:
 ghim lại image cũ rồi chạy lại bộ cài.
+
+**Quét lỗ hổng trước khi nâng image.** Workflow **Quét lỗ hổng image** quét rest-server đang ghim mỗi tuần; đỏ là có lỗ hổng HIGH/CRITICAL
+hoặc không quét được, bảng chi tiết ở trang lượt chạy. Kiểm bản mới: sửa tag và digest trên một nhánh, rồi chạy
+`python3 scripts/quet-image.py rest_server` trên máy có Docker, hoặc chạy tay workflow trên nhánh đó. Thử trên Box thử trước khi đưa vào `main`.
+
+**Bản sao lưu trước nâng cấp.** Khi bộ cài khác lần chạy trước (bản mới, hoặc đã sửa cấu hình), nó sao lưu Box trước rồi gắn thẻ
+`truoc-nang-cap` cho các bản vừa chụp: dữ liệu kèm khóa bí mật, thư mục chung, từng phòng ban. Trong lúc đó vài dịch vụ tạm dừng ít phút và
+quản trị nhận một email báo cáo sao lưu như mọi đêm. Lịch dọn không xóa các bản có thẻ; bộ cài giữ thẻ của 3 lần nâng cấp gần nhất.
+- Không sao lưu được (ổ dùng trên 90%, ổ ngoài chưa gắn, dịch vụ hỏng…): bộ cài **dừng, chưa đổi gì** và nêu lý do. Sửa xong chạy lại.
+- Chấp nhận nâng cấp không có bản sao lưu: `sudo ONEBEE_BO_QUA_SAO_LUU=1 ./box/onebee-box-install.sh` (có ghi vào nhật ký hệ thống).
+- Box chưa tạo kho sao lưu (chưa chạy `khoi-tao` với ổ ngoài): bộ cài chỉ cảnh báo rồi cài tiếp.
+- Xem các bản có thẻ (kho mặc định trong ổ Box; dùng ổ ngoài thì đổi đường dẫn kho):
+  `sudo restic -r /srv/onebee/sao-luu/restic-box --password-file /etc/onebee-box/secrets/restic-box snapshots --tag truoc-nang-cap`
+- Lấy lại tệp từ một bản cụ thể ra thư mục riêng để đối chiếu:
+  `sudo restic -r /srv/onebee/sao-luu/restic-box --password-file /etc/onebee-box/secrets/restic-box restore <ID> --target /root/truoc-nang-cap`.
+  Bản cũ chứa khóa bí mật và danh sách máy của lúc đó: chép đè cả thư mục khóa thì máy đã thu hồi sau thời điểm ấy có quyền trở lại, phải thu hồi lại.
+- Quay về bản 2.3.4 trở xuống: lịch dọn của bản cũ chưa biết thẻ này nên có thể xóa bản có thẻ; chép ra nơi khác trước nếu còn cần.
 
 ## Quyền riêng tư
 Box giữ mật khẩu kho sao lưu của từng máy trạm (để tự dọn bản cũ) → người quản trị Box **đọc được** bản sao lưu `/home`

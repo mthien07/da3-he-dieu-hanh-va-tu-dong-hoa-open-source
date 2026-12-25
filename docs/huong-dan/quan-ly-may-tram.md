@@ -13,7 +13,7 @@ Mỗi dòng là một máy: tên máy, phòng, tình trạng và các nút thao 
 - **Cần xử lý**: kèm từng lý do bắt đầu bằng →, ví dụ "→ chưa từng sao lưu lên Box".
 
 Box báo **Cần xử lý** khi máy: quá 3 ngày chưa sao lưu · quá 2 ngày không liên lạc · ổ hệ thống còn dưới 10% · có bản vá bảo mật chưa cài
-(hoặc từ 30 gói chờ cập nhật) · cần khởi động lại. Bảng này cũng có trong **email báo cáo sao lưu 23:00 hằng ngày**
+(hoặc từ 30 gói chờ cập nhật) · cần khởi động lại · bản OneBee OS quá cũ (nhờ kỹ thuật nâng; nút Cập nhật không nâng bản OneBee OS). Bảng này cũng có trong **email báo cáo sao lưu 23:00 hằng ngày**
 (cài email: thẻ **Thông báo**).
 
 Máy trạm tự gửi tình trạng mỗi giờ: tên, phiên bản, số gói chờ cập nhật, ổ còn trống, lần sao lưu cuối. **Không gửi** tên tệp, nội dung

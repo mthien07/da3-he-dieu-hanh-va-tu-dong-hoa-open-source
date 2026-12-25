@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+Có đổi bộ cài Box: lần nâng cấp đầu tiên tự sao lưu Box trước khi áp dụng.
+
+### Thêm
+- Bộ cài Box sao lưu trước mỗi lần nâng cấp và gắn thẻ restic `truoc-nang-cap`; lịch dọn không xóa các bản này, thẻ giữ qua 3 lần nâng cấp
+  gần nhất. Không sao lưu được thì bộ cài dừng khi chưa đổi gì; bỏ qua có chủ ý bằng `ONEBEE_BO_QUA_SAO_LUU=1` (#78).
+- `scripts/quet-image.py` và workflow hằng tuần **Quét lỗ hổng image**: quét image rest-server đang ghim bằng Trivy, đỏ khi có lỗ hổng
+  HIGH/CRITICAL hoặc khi không quét được (#77).
+- `onebee_box_may_tram_toi_thieu`: Box báo **Cần xử lý** với máy trạm chạy OneBee OS cũ hơn bản này (mặc định 2.2.0), ở lệnh
+  `onebee-box may-tram`, trang Quản trị đơn vị và email báo cáo. Chỉ cảnh báo, không chặn sao lưu (#79).
+
+### Bảo mật
+- Phiên bản máy trạm chỉ hiện khi báo cáo có chữ ký hợp lệ và đúng dạng số phiên bản; chuỗi lạ do máy tự khai không được in ra (#79).
+
 ## [2.3.4] — 05/12/2026 — Tài liệu khớp mã, việc còn mở trên Issues
 
 Chỉ đổi tài liệu, kiểm thử và CI; không đổi bộ cài, không cần nâng cấp.
