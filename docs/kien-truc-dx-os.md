@@ -73,7 +73,7 @@ Số liệu RAM, thời gian khởi động và lý do loại Flowable, Kestra: 
 | SeaweedFS | Kho tệp kiểu đối tượng | 4.53 | Apache-2.0 |
 | ClamAV | Kiểm dịch mã độc từng lượt (`clamscan`), không kèm `libclamunrar` | 1.5.4 | GPL-2.0-only |
 | Node-RED | Động cơ quy trình | 5.0.9 | Apache-2.0 |
-| Ollama | Chạy mô hình AI tại chỗ | 0.34.4 | MIT |
+| Ollama | Chạy mô hình AI tại chỗ | 0.40.24 | MIT |
 | Gemma 4 | Mô hình `gemma4:e2b-it-qat` | Gemma 4 | Apache-2.0 |
 | Uptime Kuma | Giám sát dịch vụ | 2.5.5 | MIT |
 | restic | Sao lưu mã hóa, bản cũ không xóa được từ máy trạm | rest-server 0.14.0 | BSD-2-Clause |

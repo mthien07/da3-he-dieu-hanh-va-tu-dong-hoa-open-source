@@ -32,7 +32,7 @@ Chi tiết quan trọng:
 ## 2. Chưa làm
 
 - `doi-khoa-quan-tri` (xoay khóa SSH quản trị). Cần giai đoạn chạy song song hai khóa trên mọi máy. ([#76](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/76))
-- Ký bản phát hành (hiện chỉ có `SHA256SUMS`), cờ phiên bản desktop tối thiểu, thẻ restic `truoc-nang-cap`, nâng Ollama 0.40 (đang ghim 0.34.4), quét image rest-server. ([#74](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/74), [#79](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/79), [#78](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/78), [#75](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/75), [#77](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/77))
+- Ký bản phát hành (hiện chỉ có `SHA256SUMS`), cờ phiên bản desktop tối thiểu, thẻ restic `truoc-nang-cap`, quét image rest-server. ([#74](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/74), [#79](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/79), [#78](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/78), [#77](https://github.com/mthien07/da3-he-dieu-hanh-va-tu-dong-hoa-open-source/issues/77))
 - N5, N7, N8, N9: lỗi mức thấp còn mở, mô tả trong phiếu kiểm nội bộ.
 
 ## 3. Chưa kiểm được

@@ -307,6 +307,8 @@ class TestMayChu(unittest.TestCase):
         self.assertEqual(embed["body"]["model"], "nhung-thu")
         chat = [y for y in self.ollama.nhan if y["path"] == "/api/chat"][0]["body"]
         self.assertEqual((chat["model"], chat["stream"]), ("gemma-thu", False))
+        bo_cham = open(os.path.join(ROOT, "tests/ai/cham-diem-model.py"), encoding="utf-8").read()
+        self.assertIn(f"\nTUY_CHON_MODEL = {json.dumps(chat['options'])}\n", bo_cham)   # bộ chấm phải chấm đúng tùy chọn Box đang chạy
         self.assertIn("[1] Thể thức văn bản (tri-thuc/nghi-dinh-30-2020-nd-cp.md)", chat["messages"][0]["content"])
         tim = [y for y in self.cau_noi.nhan if y["path"] == "/api/rpc/tim_tri_thuc"][0]
         self.assertEqual(tim["headers"]["remote-user"], "an")
@@ -384,6 +386,17 @@ class TestMayChu(unittest.TestCase):
         ma, dl = goi(self.may, "/ai/hoi", {"cau_hoi": "Xin chào"}, self.phien())
         self.assertEqual(ma, 503)
         self.assertIn("Ollama", dl["loi"])
+
+    def test_model_hong_thi_nhat_ky_ghi_ly_do_khong_ghi_cau_hoi(self):
+        for tra, mong in (((500, {"error": "model requires more system memory\n(5.6 GiB)"}), "LỖI model: HTTP 500: model requires more system memory (5.6 GiB)\n"),
+                          ((500, ["la"]), "LỖI model: HTTP 500\n"),
+                          ((200, {"message": "Bí mật của tôi"}), "LỖI model: TypeError: câu trả lời của Ollama không đúng dạng\n")):
+            for duong_dan, khoa in (("/ai/hoi", "cau_hoi"), ("/ai/tom-tat", "noi_dung")):
+                with self.subTest(tra=tra, duong_dan=duong_dan), redirect_stderr(io.StringIO()) as nk:
+                    self.ollama.tra_loi_ham = lambda yc, tra=tra: tra
+                    self.assertEqual(goi(self.may, duong_dan, {khoa: "Bí mật của tôi"}, self.phien())[0], 503)
+                    self.assertIn(mong, nk.getvalue())
+                    self.assertNotIn("Bí mật", nk.getvalue())
 
     def test_tra_cuu_tri_thuc_hong_van_tra_loi_duoc_khong_nguon(self):
         self.cau_noi.tra_loi_ham = cau_noi_gia(ma_tim=500).tra_loi_ham

@@ -34,6 +34,7 @@ NHAC_KIEM_TRA = "Trợ lý có thể sai — hãy kiểm tra lại văn bản g�
 TEN_HOP_LE = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
 KHOA_HOP_LE = re.compile(r"obk-[0-9a-f]{48}")
 LOAI_KHOA = ("nguoi", "may")
+TUY_CHON_MODEL = {"temperature": 0.3}   # giống bộ chấm (tests/ai/cham-diem-model.py): chấm cấu hình nào thì Box chạy cấu hình đó
 THU_TRONG_TUAN = ("Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật")
 TIEU_DE_MO_DAU = "Mở đầu"
 
@@ -322,7 +323,20 @@ def _tim_tri_thuc(cau_hinh, cau_hoi, nguoi, nhom):
 
 def _hoi_ollama(cau_hinh, tin_nhan):
     return _goi_json(cau_hinh["ollama_url"] + "/api/chat",
-                     {"model": cau_hinh["mo_hinh"], "messages": tin_nhan, "stream": False}, timeout=300)
+                     {"model": cau_hinh["mo_hinh"], "messages": tin_nhan, "stream": False, "options": TUY_CHON_MODEL}, timeout=300)
+
+
+def _ghi_loi_model(e):
+    """Lý do model không trả lời (thiếu RAM, chưa tải model, hết giờ…) cho người vận hành; không ghi câu hỏi hay câu trả lời."""
+    ly_do = f"{type(e).__name__}: {e}"
+    if isinstance(e, urllib.error.HTTPError):
+        try:
+            ly_do = f"HTTP {e.code}: {json.loads(e.read(65536))['error']}"
+        except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+            ly_do = f"HTTP {e.code}"
+    elif isinstance(e, (ValueError, KeyError, TypeError)):
+        ly_do = f"{type(e).__name__}: câu trả lời của Ollama không đúng dạng"
+    print("LỖI model: " + " ".join(str(ly_do).split())[:300], file=sys.stderr, flush=True)
 
 
 def _luu_lich_su(cau_hinh, nguoi, nhom, cau_hoi, tra_loi):
@@ -404,7 +418,8 @@ def tao_may_chu(cau_hinh, dia_chi):
             try:
                 _, d = _hoi_ollama(cau_hinh, dung_tin_nhan(cau_hinh["loi_dan"], cau_hoi, doan, datetime.datetime.now()))
                 tra_loi = them_nhac_kiem_tra(d["message"]["content"])
-            except (OSError, ValueError, KeyError, TypeError, urllib.error.URLError, http.client.HTTPException):
+            except (OSError, ValueError, KeyError, TypeError, urllib.error.URLError, http.client.HTTPException) as e:
+                _ghi_loi_model(e)
                 return self._tra(503, {"loi": "Ollama chưa sẵn sàng hoặc không trả lời — thử lại sau ít phút"}, nguoi)
             _luu_lich_su(cau_hinh, nguoi, nhom, cau_hoi, tra_loi)
             return self._tra(200, {"tra_loi": tra_loi,
@@ -427,7 +442,8 @@ def tao_may_chu(cau_hinh, dia_chi):
                 _, d = _hoi_ollama(cau_hinh, [{"role": "system", "content": he_thong},
                                               {"role": "user", "content": noi_dung.strip()}])
                 tom_tat = them_nhac_kiem_tra(d["message"]["content"])
-            except (OSError, ValueError, KeyError, TypeError, urllib.error.URLError, http.client.HTTPException):
+            except (OSError, ValueError, KeyError, TypeError, urllib.error.URLError, http.client.HTTPException) as e:
+                _ghi_loi_model(e)
                 return self._tra(503, {"loi": "Ollama chưa sẵn sàng hoặc không trả lời — thử lại sau ít phút"}, nguoi)
             return self._tra(200, {"tom_tat": tom_tat}, nguoi)
 
