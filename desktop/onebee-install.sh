@@ -46,15 +46,19 @@ if ! dpkg-query -W -f='${Status}\n' "${ansible_pkgs[@]}" 2>/dev/null | grep -c '
   apt-get "${apt_opts[@]}" install -y --no-install-recommends "${ansible_pkgs[@]}"
 fi
 
-# 5. Chạy playbook, ghi log
+# 5. Chạy playbook, ghi log. Giữ khóa trong lúc chạy: Box đổi khóa SSH quản trị sẽ bỏ qua máy này và làm lại sau.
+#    Tiến trình con không kế thừa khóa (8>&-), để dịch vụ nền không giữ khóa mãi.
+exec 8>>/run/onebee-install.lock
+flock -w 120 8 || die "Đang có bộ cài khác hoặc lệnh từ Box chạy trên máy này — thử lại sau ít phút"
 mkdir -p "${LOG_DIR}"
 log "Bắt đầu cài đặt — nhật ký: ${LOG_FILE}"
 cd "${PLAYBOOK_DIR}"
 # Ansible chỉ chạy khi bảng mã của locale là UTF-8. Mint cài bằng tiếng Việt ghi LANG=vi_VN (Python hiểu là bảng mã TCVN),
 # người khác có thể đặt locale chưa được tạo trên máy → chạy Ansible bằng C.UTF-8 (có sẵn trong glibc, không cần locale-gen).
 set +e
-LC_ALL=C.UTF-8 ANSIBLE_CONFIG="${PLAYBOOK_DIR}/ansible.cfg" ansible-playbook site.yml 2>&1 | tee "${LOG_FILE}"
+LC_ALL=C.UTF-8 ANSIBLE_CONFIG="${PLAYBOOK_DIR}/ansible.cfg" ansible-playbook site.yml 8>&- 2>&1 | tee "${LOG_FILE}" 8>&-
 status=${PIPESTATUS[0]}
+exec 8>&-
 set -e
 
 # Áp hình nền OneBee ngay cho các phiên đồ họa đang mở để người cài thấy giao diện mới mà không cần đăng xuất.

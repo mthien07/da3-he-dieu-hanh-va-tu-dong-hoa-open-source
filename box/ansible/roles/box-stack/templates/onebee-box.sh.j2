@@ -328,19 +328,22 @@ chung_minh_may() {
         -o StrictHostKeyChecking="${mode}" -o HostKeyAlias="${ten}" -o UpdateHostKeys=no -o ConnectTimeout=10 \
         "onebee-quantri@${ip}" 'sudo grep -m1 "^RESTIC_PASSWORD=" /etc/onebee/may-tram.env' 2>"${loi}")"; then
     warn "Không SSH vào ${ten} (${ip}) được: $(tail -n 1 "${loi}")"
+    # Không tới được máy (tắt, khác mạng) thì chưa biết gì về máy; lỗi khác là máy có trả lời mà không đúng
+    grep -qE 'timed out|No route to host|Connection refused|Network is unreachable|Host is down' "${loi}" || KHONG_CHUNG_MINH+=("${ten}")
     rm -f "${loi}"; return 1
   fi
   rm -f "${loi}"
   dong="${dong#RESTIC_PASSWORD=}"; dong="${dong//$'\r'/}"; dong="${dong#\"}"; dong="${dong%\"}"
-  [[ -n "${pw}" && "${dong}" == "${pw}" ]]
+  [[ -n "${pw}" && "${dong}" == "${pw}" ]] || { KHONG_CHUNG_MINH+=("${ten}"); return 1; }
 }
 
 # Ghi inventory $1 với các máy (tên ở các tham số còn lại) đủ điều kiện vào được → mảng VAO_DUOC
+# KHONG_CHUNG_MINH: máy có trả lời nhưng khóa SSH lệch, từ chối khóa của Box, hoặc không biết mật khẩu kho sao lưu
 chuan_bi_may() {
   local inv="$1"; shift
   local -a ghim=()
   local t ip trang tmp kh="${SSH_DIR}/known_hosts"
-  VAO_DUOC=()
+  VAO_DUOC=(); KHONG_CHUNG_MINH=()
   mkdir -p "${SSH_DIR}"; (umask 077; touch "${kh}")
   for t in "$@"; do
     if ssh-keygen -F "${t}" -f "${kh}" >/dev/null 2>&1; then ghim+=("${t}"); fi
